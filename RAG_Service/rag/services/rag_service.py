@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from .embedding_service import EmbeddingService
 from .vector_store_service import VectorStoreService
 
@@ -9,10 +11,14 @@ class RAGService:
         query: str,
         course_id: str | None = None,
         lecture_id: str | None = None,
-        top_k: int = 5,
+        top_k: int | None = None,
     ) -> dict:
         if not student_id:
             raise ValueError("student_id is required.")
+
+        # Single source of truth for the default Top-K.
+        if top_k is None:
+            top_k = settings.RAG_DEFAULT_TOP_K
 
         if top_k <= 0:
             raise ValueError("top_k must be greater than zero.")
