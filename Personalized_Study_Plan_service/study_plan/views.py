@@ -14,7 +14,7 @@ from rest_framework import status
 from study_plan.db.mongo import get_extracted_text,update_study_task_status,save_study_plan,save_replanned_study_plan
 from pymongo.errors import PyMongoError
 
-from study_plan.db.mongo import get_student_study_plans,get_student_study_plan
+from study_plan.db.mongo import get_student_study_plans,get_student_study_plan,get_study_plan_job
 from study_plan.services.course_client import (
     get_verified_course_lectures
 )
@@ -33,7 +33,14 @@ from study_plan.services.scheduler import (
 from study_plan.services.replanner import (
     replan_study_plan,
 )
+from study_plan.db.mongo import (
+    create_study_plan_job,
+    mark_study_plan_job_queued
+)
 
+from study_plan.messaging.producer import (
+    publish_study_plan_job
+)
 
 logger = logging.getLogger(__name__)
 
@@ -266,6 +273,122 @@ def generate_study_plan(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
+
+    # Async study plan generation
+    if getattr(settings, "STUDY_PLAN_ASYNC_ENABLED", False):
+
+        verified_courses = []
+
+        try:
+            for selected_course in validated_courses:
+
+                verified_course = get_verified_course_lectures(
+                    course_id=selected_course["course_id"],
+                    lecture_ids=selected_course["lecture_ids"],
+                    access_token=access_token
+                )
+
+                # Verify extracted text is available
+                for lecture in verified_course["lectures"]:
+
+                    lecture_id = lecture["lecture_id"]
+
+                    extracted_text = get_extracted_text(
+                        lecture_id=lecture_id,
+                        student_id=student_id
+                    )
+
+                    if not extracted_text or not extracted_text.strip():
+                        return Response(
+                            {
+                                "error": "Lecture text is not ready",
+                                "lecture_id": lecture_id
+                            },
+                            status=status.HTTP_409_CONFLICT
+                        )
+
+                verified_courses.append({
+                    "course_id": verified_course["course_id"],
+                    "course_name": verified_course["course_name"],
+                    "lecture_ids": [
+                        lecture["lecture_id"]
+                        for lecture in verified_course["lectures"]
+                    ],
+                    "exam_date": selected_course["exam_date"],
+                    "knowledge_level": selected_course["knowledge_level"]
+                })
+
+            generation_parameters = {
+                "start_date": start_date.isoformat(),
+                "daily_study_minutes": daily_minutes,
+                "courses": verified_courses
+            }
+
+            job = create_study_plan_job(
+                student_id=student_id,
+                generation_parameters=generation_parameters
+            )
+
+        except ValueError as exc:
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        except Exception:
+            logger.exception("Study plan job preparation failed")
+            return Response(
+                {"error": "Unable to prepare study plan job"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        job_id = job["job_id"]
+
+        try:
+            # published = publish_study_plan_job(job_id)
+            published = publish_study_plan_job(
+                job_id,
+                queue_name="study_plan_generation"
+            )
+
+            if not published:
+                raise RuntimeError("RabbitMQ publish not confirmed")
+
+        except Exception:
+            logger.exception("Study plan job publishing failed")
+            return Response(
+                {
+                    "error": "Unable to publish study plan job",
+                    "job_id": job_id
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        try:
+            queued_job = mark_study_plan_job_queued(
+                job_id=job_id,
+                student_id=student_id
+            )
+
+            if queued_job is None:
+                logger.error(
+                    "Job was not moved to queued: %s",
+                    job_id
+                )
+
+        except Exception:
+            logger.exception(
+                "Unable to update published job status: %s",
+                job_id
+            )
+
+        return Response(
+            {
+                "job_id": job_id,
+                "message": "Study plan generation submitted"
+            },
+            status=status.HTTP_202_ACCEPTED
+        )
     # 5. Verify courses and analyze lectures
     prepared_courses = []
 
@@ -749,5 +872,93 @@ def replan_saved_study_plan(request, plan_id):
         logger.exception("Adaptive replanning failed")
         return Response(
             {"error": "Unable to replan study plan"},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+
+
+# ----------------------------------------
+# 7. Get Study Plan Job Status
+# ----------------------------------------
+
+@api_view(["GET"])
+def study_plan_job_status(request, job_id):
+
+    # 1. Verify Gateway
+    if not is_gateway_request(request):
+        return Response(
+            {"error": "Forbidden"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # 2. Validate student identity
+    try:
+        student_id = str(
+            UUID(request.headers.get("X-Student-ID", ""))
+        )
+    except (ValueError, TypeError, AttributeError):
+        return Response(
+            {"error": "Valid student identity required"},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    # 3. Retrieve student's job
+    try:
+        job = get_study_plan_job(
+            job_id=str(job_id),
+            student_id=student_id
+        )
+
+        if job is None:
+            return Response(
+                {"error": "Study plan job not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 4. Return only public fields
+        response_data = {
+            "job_id": job["job_id"],
+            "status": job["status"],
+            "plan_id": job.get("plan_id")
+        }
+
+        # Handle insufficient study time
+        if job["status"] == "insufficient_time":
+            response_data["message"] = (
+                "Not enough time before exams"
+            )
+
+            response_data["deadline_checks"] = job.get(
+                "deadline_checks", []
+            )
+
+        # Return safe error codes only
+        if job["status"] == "failed":
+            allowed_errors = {
+                "generation_failed",
+                "insufficient_time",
+                "max_attempts_exceeded",
+                "schedule_not_ready"
+            }
+
+            error_code = job.get("error")
+
+            response_data["error"] = (
+                error_code
+                if error_code in allowed_errors
+                else "generation_failed"
+            )
+
+        return Response(
+            response_data,
+            status=status.HTTP_200_OK
+        )
+
+    except PyMongoError:
+        logger.exception(
+            "Failed to retrieve study plan job"
+        )
+
+        return Response(
+            {"error": "Unable to retrieve study plan job"},
             status=status.HTTP_503_SERVICE_UNAVAILABLE
         )
