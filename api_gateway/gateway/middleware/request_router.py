@@ -54,8 +54,8 @@ class RequestRouterMiddleware:
             '/api/generate/existing/': 'course',
             '/api/generate/existing': 'course',
 
-            # '/api/summarize': 'summarizer',
-            # '/api/summarize/': 'summarizer',
+            '/api/summarize': 'summarizer',
+            '/api/summarize/': 'summarizer',
 
             '/api/chat/test': 'chatbot',
             '/api/chat/test/': 'chatbot',
