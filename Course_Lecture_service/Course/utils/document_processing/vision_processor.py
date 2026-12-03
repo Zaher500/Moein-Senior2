@@ -37,7 +37,7 @@ class VisionProcessor:
     """
 
     MODEL_NAME = "Qwen/Qwen3-VL-8B-Instruct"
-
+    # MODEL_NAME = "Qwen/Qwen3-VL-30B-A3B-Instruct"
     MAX_ATTEMPTS = 2
 
     def __init__(self):
@@ -50,7 +50,8 @@ class VisionProcessor:
             )
 
         self.client = InferenceClient(
-            provider="featherless-ai",
+            provider="auto",
+            # provider="featherless-ai",
             api_key=api_key,
             timeout=120,
         )
