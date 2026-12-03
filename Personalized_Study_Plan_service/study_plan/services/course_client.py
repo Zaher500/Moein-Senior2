@@ -1,4 +1,5 @@
 
+from django.template import response
 import requests
 
 from uuid import UUID
@@ -51,6 +52,10 @@ def get_verified_course_lectures(
         },
         timeout=20
     )
+    print("COURSES API STATUS:", response.status_code)
+
+    if not response.ok:
+     print("COURSES API ERROR:", response.text[:500])
 
     # 3. Check authentication and ownership
     if response.status_code in (401, 403, 404):
