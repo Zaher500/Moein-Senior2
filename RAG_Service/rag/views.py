@@ -34,7 +34,7 @@ class RetrieveContextView(APIView):
             query=serializer.validated_data["query"],
             course_id=serializer.validated_data.get("course_id"),
             lecture_id=serializer.validated_data.get("lecture_id"),
-            top_k=serializer.validated_data["top_k"],
+            top_k=serializer.validated_data.get("top_k"),
         )
 
         return Response(result, status=status.HTTP_200_OK)

@@ -63,6 +63,38 @@ MILVUS_METRIC_TYPE = os.getenv(
     "COSINE",
 )
 
+
+def read_int_setting(name: str, default: int) -> int:
+    raw_value = os.getenv(name)
+
+    if raw_value is None or not raw_value.strip():
+        return default
+
+    try:
+        return int(raw_value.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(
+            f"{name} must be an integer."
+        ) from exc
+
+
+def validate_top_k_settings(default_top_k: int, max_top_k: int) -> None:
+    if not 1 <= default_top_k <= max_top_k:
+        raise ImproperlyConfigured(
+            "RAG Top-K settings must satisfy "
+            "1 <= RAG_DEFAULT_TOP_K <= RAG_MAX_TOP_K."
+        )
+
+
+# Number of RRF-fused chunks returned when a request omits top_k.
+# Dense, sparse, and fused retrieval limits all equal the resolved top_k.
+RAG_DEFAULT_TOP_K = read_int_setting("RAG_DEFAULT_TOP_K", 8)
+
+# Upper bound accepted for an explicit top_k in retrieval requests.
+RAG_MAX_TOP_K = read_int_setting("RAG_MAX_TOP_K", 20)
+
+validate_top_k_settings(RAG_DEFAULT_TOP_K, RAG_MAX_TOP_K)
+
 INSTALLED_APPS = [
     "rest_framework",
     "rag.apps.RagConfig",

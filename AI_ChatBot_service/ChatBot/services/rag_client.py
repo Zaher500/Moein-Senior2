@@ -11,7 +11,7 @@ def retrieve_context(
     query: str,
     course_id: str | None = None,
     lecture_id: str | None = None,
-    top_k: int = 5,
+    top_k: int | None = None,
 ) -> dict:
     if not settings.RAG_INTERNAL_API_KEY:
         raise RAGClientError(
@@ -23,8 +23,11 @@ def retrieve_context(
     payload = {
         "student_id": str(student_id),
         "query": query,
-        "top_k": top_k,
     }
+
+    # Omit top_k unless explicitly requested so the RAG service default applies.
+    if top_k is not None:
+        payload["top_k"] = top_k
 
     if course_id is not None:
         payload["course_id"] = str(course_id)
