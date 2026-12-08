@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
 
 from dotenv import load_dotenv
-from huggingface_hub import InferenceClient
+# from huggingface_hub import InferenceClient
+import cohere
 
 
 # =========================================================
@@ -16,7 +17,8 @@ from huggingface_hub import InferenceClient
 load_dotenv()
 
 # HF_MODEL = "Qwen/Qwen3-8B"
-HF_MODEL = "CohereLabs/aya-expanse-32b"
+# HF_MODEL = "CohereLabs/aya-expanse-32b"
+HF_MODEL = "c4ai-aya-expanse-32b"
 
 # V3 rewrites each chunk as a cleaned transcript while preserving
 # the lecturer's meaning, dialect, order, and speaking style.
@@ -42,22 +44,36 @@ MAX_ENGLISH_TOKEN_RATIO = 1.80
 # Python-only lecture-wide clues. No extra model request.
 MAX_GLOBAL_CLUES = 100
 
-HF_TOKEN = os.getenv("HF_TOKEN")
+# HF_TOKEN = os.getenv("HF_TOKEN")
 
-if not HF_TOKEN:
+# if not HF_TOKEN:
+#     raise RuntimeError(
+#         "HF_TOKEN was not found in .env"
+#     )
+
+
+# print("Initializing Hugging Face InferenceClient...")
+
+# hf_client = InferenceClient(
+#     model=HF_MODEL,
+#     token=HF_TOKEN,
+# )
+
+# print("Hugging Face InferenceClient initialized")
+COHERE_API_KEY = os.getenv("COHERE_API_KEY")
+
+if not COHERE_API_KEY:
     raise RuntimeError(
-        "HF_TOKEN was not found in .env"
+        "COHERE_API_KEY was not found in .env"
     )
 
+print("Initializing Cohere Client...")
 
-print("Initializing Hugging Face InferenceClient...")
-
-hf_client = InferenceClient(
-    model=HF_MODEL,
-    token=HF_TOKEN,
+cohere_client = cohere.ClientV2(
+    api_key=COHERE_API_KEY
 )
 
-print("Hugging Face InferenceClient initialized")
+print("Cohere Client initialized")
 
 
 # =========================================================
@@ -731,10 +747,8 @@ def rewrite_chunk_with_aya(
 
     try:
         completion = (
-            hf_client
-            .chat
-            .completions
-            .create(
+            cohere_client
+            .chat(model=HF_MODEL,
                 messages=[
                     {
                         "role": "system",
@@ -761,12 +775,11 @@ def rewrite_chunk_with_aya(
             )
         )
 
-        response_text = (
-            completion
-            .choices[0]
-            .message.content
-            or ""
-        )
+        response_text = "".join(
+        block.text
+        for block in (completion.message.content or [])
+        if getattr(block, "type", None) == "text"
+)
 
         cleaned = (
             sanitize_rewrite_output(
