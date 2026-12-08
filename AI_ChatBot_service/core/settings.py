@@ -104,6 +104,14 @@ LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", 0.3))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", 500))
 CHAT_HISTORY_LIMIT = int(os.getenv("CHAT_HISTORY_LIMIT", 10))
 
+
+# Chat attachments. The storage root is private: it is never served by URL.
+CHAT_ATTACHMENTS_STORAGE_ROOT = Path(
+    os.getenv("CHAT_ATTACHMENTS_STORAGE_ROOT") or BASE_DIR / "attachments_storage"
+)
+CHAT_ATTACHMENT_MAX_SIZE_BYTES = int(os.getenv("CHAT_ATTACHMENT_MAX_SIZE_BYTES", 15 * 1024 * 1024))
+CHAT_ATTACHMENT_MAX_PER_SESSION = int(os.getenv("CHAT_ATTACHMENT_MAX_PER_SESSION", 3))
+
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
 

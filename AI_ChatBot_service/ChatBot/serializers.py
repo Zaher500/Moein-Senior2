@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import ChatSession, ChatMessage
+from .models import ChatSession, ChatMessage, ChatAttachment
 
 
 class ChatSessionSerializer(serializers.ModelSerializer):
@@ -36,3 +36,24 @@ class CreateChatSessionSerializer(serializers.ModelSerializer):
 
 class SendMessageSerializer(serializers.Serializer):
     content = serializers.CharField()
+
+
+class ChatAttachmentSerializer(serializers.ModelSerializer):
+    # storage_path, provider_file_id and student_id are intentionally excluded.
+    session_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = ChatAttachment
+        fields = [
+            'attachment_id',
+            'session_id',
+            'original_name',
+            'detected_type',
+            'size_bytes',
+            'status',
+            'processing_step',
+            'attempts',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields
