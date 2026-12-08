@@ -1,6 +1,7 @@
 # هاد الكود يلي منحدد في لغة النص المنظف
 import re
 import time
+import os
 from concurrent.futures import (
     ThreadPoolExecutor,
     as_completed,
@@ -17,7 +18,8 @@ from difflib import SequenceMatcher
 load_dotenv()
 
 # SUMMARY_MODEL = "Qwen/Qwen3-8B"
-SUMMARY_MODEL = "deepseek-ai/DeepSeek-V3-0324"
+# SUMMARY_MODEL = "deepseek-ai/DeepSeek-V3-0324"
+SUMMARY_MODEL = "deepseek-ai/DeepSeek-V3.1"
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 
