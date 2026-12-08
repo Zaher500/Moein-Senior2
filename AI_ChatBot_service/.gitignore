@@ -1,0 +1,2 @@
+# Private chat attachment storage (never committed, never served by URL)
+attachments_storage/

@@ -41,3 +41,56 @@ class ChatMessage(models.Model):
 
     def __str__(self):
         return f"{self.role} message in session {self.session.session_id}"
+
+
+class ChatAttachment(models.Model):
+    STATUS_PENDING = 'pending'
+    STATUS_PROCESSING = 'processing'
+    STATUS_READY = 'ready'
+    STATUS_FAILED = 'failed'
+    STATUS_DELETED = 'deleted'
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_PROCESSING, 'Processing'),
+        (STATUS_READY, 'Ready'),
+        (STATUS_FAILED, 'Failed'),
+        (STATUS_DELETED, 'Deleted'),
+    ]
+
+    DETECTED_TYPE_CHOICES = [
+        ('application/pdf', 'PDF'),
+        ('image/png', 'PNG'),
+        ('image/jpeg', 'JPEG'),
+    ]
+
+    attachment_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(
+        ChatSession,
+        on_delete=models.CASCADE,
+        related_name='attachments'
+    )
+    student_id = models.UUIDField()
+    original_name = models.CharField(max_length=255)
+    detected_type = models.CharField(max_length=50, choices=DETECTED_TYPE_CHOICES)
+    size_bytes = models.PositiveBigIntegerField()
+    # Relative to the attachment store root; never exposed through the API.
+    storage_path = models.CharField(max_length=255, unique=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    processing_step = models.CharField(max_length=50, null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    # Filled by a later processing step; never exposed through the API.
+    provider_file_id = models.CharField(max_length=255, null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'chat_attachment'
+        ordering = ['created_at']
+        indexes = [
+            models.Index(fields=['session', 'status'], name='chat_att_session_status_idx'),
+        ]
+
+    def __str__(self):
+        return f"Attachment {self.attachment_id} in session {self.session_id}"
