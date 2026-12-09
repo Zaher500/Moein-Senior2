@@ -81,6 +81,9 @@ class ChatAttachment(models.Model):
     attempts = models.PositiveSmallIntegerField(default=0)
     # Filled by a later processing step; never exposed through the API.
     provider_file_id = models.CharField(max_length=255, null=True, blank=True)
+    # Pages counted toward the session page limit (an image counts as one).
+    # Set by the processing worker; never exposed through the API.
+    page_count = models.PositiveIntegerField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
