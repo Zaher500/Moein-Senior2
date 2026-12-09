@@ -23,33 +23,54 @@ class AttachmentError(Exception):
         self.status_code = status_code
 
 
+# Check size and real file type (from the leading bytes, never the file name).
+# Returns the detected MIME type; raises AttachmentError with the HTTP status.
+def _validate_file(uploaded_file) -> str:
+    max_size = settings.CHAT_ATTACHMENT_MAX_SIZE_BYTES
+    if uploaded_file.size > max_size:
+        max_mb = max_size // (1024 * 1024)
+        raise AttachmentError(f"File exceeds the maximum size of {max_mb} MB", 413)
+
+    if uploaded_file.size == 0:
+        raise AttachmentError("Uploaded file is empty", 400)
+
+    header = uploaded_file.read(SIGNATURE_READ_BYTES)
+    uploaded_file.seek(0)
+    detected_type = detect_file_type(header)
+    if detected_type is None:
+        raise AttachmentError(
+            "Unsupported file type. Allowed types: PDF, PNG, JPEG", 415
+        )
+    return detected_type
+
+
+# Refuse the upload when the session already uses all its attachment slots.
+def _check_session_limit(session: ChatSession) -> None:
+    max_per_session = settings.CHAT_ATTACHMENT_MAX_PER_SESSION
+    if count_attachments_toward_limit(session) >= max_per_session:
+        raise AttachmentError(
+            f"Attachment limit reached for this session (max {max_per_session})",
+            409,
+        )
+
+
+# Queue the attachment for processing. A publish failure does not fail the
+# upload: the record stays pending and the reconciler republishes it.
+def _queue_for_processing(attachment: ChatAttachment) -> None:
+    try:
+        publish_attachment(attachment.attachment_id)
+    except Exception:
+        logger.exception("Failed to queue chat attachment %s", attachment.attachment_id)
+
+
 class ChatAttachmentService:
     @staticmethod
     def upload(*, session: ChatSession, uploaded_file) -> ChatAttachment:
         # 1. Validate the file.
-        max_size = settings.CHAT_ATTACHMENT_MAX_SIZE_BYTES
-        if uploaded_file.size > max_size:
-            max_mb = max_size // (1024 * 1024)
-            raise AttachmentError(f"File exceeds the maximum size of {max_mb} MB", 413)
-
-        if uploaded_file.size == 0:
-            raise AttachmentError("Uploaded file is empty", 400)
-
-        header = uploaded_file.read(SIGNATURE_READ_BYTES)
-        uploaded_file.seek(0)
-        detected_type = detect_file_type(header)
-        if detected_type is None:
-            raise AttachmentError(
-                "Unsupported file type. Allowed types: PDF, PNG, JPEG", 415
-            )
+        detected_type = _validate_file(uploaded_file)
 
         # 2. Check the per-session limit.
-        max_per_session = settings.CHAT_ATTACHMENT_MAX_PER_SESSION
-        if count_attachments_toward_limit(session) >= max_per_session:
-            raise AttachmentError(
-                f"Attachment limit reached for this session (max {max_per_session})",
-                409,
-            )
+        _check_session_limit(session)
 
         # 3. Save the file.
         store = LocalAttachmentStore(settings.CHAT_ATTACHMENTS_STORAGE_ROOT)
@@ -84,11 +105,7 @@ class ChatAttachmentService:
             store.delete(storage_path)
             raise AttachmentError("Failed to store attachment", 500)
 
-        # 5. Queue the attachment for processing. A publish failure does not fail
-        # the upload: the record stays pending and the reconciler republishes it.
-        try:
-            publish_attachment(attachment.attachment_id)
-        except Exception:
-            logger.exception("Failed to queue chat attachment %s", attachment.attachment_id)
+        # 5. Queue the attachment for processing.
+        _queue_for_processing(attachment)
 
         return attachment
