@@ -125,6 +125,19 @@ CHAT_ATTACHMENT_RETRY_AFTER_SECONDS = int(os.getenv("CHAT_ATTACHMENT_RETRY_AFTER
 CHAT_ATTACHMENT_PROCESSING_STALE_SECONDS = int(os.getenv("CHAT_ATTACHMENT_PROCESSING_STALE_SECONDS", 900))
 CHAT_ATTACHMENT_ORPHAN_GRACE_SECONDS = int(os.getenv("CHAT_ATTACHMENT_ORPHAN_GRACE_SECONDS", 3600))
 
+# Claude chat (sessions pinned to Claude because they have attachments).
+# Thinking off suits Haiku 5.5. Sonnet 5.5 rejects disabled thinking, so set
+# CLAUDE_CHAT_THINKING_ENABLED=True together with that model.
+CLAUDE_CHAT_MODEL = os.getenv("CLAUDE_CHAT_MODEL", "claude-haiku-5-5")
+CLAUDE_CHAT_THINKING_ENABLED = os.getenv("CLAUDE_CHAT_THINKING_ENABLED", "False").lower() in ("1", "true", "yes")
+CLAUDE_CHAT_MAX_TOKENS = int(os.getenv("CLAUDE_CHAT_MAX_TOKENS", 2048))
+CLAUDE_CHAT_TIMEOUT_SECONDS = float(os.getenv("CLAUDE_CHAT_TIMEOUT_SECONDS", 15))
+CLAUDE_CHAT_MAX_RETRIES = int(os.getenv("CLAUDE_CHAT_MAX_RETRIES", 1))
+CLAUDE_CHAT_MAX_TOOL_CALLS = int(os.getenv("CLAUDE_CHAT_MAX_TOOL_CALLS", 2))
+# Total time budget for one chat message (gateway timeout is 60 s). A call starts
+# only if its worst case fits: Claude = timeout x (retries + 1), RAG = RAG_RETRIEVAL_TIMEOUT.
+CLAUDE_CHAT_DEADLINE_SECONDS = float(os.getenv("CLAUDE_CHAT_DEADLINE_SECONDS", 45))
+
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
 

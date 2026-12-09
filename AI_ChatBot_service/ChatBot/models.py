@@ -3,9 +3,22 @@ from django.db import models
 
 
 class ChatSession(models.Model):
+    PROVIDER_GROQ = 'groq'
+    PROVIDER_CLAUDE = 'claude'
+
+    PROVIDER_CHOICES = [
+        (PROVIDER_GROQ, 'Groq'),
+        (PROVIDER_CLAUDE, 'Claude'),
+    ]
+
     session_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     student_id = models.UUIDField()
     title = models.CharField(max_length=255, blank=True, null=True)
+    # Which LLM answers this session. Set once to claude on the first attachment
+    # upload and never changed back. Not exposed through the API.
+    llm_provider = models.CharField(
+        max_length=20, choices=PROVIDER_CHOICES, default=PROVIDER_GROQ
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
