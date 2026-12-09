@@ -1,4 +1,6 @@
+from ChatBot.models import ChatSession
 from ChatBot.selectors.chat_session_selector import get_student_session_or_404
+from ChatBot.services.claude_chat import send_with_claude
 from ChatBot.selectors.chat_message_selector import get_llm_ready_history
 from ChatBot.services.chat_message_service import ChatMessageService
 from ChatBot.services.rag_client import retrieve_context
@@ -11,7 +13,12 @@ class ChatOrchestrator:
     def send_message(student_id, session_id, message_text):
         session = get_student_session_or_404(session_id, student_id)
 
-        user_message = ChatMessageService.create_user_message(
+        # Sessions with attachments are answered by Claude; the rest keep the
+        # Groq path below unchanged.
+        if session.llm_provider == ChatSession.PROVIDER_CLAUDE:
+            return send_with_claude(session, student_id, message_text)
+
+        user_message =ChatMessageService.create_user_message(
             session=session, content=message_text
         )
 

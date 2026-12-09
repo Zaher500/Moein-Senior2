@@ -22,6 +22,7 @@ from .selectors.chat_message_selector import get_session_messages
 from .selectors.attachment_selector import get_student_attachment_or_404
 from .services.chat_session_service import ChatSessionService
 from .services.chat_orchestrator import ChatOrchestrator
+from .services.claude_chat import AttachmentsNotReady, ClaudeUnavailable
 from .services.attachment_service import AttachmentError, ChatAttachmentService
 
 
@@ -112,16 +113,34 @@ def send_message(request, session_id):
     serializer = SendMessageSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    result = ChatOrchestrator.send_message(
-        student_id=student_id,
-        session_id=session_id,
-        message_text=serializer.validated_data["content"]
-    )
+    try:
+        result = ChatOrchestrator.send_message(
+            student_id=student_id,
+            session_id=session_id,
+            message_text=serializer.validated_data["content"]
+        )
+    except AttachmentsNotReady as exc:
+        return Response({
+            "error": "Some attachments are still being processed",
+            "code": "attachments_not_ready",
+            "attachment_ids": [str(attachment_id) for attachment_id in exc.attachment_ids],
+        }, status=status.HTTP_409_CONFLICT)
+    except ClaudeUnavailable:
+        return Response({
+            "error": "The assistant is temporarily unavailable. Please try again.",
+            "code": "llm_unavailable",
+        }, status=status.HTTP_502_BAD_GATEWAY)
 
-    return Response({
+    body = {
         "user_message": ChatMessageSerializer(result["user_message"]).data,
         "assistant_message": ChatMessageSerializer(result["assistant_message"]).data,
-    }, status=status.HTTP_201_CREATED)
+    }
+    # Only Claude sessions return sources; the text-only response is unchanged.
+    if "sources" in result:
+        body["sources"] = result["sources"]
+        body["warnings"] = result["warnings"]
+
+    return Response(body, status=status.HTTP_201_CREATED)
 
 
 def _student_uuid_or_error(request):

@@ -2,6 +2,7 @@ import logging
 import uuid
 
 from django.conf import settings
+from django.db import transaction
 
 from ChatBot.models import ChatAttachment, ChatSession
 from ChatBot.selectors.attachment_selector import count_attachments_toward_limit
@@ -54,6 +55,15 @@ def _check_session_limit(session: ChatSession) -> None:
         )
 
 
+# A session with an attachment is answered by Claude from now on. One way only:
+# the conditional UPDATE never moves a session back to Groq.
+def _pin_session_to_claude(session: ChatSession) -> None:
+    ChatSession.objects.filter(
+        session_id=session.session_id,
+        llm_provider=ChatSession.PROVIDER_GROQ,
+    ).update(llm_provider=ChatSession.PROVIDER_CLAUDE)
+
+
 # Queue the attachment for processing. A publish failure does not fail the
 # upload: the record stays pending and the reconciler republishes it.
 def _queue_for_processing(attachment: ChatAttachment) -> None:
@@ -88,18 +98,21 @@ class ChatAttachmentService:
             logger.exception("Failed to save chat attachment %s", attachment_id)
             raise AttachmentError("Failed to store attachment", 500)
 
-        # 4. Create the record; if that fails, remove the saved file.
+        # 4. Create the record and pin the session to Claude together;
+        #    if that fails, remove the saved file.
         try:
-            attachment = ChatAttachment.objects.create(
-                attachment_id=attachment_id,
-                session=session,
-                student_id=session.student_id,
-                # Django already strips any path and limits the name to 255 characters.
-                original_name=uploaded_file.name,
-                detected_type=detected_type,
-                size_bytes=uploaded_file.size,
-                storage_path=storage_path,
-            )
+            with transaction.atomic():
+                attachment = ChatAttachment.objects.create(
+                    attachment_id=attachment_id,
+                    session=session,
+                    student_id=session.student_id,
+                    # Django already strips any path and limits the name to 255 characters.
+                    original_name=uploaded_file.name,
+                    detected_type=detected_type,
+                    size_bytes=uploaded_file.size,
+                    storage_path=storage_path,
+                )
+                _pin_session_to_claude(session)
         except Exception:
             logger.exception("Failed to create record for chat attachment %s", attachment_id)
             store.delete(storage_path)
