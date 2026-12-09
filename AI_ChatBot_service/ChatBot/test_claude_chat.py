@@ -28,6 +28,7 @@ from ChatBot.services.claude_chat import (
 from ChatBot.services.prompt_builder import (
     CLAUDE_SYSTEM_PROMPT,
     build_claude_messages,
+    format_course_passages,
     safe_file_name,
 )
 from ChatBot.services.rag_client import RAGClientError
@@ -364,22 +365,23 @@ class ClaudeMessageBuildingTests(SimpleTestCase):
         messages = build_claude_messages(attachments, [], "Explain page 2")
 
         first = messages[0]["content"]
-        self.assertEqual(first[0], {"type": "text", "text": "Attached file 1: lec3.pdf"})
+        self.assertEqual(first[0], {"type": "text", "text": "Attached file: lec3.pdf"})
         self.assertEqual(
             first[1], {"type": "document", "source": {"type": "file", "file_id": "file_pdf"}}
         )
-        self.assertEqual(first[2], {"type": "text", "text": "Attached file 2: diagram.png"})
+        self.assertEqual(first[2], {"type": "text", "text": "Attached file: diagram.png"})
         self.assertEqual(first[3]["type"], "image")
         self.assertEqual(first[3]["source"], {"type": "file", "file_id": "file_png"})
         self.assertEqual(first[3]["cache_control"], {"type": "ephemeral"})
         self.assertEqual(sum("cache_control" in block for block in first), 1)
 
     def test_current_turn_has_passages_then_question_with_a_breakpoint(self):
-        messages = build_claude_messages([], [], "What is it?", "[Lecture lec-1]\ntext")
+        passages = format_course_passages([(1, "first"), (2, "second")])
+        messages = build_claude_messages([], [], "What is it?", passages)
 
         current = messages[-1]
         self.assertEqual(current["role"], "user")
-        self.assertIn("[Lecture lec-1]", current["content"][0]["text"])
+        self.assertIn("[1]\nfirst\n\n[2]\nsecond", current["content"][0]["text"])
         self.assertEqual(current["content"][1]["text"], "What is it?")
         self.assertEqual(current["content"][1]["cache_control"], {"type": "ephemeral"})
 
@@ -490,11 +492,12 @@ class ClaudeSessionSendMessageTests(TestCase):
             query="What does the lecture say about testing?",
         )
         passages = self.sent_messages()[-1]["content"][0]["text"]
-        self.assertIn("[Lecture lec-1]\nBlack-box testing checks behaviour.", passages)
+        self.assertIn("[1]\nBlack-box testing checks behaviour.", passages)
         self.assertEqual(
             response.json()["sources"][1],
             {
                 "type": "course",
+                "ref": 1,
                 "chunk_id": "c1",
                 "lecture_id": "lec-1",
                 "course_id": "course-1",
@@ -507,7 +510,7 @@ class ClaudeSessionSendMessageTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.retrieve.assert_called_once()
-        self.assertIn("[Lecture lec-1]", self.sent_messages()[-1]["content"][0]["text"])
+        self.assertIn("[1]\n", self.sent_messages()[-1]["content"][0]["text"])
 
     def test_attachments_are_sent_as_file_blocks_and_failed_ones_are_skipped(self):
         self.make_attachment("broken.pdf", ChatAttachment.STATUS_FAILED)
@@ -517,7 +520,7 @@ class ClaudeSessionSendMessageTests(TestCase):
         self.assertEqual(
             first_turn,
             [
-                {"type": "text", "text": "Attached file 1: lec3.pdf"},
+                {"type": "text", "text": "Attached file: lec3.pdf"},
                 {
                     "type": "document",
                     "source": {"type": "file", "file_id": "file_pdf"},
@@ -545,8 +548,38 @@ class ClaudeSessionSendMessageTests(TestCase):
             "student_id": str(self.student_id),
             "query": "black box testing",
         })
-        course_ids = [s["chunk_id"] for s in response.json()["sources"] if s["type"] == "course"]
-        self.assertEqual(course_ids, ["c1", "c2"])
+        course = [(s["ref"], s["chunk_id"]) for s in response.json()["sources"] if s["type"] == "course"]
+        self.assertEqual(course, [(1, "c1"), (2, "c2")])
+
+    def test_numbers_run_across_prefetch_and_tool_and_repeats_keep_theirs(self):
+        self.retrieve.side_effect = [
+            rag_result(chunk("c1", text="Passage one."), chunk("c2", text="Passage two.")),
+            rag_result(chunk("c3", text="Passage three."), chunk("c1", text="Passage one.")),
+        ]
+        self.create.side_effect = [
+            claude_response("tool_use", tool_block("more")),
+            answer("Answer [1] and [3]."),
+        ]
+
+        response = self.send("What does the course say?")
+
+        prefetch_text = self.sent_messages(0)[-1]["content"][0]["text"]
+        self.assertIn("[1]\nPassage one.\n\n[2]\nPassage two.", prefetch_text)
+        tool_text = self.sent_messages(1)[-1]["content"][0]["content"]
+        self.assertTrue(tool_text.startswith("[3]\nPassage three.\n\n[1]\nPassage one."))
+
+        refs = {s["ref"]: s["chunk_id"] for s in response.json()["sources"] if s["type"] == "course"}
+        self.assertEqual(refs, {1: "c1", 2: "c2", 3: "c3"})
+
+    def test_no_ids_reach_the_model(self):
+        self.retrieve.return_value = rag_result(chunk("chunk-uuid-1", lecture_id="lecture-uuid-1"))
+        self.create.side_effect = [claude_response("tool_use", tool_block("q")), answer()]
+
+        self.send("What does the lecture say?")
+
+        sent = str(self.sent_messages(1))
+        for identifier in ("chunk-uuid-1", "lecture-uuid-1", "course-1", str(self.pdf.attachment_id)):
+            self.assertNotIn(identifier, sent)
 
     def test_history_comes_after_the_attachments(self):
         ChatMessage.objects.create(session=self.session, role="user", content="Earlier question")

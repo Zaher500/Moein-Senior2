@@ -21,9 +21,9 @@ SEARCH_TOOL = {
     "name": SEARCH_TOOL_NAME,
     "description": (
         "Search the student's own course lectures and return the most relevant "
-        "passages, each labelled with its lecture. Use it when the question may be "
-        "answered by the student's lectures and the material already in the "
-        "conversation does not answer it."
+        "passages, each labelled with its citation number, e.g. [3]. Use it when the "
+        "question may be answered by the student's lectures and the material already "
+        "in the conversation does not answer it."
     ),
     "input_schema": {
         "type": "object",

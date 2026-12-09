@@ -62,14 +62,24 @@ def mentions_course_material(text: str) -> bool:
 
 class CourseSearch:
     """RAG searches for one message. student_id comes from the gateway headers,
-    never from the model. Collects the chunks used, for the sources list."""
+    never from the model. Numbers passages [1], [2], ... in one sequence across the
+    prefetch and the tool calls; a chunk seen again keeps its number."""
 
     def __init__(self, student_id):
         self.student_id = student_id
-        self.chunks = []
+        self.numbers = {}          # chunk key -> citation number
+        self.numbered_chunks = []  # (number, chunk), each chunk once, in number order
         self.failed = False
 
-    # Returns the chunks found, or None when RAG failed.
+    # The chunk's citation number, assigning the next one to a new chunk.
+    def number(self, chunk) -> int:
+        key = chunk.get("chunk_id") or chunk["chunk_text"]
+        if key not in self.numbers:
+            self.numbers[key] = len(self.numbers) + 1
+            self.numbered_chunks.append((self.numbers[key], chunk))
+        return self.numbers[key]
+
+    # Returns (number, text) pairs for the chunks found, or None when RAG failed.
     def fetch(self, query: str):
         try:
             result = retrieve_context(student_id=self.student_id, query=query)
@@ -77,16 +87,18 @@ class CourseSearch:
             logger.warning("Course search failed for a Claude chat message")
             self.failed = True
             return None
-        chunks = [chunk for chunk in result.get("chunks", []) if chunk.get("chunk_text")]
-        self.chunks.extend(chunks)
-        return chunks
+        return [
+            (self.number(chunk), chunk["chunk_text"])
+            for chunk in result.get("chunks", [])
+            if chunk.get("chunk_text")
+        ]
 
     # The search_course_materials tool: returns (text, is_error).
     def __call__(self, query: str) -> tuple:
-        chunks = self.fetch(query)
-        if chunks is None:
+        passages = self.fetch(query)
+        if passages is None:
             return SEARCH_UNAVAILABLE_TEXT, True
-        return format_course_passages(chunks) or NO_PASSAGES_TEXT, False
+        return format_course_passages(passages) or NO_PASSAGES_TEXT, False
 
 
 def send_with_claude(session, student_id, message_text: str) -> dict:
@@ -121,7 +133,7 @@ def send_with_claude(session, student_id, message_text: str) -> dict:
     return {
         "user_message": user_message,
         "assistant_message": assistant_message,
-        "sources": build_sources(attachments, search.chunks),
+        "sources": build_sources(attachments, search.numbered_chunks),
         "warnings": warnings,
     }
 
@@ -140,9 +152,10 @@ def read_answer(response) -> tuple:
     return text, []
 
 
-# Everything Claude was given: the ready attachments, then the course passages
-# (de-duplicated by chunk). The RRF score is left out: it means nothing to clients.
-def build_sources(attachments, chunks) -> list:
+# Everything Claude was given: the ready attachments, then each course passage
+# once, with "ref" = the [n] the answer cites it by. The RRF score is left out:
+# it means nothing to clients.
+def build_sources(attachments, numbered_chunks) -> list:
     sources = [
         {
             "type": "attachment",
@@ -151,16 +164,15 @@ def build_sources(attachments, chunks) -> list:
         }
         for attachment in attachments
     ]
-    seen = set()
-    for chunk in chunks:
-        if chunk.get("chunk_id") in seen:
-            continue
-        seen.add(chunk.get("chunk_id"))
-        sources.append({
+    sources.extend(
+        {
             "type": "course",
+            "ref": number,
             "chunk_id": chunk.get("chunk_id"),
             "lecture_id": chunk.get("lecture_id"),
             "course_id": chunk.get("course_id"),
             "chunk_index": chunk.get("chunk_index"),
-        })
+        }
+        for number, chunk in numbered_chunks
+    )
     return sources
