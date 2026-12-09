@@ -5,6 +5,7 @@ from django.conf import settings
 
 from ChatBot.models import ChatAttachment, ChatSession
 from ChatBot.selectors.attachment_selector import count_attachments_toward_limit
+from ChatBot.services.attachment_queue import publish_attachment
 from ChatBot.services.attachment_store import LocalAttachmentStore
 from ChatBot.utils.file_signature import (
     EXTENSIONS,
@@ -68,7 +69,7 @@ class ChatAttachmentService:
 
         # 4. Create the record; if that fails, remove the saved file.
         try:
-            return ChatAttachment.objects.create(
+            attachment = ChatAttachment.objects.create(
                 attachment_id=attachment_id,
                 session=session,
                 student_id=session.student_id,
@@ -82,3 +83,12 @@ class ChatAttachmentService:
             logger.exception("Failed to create record for chat attachment %s", attachment_id)
             store.delete(storage_path)
             raise AttachmentError("Failed to store attachment", 500)
+
+        # 5. Queue the attachment for processing. A publish failure does not fail
+        # the upload: the record stays pending and the reconciler republishes it.
+        try:
+            publish_attachment(attachment.attachment_id)
+        except Exception:
+            logger.exception("Failed to queue chat attachment %s", attachment.attachment_id)
+
+        return attachment

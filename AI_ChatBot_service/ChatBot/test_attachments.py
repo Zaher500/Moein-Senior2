@@ -160,6 +160,11 @@ class AttachmentTestMixin:
         overrides.enable()
         self.addCleanup(overrides.disable)
 
+        # Uploads publish to RabbitMQ; keep these tests independent of the broker.
+        publisher = patch("ChatBot.services.attachment_service.publish_attachment")
+        self.publish_mock = publisher.start()
+        self.addCleanup(publisher.stop)
+
         self.student_id = uuid4()
         self.other_student_id = uuid4()
         self.session = ChatSession.objects.create(
