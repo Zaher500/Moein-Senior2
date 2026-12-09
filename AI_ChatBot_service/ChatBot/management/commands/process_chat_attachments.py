@@ -37,6 +37,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.check_configuration()
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+        # pika logs every connection step at INFO; keep only its warnings and errors.
+        logging.getLogger("pika").setLevel(logging.WARNING)
 
         while True:
             try:
