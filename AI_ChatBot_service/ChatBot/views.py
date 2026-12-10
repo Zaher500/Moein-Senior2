@@ -22,8 +22,49 @@ from .selectors.chat_message_selector import get_session_messages
 from .selectors.attachment_selector import get_student_attachment_or_404
 from .services.chat_session_service import ChatSessionService
 from .services.chat_orchestrator import ChatOrchestrator
-from .services.claude_chat import AttachmentsNotReady, ClaudeUnavailable
+from .services.claude_chat import AttachmentsNotReady, ClaudeBusy, ClaudeUnavailable
 from .services.attachment_service import AttachmentError, ChatAttachmentService
+from .services.rate_limit import RateLimited, check_upload_rate
+
+# Errors of a Claude session message, mapped to responses by claude_error_response.
+CLAUDE_MESSAGE_ERRORS = (AttachmentsNotReady, ClaudeUnavailable, ClaudeBusy, RateLimited)
+
+RATE_LIMITED_TEXT = "Too many requests. Please wait before trying again."
+BUSY_TEXT = "The assistant is busy. Please try again in a few seconds."
+
+
+# 429 or 503 with retry_after_seconds in the body: the gateway passes on only
+# Content-Type and Content-Disposition, so clients cannot rely on Retry-After.
+def retry_later_response(error, code, retry_after_seconds, status_code):
+    response = Response({
+        "error": error,
+        "code": code,
+        "retry_after_seconds": retry_after_seconds,
+    }, status=status_code)
+    response["Retry-After"] = str(retry_after_seconds)
+    return response
+
+
+def claude_error_response(exc):
+    if isinstance(exc, AttachmentsNotReady):
+        return Response({
+            "error": "Some attachments are still being processed",
+            "code": "attachments_not_ready",
+            "attachment_ids": [str(attachment_id) for attachment_id in exc.attachment_ids],
+        }, status=status.HTTP_409_CONFLICT)
+    if isinstance(exc, RateLimited):
+        return retry_later_response(
+            RATE_LIMITED_TEXT, "rate_limited", exc.retry_after_seconds,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    if isinstance(exc, ClaudeBusy):
+        return retry_later_response(
+            BUSY_TEXT, "llm_busy", exc.retry_after_seconds, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+    return Response({
+        "error": "The assistant is temporarily unavailable. Please try again.",
+        "code": "llm_unavailable",
+    }, status=status.HTTP_502_BAD_GATEWAY)
 
 
 def extract_student_id(request):
@@ -119,17 +160,8 @@ def send_message(request, session_id):
             session_id=session_id,
             message_text=serializer.validated_data["content"]
         )
-    except AttachmentsNotReady as exc:
-        return Response({
-            "error": "Some attachments are still being processed",
-            "code": "attachments_not_ready",
-            "attachment_ids": [str(attachment_id) for attachment_id in exc.attachment_ids],
-        }, status=status.HTTP_409_CONFLICT)
-    except ClaudeUnavailable:
-        return Response({
-            "error": "The assistant is temporarily unavailable. Please try again.",
-            "code": "llm_unavailable",
-        }, status=status.HTTP_502_BAD_GATEWAY)
+    except CLAUDE_MESSAGE_ERRORS as exc:
+        return claude_error_response(exc)
 
     body = {
         "user_message": ChatMessageSerializer(result["user_message"]).data,
@@ -181,6 +213,15 @@ def upload_chat_attachment(request, session_id):
         return error_response
 
     session = get_student_session_or_404(session_id, student_id)
+
+    # Counted before the file checks, so rejected files count too.
+    try:
+        check_upload_rate(student_id)
+    except RateLimited as exc:
+        return retry_later_response(
+            RATE_LIMITED_TEXT, "rate_limited", exc.retry_after_seconds,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
 
     files = request.FILES
     if list(files.keys()) != ["file"] or len(files.getlist("file")) != 1:

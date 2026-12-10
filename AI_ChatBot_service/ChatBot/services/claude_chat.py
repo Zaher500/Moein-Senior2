@@ -1,12 +1,16 @@
 """Chat for sessions pinned to Claude (sessions with attachments).
 
-Steps: refuse while attachments are processing, optionally prefetch course
-passages, run Claude with the search tool, then save both messages together.
-Nothing is saved when Claude fails, so the client can simply retry.
+Steps: refuse while attachments are processing, apply the student's rate limit,
+wait for a free Claude slot, optionally prefetch course passages, run Claude with
+the search tool, then save both messages together. Nothing is saved when Claude
+fails or is busy, so the client can simply retry. One metrics line is logged for
+every message that passes the attachment check.
 """
 import logging
 import re
+import threading
 import time
+from contextlib import contextmanager
 
 from django.conf import settings
 from django.db import transaction
@@ -17,14 +21,17 @@ from ChatBot.selectors.attachment_selector import (
 )
 from ChatBot.selectors.chat_message_selector import get_llm_ready_history
 from ChatBot.services.chat_message_service import ChatMessageService
+from ChatBot.services.chat_metrics import ChatMetrics
 from ChatBot.services.claude_adapter import (
     ClaudeChatError,
+    ClaudeOverloaded,
     rag_call_seconds,
     run_chat,
     time_left_for,
 )
 from ChatBot.services.prompt_builder import build_claude_messages, format_course_passages
 from ChatBot.services.rag_client import RAGClientError, retrieve_context
+from ChatBot.services.rate_limit import RateLimited, check_claude_message_rate
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +44,15 @@ WARNING_REFUSED = "refused"
 REFUSAL_TEXT = "Sorry, I can't help with that request."
 SEARCH_UNAVAILABLE_TEXT = "Course search is unavailable right now."
 NO_PASSAGES_TEXT = "No course passages matched this search."
+
+# Values of "outcome" in the claude_chat metrics line.
+OUTCOME_OK = "ok"
+OUTCOME_REFUSED = "refused"
+OUTCOME_TRUNCATED = "truncated"
+OUTCOME_UNAVAILABLE = "llm_unavailable"
+OUTCOME_BUSY = "llm_busy"
+OUTCOME_UPSTREAM_BUSY = "upstream_busy"
+OUTCOME_RATE_LIMITED = "rate_limited"
 
 # Prefetch course passages only when the question names the lectures or the course.
 # Arabic: substrings, so prefixes such as ال/بال/لل and plural forms also match.
@@ -54,6 +70,46 @@ class ClaudeUnavailable(Exception):
     """Claude gave no usable answer; nothing was saved."""
 
 
+class ClaudeBusy(Exception):
+    """No Claude slot freed up in time (upstream=False), or Claude answered
+    429/529 (upstream=True). Nothing was saved."""
+
+    def __init__(self, retry_after_seconds: int, upstream: bool = False):
+        super().__init__("Claude is busy")
+        self.retry_after_seconds = retry_after_seconds
+        self.upstream = upstream
+
+
+# Slots limiting the Claude messages handled at once by this process.
+# One semaphore per configured size, so tests can change the setting.
+_slot_semaphores = {}
+_slot_semaphores_lock = threading.Lock()
+
+
+def claude_slots() -> threading.BoundedSemaphore:
+    size = settings.CLAUDE_CHAT_MAX_CONCURRENT
+    with _slot_semaphores_lock:
+        if size not in _slot_semaphores:
+            _slot_semaphores[size] = threading.BoundedSemaphore(size)
+        return _slot_semaphores[size]
+
+
+# Hold one slot for the whole message (prefetch, tool loop). Waits at most
+# CLAUDE_CHAT_QUEUE_WAIT_SECONDS, then raises ClaudeBusy.
+@contextmanager
+def claude_slot(metrics: ChatMetrics):
+    slots = claude_slots()
+    started = time.monotonic()
+    acquired = slots.acquire(timeout=settings.CLAUDE_CHAT_QUEUE_WAIT_SECONDS)
+    metrics.wait_ms = int((time.monotonic() - started) * 1000)
+    if not acquired:
+        raise ClaudeBusy(settings.CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS)
+    try:
+        yield
+    finally:
+        slots.release()
+
+
 def mentions_course_material(text: str) -> bool:
     if COURSE_WORDS_ENGLISH.search(text):
         return True
@@ -65,8 +121,9 @@ class CourseSearch:
     never from the model. Numbers passages [1], [2], ... in one sequence across the
     prefetch and the tool calls; a chunk seen again keeps its number."""
 
-    def __init__(self, student_id):
+    def __init__(self, student_id, metrics: ChatMetrics = None):
         self.student_id = student_id
+        self.metrics = metrics or ChatMetrics()
         self.numbers = {}          # chunk key -> citation number
         self.numbered_chunks = []  # (number, chunk), each chunk once, in number order
         self.failed = False
@@ -81,12 +138,16 @@ class CourseSearch:
 
     # Returns (number, text) pairs for the chunks found, or None when RAG failed.
     def fetch(self, query: str):
+        started = time.monotonic()
         try:
             result = retrieve_context(student_id=self.student_id, query=query)
         except RAGClientError:
             logger.warning("Course search failed for a Claude chat message")
             self.failed = True
+            self.metrics.rag_failures += 1
             return None
+        finally:
+            self.metrics.rag_ms += int((time.monotonic() - started) * 1000)
         return [
             (self.number(chunk), chunk["chunk_text"])
             for chunk in result.get("chunks", [])
@@ -101,28 +162,48 @@ class CourseSearch:
         return format_course_passages(passages) or NO_PASSAGES_TEXT, False
 
 
+# Not counted against the rate limit and not logged while attachments are
+# processing (409): such a message never reaches Claude.
 def send_with_claude(session, student_id, message_text: str) -> dict:
     unready_ids = get_unready_attachment_ids(session)
     if unready_ids:
         raise AttachmentsNotReady(unready_ids)
 
+    metrics = ChatMetrics(session_id=str(session.session_id), model=settings.CLAUDE_CHAT_MODEL)
+    try:
+        check_claude_message_rate(student_id)
+        with claude_slot(metrics):
+            return answer_with_claude(session, student_id, message_text, metrics)
+    except RateLimited:
+        metrics.outcome = OUTCOME_RATE_LIMITED
+        raise
+    except ClaudeBusy as exc:
+        metrics.outcome = OUTCOME_UPSTREAM_BUSY if exc.upstream else OUTCOME_BUSY
+        raise
+    except ClaudeUnavailable:
+        metrics.outcome = OUTCOME_UNAVAILABLE
+        raise
+    finally:
+        metrics.log()
+
+
+# The deadline starts once a slot is held, so the slot wait is not taken from it.
+def answer_with_claude(session, student_id, message_text: str, metrics: ChatMetrics) -> dict:
     deadline = time.monotonic() + settings.CLAUDE_CHAT_DEADLINE_SECONDS
     attachments = get_ready_attachments(session)
     history = get_llm_ready_history(session=session, limit=HISTORY_LIMIT)
-    search = CourseSearch(student_id)
+    search = CourseSearch(student_id, metrics)
 
     course_passages = ""
     if mentions_course_material(message_text) and time_left_for(deadline, rag_call_seconds()):
+        metrics.prefetch = True
         course_passages = format_course_passages(search.fetch(message_text) or [])
 
     messages = build_claude_messages(attachments, history, message_text, course_passages)
-    try:
-        response = run_chat(messages, search, deadline)
-    except ClaudeChatError as exc:
-        logger.warning("Claude chat failed: %s", exc)
-        raise ClaudeUnavailable() from exc
+    response = call_claude(messages, search, deadline, metrics)
 
     answer, warnings = read_answer(response)
+    metrics.outcome = outcome_for(warnings)
     if search.failed:
         warnings.insert(0, WARNING_COURSE_SEARCH_UNAVAILABLE)
 
@@ -136,6 +217,26 @@ def send_with_claude(session, student_id, message_text: str) -> dict:
         "sources": build_sources(attachments, search.numbered_chunks),
         "warnings": warnings,
     }
+
+
+# run_chat with its errors mapped: 429/529 -> ClaudeBusy, others -> ClaudeUnavailable.
+def call_claude(messages, search, deadline: float, metrics: ChatMetrics):
+    try:
+        return run_chat(messages, search, deadline, metrics)
+    except ClaudeOverloaded as exc:
+        logger.warning("Claude chat refused: Claude is rate limiting or overloaded")
+        raise ClaudeBusy(exc.retry_after_seconds, upstream=True) from exc
+    except ClaudeChatError as exc:
+        logger.warning("Claude chat failed: %s", exc)
+        raise ClaudeUnavailable() from exc
+
+
+def outcome_for(warnings) -> str:
+    if WARNING_REFUSED in warnings:
+        return OUTCOME_REFUSED
+    if WARNING_ANSWER_TRUNCATED in warnings:
+        return OUTCOME_TRUNCATED
+    return OUTCOME_OK
 
 
 # The answer text and warnings from Claude's final response.

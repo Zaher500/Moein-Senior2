@@ -45,7 +45,7 @@ CLAUDE_SETTINGS = dict(
     CLAUDE_CHAT_THINKING_ENABLED=False,
     CLAUDE_CHAT_MAX_TOKENS=2048,
     CLAUDE_CHAT_TIMEOUT_SECONDS=15,
-    CLAUDE_CHAT_MAX_RETRIES=1,
+    CLAUDE_CHAT_MAX_RETRIES=0,
     CLAUDE_CHAT_MAX_TOOL_CALLS=2,
     CLAUDE_CHAT_DEADLINE_SECONDS=45,
     RAG_RETRIEVAL_TIMEOUT=15,
@@ -177,11 +177,11 @@ class ClaudeAdapterTests(SimpleTestCase):
     def chat(self, deadline=None):
         return run_chat(self.messages, self.search, deadline or time.monotonic() + 45)
 
-    def test_client_uses_short_timeout_and_one_retry(self):
+    def test_client_uses_short_timeout_and_no_retries(self):
         self.create.return_value = answer()
         self.chat()
         self.anthropic_class.assert_called_once_with(
-            api_key="test-key", timeout=15, max_retries=1
+            api_key="test-key", timeout=15, max_retries=0
         )
 
     def test_request_parameters(self):
@@ -285,9 +285,9 @@ class ClaudeAdapterTests(SimpleTestCase):
         self.create.assert_not_called()
 
     def test_no_claude_call_when_its_worst_case_does_not_fit(self):
-        # 29 s left; a Claude call may take 15 s x 2 attempts = 30 s.
+        # 14 s left; a Claude call may take 15 s (no SDK retries).
         with self.assertRaises(ClaudeChatError):
-            self.chat(deadline=time.monotonic() + 29)
+            self.chat(deadline=time.monotonic() + 14)
         self.create.assert_not_called()
 
     def use_fake_clock(self):
@@ -304,7 +304,7 @@ class ClaudeAdapterTests(SimpleTestCase):
 
         def slow_search(query):
             self.searches.append(query)
-            clock.now += 31  # a slow RAG call
+            clock.now += 41  # a slow RAG call
             return "passages", False
 
         def first_call(**kwargs):
@@ -313,8 +313,8 @@ class ClaudeAdapterTests(SimpleTestCase):
 
         self.create.side_effect = first_call
 
-        # Call 1 at 0 s, the search fits at 5 s (5 + 15 <= 60), but at 36 s
-        # another Claude call (30 s) would end at 66 s, past the 60 s deadline.
+        # Call 1 at 0 s, the search fits at 5 s (5 + 15 <= 60), but at 46 s
+        # another Claude call (15 s) would end at 61 s, past the 60 s deadline.
         response = run_chat(self.messages, slow_search, deadline=60)
 
         self.assertIs(response, first)
@@ -657,7 +657,8 @@ class ClaudeSessionSendMessageTests(TestCase):
         self.assertEqual(response.json()["assistant_message"]["content"], "Partial")
         self.assertEqual(response.json()["warnings"], ["answer_truncated"])
 
-    @override_settings(CLAUDE_CHAT_DEADLINE_SECONDS=20)
+    # 14 s: shorter than one 15 s Claude call.
+    @override_settings(CLAUDE_CHAT_DEADLINE_SECONDS=14)
     def test_budget_too_short_for_claude_returns_502(self):
         response = self.send("Explain my file")
 
@@ -667,7 +668,7 @@ class ClaudeSessionSendMessageTests(TestCase):
 
     @override_settings(CLAUDE_CHAT_DEADLINE_SECONDS=14)
     def test_prefetch_is_skipped_when_its_worst_case_does_not_fit(self):
-        # 14 s left: no room for a 15 s RAG call, nor for a 30 s Claude call.
+        # 14 s left: no room for a 15 s RAG call, nor for a 15 s Claude call.
         response = self.send("What does the lecture say?")
 
         self.assertEqual(response.status_code, 502)

@@ -13,6 +13,7 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from ChatBot.models import ChatAttachment, ChatSession
+from ChatBot.services.chat_metrics import AttachmentJobMetrics
 from ChatBot.services.attachment_store import LocalAttachmentStore
 from ChatBot.services.claude_files import delete_file, provider_filename, upload_file
 from ChatBot.utils.file_signature import EXTENSIONS, PDF
@@ -24,6 +25,12 @@ logger = logging.getLogger(__name__)
 STEP_VALIDATING = "validating"
 STEP_UPLOADING = "uploading"
 STEP_RETRY_WAIT = "retry_wait"
+
+# Values of "outcome" in the attachment_job metrics line ("failed:<reason>" too).
+OUTCOME_READY = "ready"
+OUTCOME_RETRY = "retry"
+OUTCOME_IGNORED = "ignored"
+OUTCOME_SUPERSEDED = "superseded"
 
 # processing_step values for a failed attachment (short fixed codes only).
 # encrypted, corrupted and check_timeout come from pdf_inspector.
@@ -46,29 +53,39 @@ class PermanentError(Exception):
 
 # Entry point used by the worker. Claims the attachment, checks it, uploads it,
 # and records the result. Permanent problems fail at once; others are retried.
-def process_attachment(attachment_id) -> None:
+# `job` collects the metrics the worker logs; the outcome is also returned.
+def process_attachment(attachment_id, job: AttachmentJobMetrics = None) -> str:
+    job = job or AttachmentJobMetrics()
     attachment = claim_attachment(attachment_id)
     if attachment is None:
         logger.info("Attachment %s is not pending; message ignored", attachment_id)
-        return
+        job.outcome = OUTCOME_IGNORED
+        return job.outcome
 
+    job.describe(attachment)
     try:
-        page_count = count_pages(attachment)
-        reserve_pages(attachment, page_count)
-        file_id = upload_to_provider(attachment)
+        with job.timer("check_ms"):
+            job.pages = count_pages(attachment)
+        reserve_pages(attachment, job.pages)
+        with job.timer("upload_ms"):
+            file_id = upload_to_provider(attachment)
     except PermanentError as exc:
         logger.warning("Attachment %s rejected: %s", attachment_id, exc.reason)
         fail_attachment(attachment, exc.reason)
-        return
+        job.outcome = f"failed:{exc.reason}"
+        return job.outcome
     except Exception:
         logger.exception("Attachment %s processing error", attachment_id)
-        retry_or_fail(attachment)
-        return
+        job.outcome = retry_or_fail(attachment)
+        return job.outcome
 
+    job.outcome = OUTCOME_READY
     if not mark_ready(attachment, file_id):
         # Another run took over this attachment; our upload is not needed.
         logger.warning("Attachment %s changed during upload; removing upload", attachment_id)
         delete_provider_file_quietly(file_id)
+        job.outcome = OUTCOME_SUPERSEDED
+    return job.outcome
 
 
 # pending -> processing, only if still pending and attempts are left.
@@ -149,16 +166,17 @@ def fail_attachment(attachment, reason: str) -> None:
 
 
 # After a temporary error: back to pending (the reconciler republishes it later),
-# or failed once all attempts are used.
-def retry_or_fail(attachment) -> None:
+# or failed once all attempts are used. Returns the metrics outcome.
+def retry_or_fail(attachment) -> str:
     if attachment.attempts >= settings.CHAT_ATTACHMENT_MAX_ATTEMPTS:
         fail_attachment(attachment, REASON_MAX_ATTEMPTS)
-    else:
-        update_if_owned(
-            attachment,
-            status=ChatAttachment.STATUS_PENDING,
-            processing_step=STEP_RETRY_WAIT,
-        )
+        return f"failed:{REASON_MAX_ATTEMPTS}"
+    update_if_owned(
+        attachment,
+        status=ChatAttachment.STATUS_PENDING,
+        processing_step=STEP_RETRY_WAIT,
+    )
+    return OUTCOME_RETRY
 
 
 # Update the row only while this run still owns it: status is processing and

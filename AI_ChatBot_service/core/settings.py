@@ -136,11 +136,73 @@ CLAUDE_CHAT_MODEL = os.getenv("CLAUDE_CHAT_MODEL", "claude-haiku-5-5")
 CLAUDE_CHAT_THINKING_ENABLED = os.getenv("CLAUDE_CHAT_THINKING_ENABLED", "False").lower() in ("1", "true", "yes")
 CLAUDE_CHAT_MAX_TOKENS = int(os.getenv("CLAUDE_CHAT_MAX_TOKENS", 2048))
 CLAUDE_CHAT_TIMEOUT_SECONDS = float(os.getenv("CLAUDE_CHAT_TIMEOUT_SECONDS", 15))
-CLAUDE_CHAT_MAX_RETRIES = int(os.getenv("CLAUDE_CHAT_MAX_RETRIES", 1))
+# Keep 0: on a 429 the SDK waits as long as the API's Retry-After says, with no
+# upper limit, which the time budget below cannot account for.
+CLAUDE_CHAT_MAX_RETRIES = int(os.getenv("CLAUDE_CHAT_MAX_RETRIES", 0))
 CLAUDE_CHAT_MAX_TOOL_CALLS = int(os.getenv("CLAUDE_CHAT_MAX_TOOL_CALLS", 2))
-# Total time budget for one chat message (gateway timeout is 60 s). A call starts
-# only if its worst case fits: Claude = timeout x (retries + 1), RAG = RAG_RETRIEVAL_TIMEOUT.
+# Total time budget for one chat message. A call starts only if its worst case
+# fits: Claude = CLAUDE_CHAT_TIMEOUT_SECONDS (no retries), RAG = RAG_RETRIEVAL_TIMEOUT.
+# The wait for a free slot comes first, so wait + deadline must stay below the
+# gateway timeout (60 s): 5 + 45 = 50 s.
 CLAUDE_CHAT_DEADLINE_SECONDS = float(os.getenv("CLAUDE_CHAT_DEADLINE_SECONDS", 45))
+
+# Claude chat load protection. Limits are per student (X-Student-ID); 0 disables one.
+CLAUDE_CHAT_RATE_PER_MINUTE = int(os.getenv("CLAUDE_CHAT_RATE_PER_MINUTE", 8))
+CHAT_ATTACHMENT_UPLOAD_RATE_PER_HOUR = int(os.getenv("CHAT_ATTACHMENT_UPLOAD_RATE_PER_HOUR", 10))
+# Claude chat messages handled at once by this process, and how long a message
+# waits for a free slot before the 503 llm_busy answer.
+# Load test (fake provider): 4 → 27–43% llm_busy, 10 → 0.
+CLAUDE_CHAT_MAX_CONCURRENT = int(os.getenv("CLAUDE_CHAT_MAX_CONCURRENT", 10))
+CLAUDE_CHAT_QUEUE_WAIT_SECONDS = float(os.getenv("CLAUDE_CHAT_QUEUE_WAIT_SECONDS", 5))
+# retry_after_seconds when no slot is free, or when Claude's 429/529 has no Retry-After.
+CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS = int(os.getenv("CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS", 5))
+# Upper limit for a Retry-After passed on from Claude's 429/529.
+CLAUDE_UPSTREAM_RETRY_AFTER_CAP_SECONDS = int(os.getenv("CLAUDE_UPSTREAM_RETRY_AFTER_CAP_SECONDS", 30))
+
+
+# USD per million tokens, used only for the cost in the metrics log line.
+# No defaults: unset means the line shows cost_usd=na. They must match CLAUDE_CHAT_MODEL.
+def optional_float(name):
+    value = os.getenv(name)
+    return float(value) if value else None
+
+
+CLAUDE_PRICE_INPUT_PER_MTOK = optional_float("CLAUDE_PRICE_INPUT_PER_MTOK")
+CLAUDE_PRICE_OUTPUT_PER_MTOK = optional_float("CLAUDE_PRICE_OUTPUT_PER_MTOK")
+CLAUDE_PRICE_CACHE_READ_PER_MTOK = optional_float("CLAUDE_PRICE_CACHE_READ_PER_MTOK")
+CLAUDE_PRICE_CACHE_WRITE_PER_MTOK = optional_float("CLAUDE_PRICE_CACHE_WRITE_PER_MTOK")
+
+# Fake Claude provider for load tests. Set only by core/settings_loadtest.py and
+# never read from the environment, so no .env value can turn it on.
+CLAUDE_FAKE_PROVIDER = False
+
+# Rate-limit counters. Local memory belongs to one process: correct under
+# runserver; several worker processes would each keep their own counts.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "moein-chatbot",
+    }
+}
+
+# Without this, ChatBot INFO logs are dropped: Django configures only its own
+# loggers, and Python's fallback handler prints WARNING and above.
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": LOG_FORMAT}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "loggers": {
+        "ChatBot": {
+            "handlers": ["console"],
+            "level": os.getenv("CHATBOT_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+        # pika logs every connection step at INFO.
+        "pika": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators

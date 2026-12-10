@@ -638,7 +638,10 @@ class WorkerMessageTests(SimpleTestCase):
         attachment_id = uuid4()
         self.deliver(json.dumps({"attachment_id": str(attachment_id)}).encode())
 
-        self.process_mock.assert_called_once_with(attachment_id)
+        self.process_mock.assert_called_once()
+        called_id, job = self.process_mock.call_args.args
+        self.assertEqual(called_id, attachment_id)
+        self.assertEqual(job.attachment_id, str(attachment_id))
         self.channel.basic_ack.assert_called_once_with(delivery_tag=7)
         self.channel.basic_reject.assert_not_called()
 
@@ -681,11 +684,9 @@ class WorkerConnectionTests(SimpleTestCase):
         channel.start_consuming.assert_called_once()
         connection.close.assert_called_once()
 
-    # basicConfig is patched so the test does not add a root log handler for later tests.
-    @patch(f"{WORKER}.logging.basicConfig")
     @patch(f"{WORKER}.time.sleep")
     @patch(f"{WORKER}.Command.consume")
-    def test_reconnects_after_connection_loss(self, consume, sleep, basic_config):
+    def test_reconnects_after_connection_loss(self, consume, sleep):
         consume.side_effect = [AMQPConnectionError(), KeyboardInterrupt()]
 
         with self.assertLogs(WORKER, level="ERROR"):
