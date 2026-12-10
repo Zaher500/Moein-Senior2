@@ -25,12 +25,16 @@ from .services.chat_orchestrator import ChatOrchestrator
 from .services.claude_chat import AttachmentsNotReady, ClaudeBusy, ClaudeUnavailable
 from .services.attachment_service import AttachmentError, ChatAttachmentService
 from .services.rate_limit import RateLimited, check_upload_rate
+from .services.token_quota import DailyQuotaExceeded
 
 # Errors of a Claude session message, mapped to responses by claude_error_response.
-CLAUDE_MESSAGE_ERRORS = (AttachmentsNotReady, ClaudeUnavailable, ClaudeBusy, RateLimited)
+CLAUDE_MESSAGE_ERRORS = (
+    AttachmentsNotReady, ClaudeUnavailable, ClaudeBusy, RateLimited, DailyQuotaExceeded,
+)
 
 RATE_LIMITED_TEXT = "Too many requests. Please wait before trying again."
 BUSY_TEXT = "The assistant is busy. Please try again in a few seconds."
+QUOTA_TEXT = "You have reached today's assistant limit. It resets at midnight (Syria time)."
 
 
 # 429 or 503 with retry_after_seconds in the body: the gateway passes on only
@@ -57,6 +61,14 @@ def claude_error_response(exc):
             RATE_LIMITED_TEXT, "rate_limited", exc.retry_after_seconds,
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
+    if isinstance(exc, DailyQuotaExceeded):
+        # Same status as rate_limited: clients tell them apart by "code".
+        response = retry_later_response(
+            QUOTA_TEXT, "daily_quota_exceeded", exc.retry_after_seconds,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+        response.data["quota"] = exc.quota
+        return response
     if isinstance(exc, ClaudeBusy):
         return retry_later_response(
             BUSY_TEXT, "llm_busy", exc.retry_after_seconds, status.HTTP_503_SERVICE_UNAVAILABLE
@@ -167,10 +179,11 @@ def send_message(request, session_id):
         "user_message": ChatMessageSerializer(result["user_message"]).data,
         "assistant_message": ChatMessageSerializer(result["assistant_message"]).data,
     }
-    # Only Claude sessions return sources; the text-only response is unchanged.
+    # Only Claude sessions return sources and quota; the text-only response is unchanged.
     if "sources" in result:
         body["sources"] = result["sources"]
         body["warnings"] = result["warnings"]
+        body["quota"] = result["quota"]
 
     return Response(body, status=status.HTTP_201_CREATED)
 

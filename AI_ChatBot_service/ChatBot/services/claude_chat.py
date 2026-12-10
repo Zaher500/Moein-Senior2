@@ -1,10 +1,11 @@
 """Chat for sessions pinned to Claude (sessions with attachments).
 
-Steps: refuse while attachments are processing, apply the student's rate limit,
-wait for a free Claude slot, optionally prefetch course passages, run Claude with
-the search tool, then save both messages together. Nothing is saved when Claude
-fails or is busy, so the client can simply retry. One metrics line is logged for
-every message that passes the attachment check.
+Steps: refuse while attachments are processing, apply the student's rate limit
+and daily quota, wait for a free Claude slot, optionally prefetch course passages,
+run Claude with the search tool, then save both messages together. Nothing is
+saved when Claude fails or is busy, so the client can simply retry. The tokens
+used are charged to the quota whatever the outcome. One metrics line is logged
+for every message that passes the attachment check.
 """
 import logging
 import re
@@ -13,7 +14,7 @@ import time
 from contextlib import contextmanager
 
 from django.conf import settings
-from django.db import transaction
+from django.db import DatabaseError, transaction
 
 from ChatBot.selectors.attachment_selector import (
     get_ready_attachments,
@@ -32,6 +33,13 @@ from ChatBot.services.claude_adapter import (
 from ChatBot.services.prompt_builder import build_claude_messages, format_course_passages
 from ChatBot.services.rag_client import RAGClientError, retrieve_context
 from ChatBot.services.rate_limit import RateLimited, check_claude_message_rate
+from ChatBot.services.token_quota import (
+    DailyQuotaExceeded,
+    check_daily_quota,
+    quota_day,
+    quota_status,
+    record_usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +61,7 @@ OUTCOME_UNAVAILABLE = "llm_unavailable"
 OUTCOME_BUSY = "llm_busy"
 OUTCOME_UPSTREAM_BUSY = "upstream_busy"
 OUTCOME_RATE_LIMITED = "rate_limited"
+OUTCOME_QUOTA_EXCEEDED = "quota_exceeded"
 
 # Prefetch course passages only when the question names the lectures or the course.
 # Arabic: substrings, so prefixes such as ال/بال/لل and plural forms also match.
@@ -163,19 +172,26 @@ class CourseSearch:
 
 
 # Not counted against the rate limit and not logged while attachments are
-# processing (409): such a message never reaches Claude.
+# processing (409): such a message never reaches Claude. The quota is checked
+# after the rate limit and before the slot, and keyed by the session's student
+# (the same id as the header, already validated by the session lookup).
 def send_with_claude(session, student_id, message_text: str) -> dict:
     unready_ids = get_unready_attachment_ids(session)
     if unready_ids:
         raise AttachmentsNotReady(unready_ids)
 
     metrics = ChatMetrics(session_id=str(session.session_id), model=settings.CLAUDE_CHAT_MODEL)
+    day = quota_day()
     try:
         check_claude_message_rate(student_id)
+        check_daily_quota(session.student_id, day)
         with claude_slot(metrics):
-            return answer_with_claude(session, student_id, message_text, metrics)
+            result = answer_with_claude(session, student_id, message_text, metrics)
     except RateLimited:
         metrics.outcome = OUTCOME_RATE_LIMITED
+        raise
+    except DailyQuotaExceeded:
+        metrics.outcome = OUTCOME_QUOTA_EXCEEDED
         raise
     except ClaudeBusy as exc:
         metrics.outcome = OUTCOME_UPSTREAM_BUSY if exc.upstream else OUTCOME_BUSY
@@ -184,7 +200,30 @@ def send_with_claude(session, student_id, message_text: str) -> dict:
         metrics.outcome = OUTCOME_UNAVAILABLE
         raise
     finally:
+        charge_usage(session.student_id, day, metrics)
         metrics.log()
+    result["quota"] = read_quota(session.student_id, day)
+    return result
+
+
+# Charge the tokens of every Claude call that returned, also when the message
+# failed later (502, deadline, failed save). A failed write is logged and never
+# changes the response; those tokens are then not counted.
+def charge_usage(student_id, day, metrics: ChatMetrics) -> None:
+    try:
+        record_usage(student_id, day, metrics.units())
+    except DatabaseError:
+        logger.exception("Could not record Claude token usage")
+
+
+# The quota object for the 201 response, or None when it cannot be read: the
+# messages are already saved, so a failed read must not turn into an error.
+def read_quota(student_id, day):
+    try:
+        return quota_status(student_id, day)
+    except DatabaseError:
+        logger.exception("Could not read the Claude token quota")
+        return None
 
 
 # The deadline starts once a slot is held, so the slot wait is not taken from it.

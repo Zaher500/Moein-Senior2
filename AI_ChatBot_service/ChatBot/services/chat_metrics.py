@@ -14,6 +14,14 @@ logger = logging.getLogger("ChatBot.metrics")
 
 UNKNOWN = "na"
 
+# Price weights relative to one uncached input token, counted in twentieths so
+# the sum stays an exact integer: output 5x, cache read 0.1x, cache write
+# (5-minute TTL) 1.25x. The daily quota is counted in these units.
+UNIT_TWENTIETHS_INPUT = 20
+UNIT_TWENTIETHS_OUTPUT = 100
+UNIT_TWENTIETHS_CACHE_READ = 2
+UNIT_TWENTIETHS_CACHE_WRITE = 25
+
 
 def elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
@@ -70,6 +78,16 @@ class ChatMetrics:
     def cost(self):
         return cost_usd(self.input_tokens, self.output_tokens, self.cache_read, self.cache_write)
 
+    # Price-weighted units used so far, rounded up: 1 unit = one uncached input token.
+    def units(self) -> int:
+        twentieths = (
+            UNIT_TWENTIETHS_INPUT * self.input_tokens
+            + UNIT_TWENTIETHS_OUTPUT * self.output_tokens
+            + UNIT_TWENTIETHS_CACHE_READ * self.cache_read
+            + UNIT_TWENTIETHS_CACHE_WRITE * self.cache_write
+        )
+        return -(-twentieths // 20)
+
     def log(self) -> None:
         cost = self.cost()
         logger.info(format_line("claude_chat", {
@@ -88,6 +106,7 @@ class ChatMetrics:
             "output": self.output_tokens,
             "cache_read": self.cache_read,
             "cache_write": self.cache_write,
+            "units": self.units(),
             "error": self.error or "-",
             "cost_usd": None if cost is None else f"{cost:.6f}",
         }))
