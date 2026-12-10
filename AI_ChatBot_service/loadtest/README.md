@@ -45,7 +45,9 @@ Run everything from `AI_ChatBot_service\`, each process in its own terminal, wit
    `venv\Scripts\python manage.py process_chat_attachments`
 4. RAG (optional): questions with a course word ("lecture") and the fake's tool
    calls reach the real RAG service. Without it they fail fast and are logged as
-   `rag_failures`. To leave RAG out, start the ChatBot with `FAKE_CLAUDE_TOOL_USE_RATE=0`.
+   `rag_failures`. `FAKE_CLAUDE_TOOL_USE_RATE=0` removes only the tool searches:
+   questions with a course word still fetch passages from RAG before calling Claude.
+   Every metrics line shows `rag_ms` separately from `claude_ms`.
 5. Locust, with the gateway secret from the ChatBot's `.env` (never commit or print it):
 
 ```powershell
@@ -59,7 +61,7 @@ loadtest\venv\Scripts\locust -f loadtest\locustfile.py SteadyChatUser `
 | User class | Suggested run | Expect |
 |---|---|---|
 | `SteadyChatUser` | `-u 20 -r 2 -t 5m` | mostly 201; p95 of `send message` |
-| `BurstChatUser` | `-u 30 -r 30 -t 3m` | `503 llm_busy` once more than 4 messages wait over 5 s; no response slower than about 55 s |
+| `BurstChatUser` | `-u 30 -r 30 -t 3m` | `503 llm_busy` when all `CLAUDE_CHAT_MAX_CONCURRENT` slots stay busy for 5 s (at 4: 27–43% of messages; at 10: none); no response slower than about 55 s |
 | `RateLimitUser` | `-u 1 -t 2m` | `429 rate_limited` after the 8th message in each minute |
 | `UpstreamStormUser` | start ChatBot with `FAKE_CLAUDE_429_RATE=0.3`, then `-u 20 -r 5 -t 5m` | `503 llm_busy` (outcome `upstream_busy` in the metrics) |
 | `UploadBurstUser` | `-u 20 -r 20 -t 5m` | `attachment ready` times; worker `queue_age_s` |

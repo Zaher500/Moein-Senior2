@@ -87,7 +87,8 @@ def record(environment, name: str, started: float, exception=None) -> None:
 
 @events.test_start.add_listener
 def refuse_remote_hosts(environment, **kwargs):
-    host = urlparse(environment.host or "").hostname
+    # Without --host, Locust leaves environment.host empty and the users use ChatBotUser.host.
+    host = urlparse(environment.host or ChatBotUser.host).hostname
     if host not in LOCAL_HOSTS:
         print(f"Refusing to load-test {host!r}: only a local ChatBot is allowed.")
         environment.runner.quit()

@@ -151,7 +151,8 @@ CLAUDE_CHAT_RATE_PER_MINUTE = int(os.getenv("CLAUDE_CHAT_RATE_PER_MINUTE", 8))
 CHAT_ATTACHMENT_UPLOAD_RATE_PER_HOUR = int(os.getenv("CHAT_ATTACHMENT_UPLOAD_RATE_PER_HOUR", 10))
 # Claude chat messages handled at once by this process, and how long a message
 # waits for a free slot before the 503 llm_busy answer.
-CLAUDE_CHAT_MAX_CONCURRENT = int(os.getenv("CLAUDE_CHAT_MAX_CONCURRENT", 4))
+# Load test (fake provider): 4 → 27–43% llm_busy, 10 → 0.
+CLAUDE_CHAT_MAX_CONCURRENT = int(os.getenv("CLAUDE_CHAT_MAX_CONCURRENT", 10))
 CLAUDE_CHAT_QUEUE_WAIT_SECONDS = float(os.getenv("CLAUDE_CHAT_QUEUE_WAIT_SECONDS", 5))
 # retry_after_seconds when no slot is free, or when Claude's 429/529 has no Retry-After.
 CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS = int(os.getenv("CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS", 5))
