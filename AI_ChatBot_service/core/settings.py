@@ -159,6 +159,16 @@ CLAUDE_CHAT_BUSY_RETRY_AFTER_SECONDS = int(os.getenv("CLAUDE_CHAT_BUSY_RETRY_AFT
 # Upper limit for a Retry-After passed on from Claude's 429/529.
 CLAUDE_UPSTREAM_RETRY_AFTER_CAP_SECONDS = int(os.getenv("CLAUDE_UPSTREAM_RETRY_AFTER_CAP_SECONDS", 30))
 
+# Daily Claude quota per student, in price-weighted units (1 unit = the price of
+# one uncached input token; output 5x, cache read 0.1x, cache write 1.25x); 0 disables it.
+# On Haiku 5.5, 1,000,000 units cost at most $0.10 per student per day.
+# The units follow CLAUDE_CHAT_MODEL's price: review this limit whenever the model
+# changes (on Sonnet 5.5 the same limit is about $2 per day).
+CLAUDE_DAILY_TOKEN_LIMIT = int(os.getenv("CLAUDE_DAILY_TOKEN_LIMIT", 1_000_000))
+# The quota day starts at midnight in this zone. The service refuses to start
+# when the zone is missing from the time-zone database.
+CLAUDE_QUOTA_TIME_ZONE = os.getenv("CLAUDE_QUOTA_TIME_ZONE", "Asia/Damascus")
+
 
 # USD per million tokens, used only for the cost in the metrics log line.
 # No defaults: unset means the line shows cost_usd=na. They must match CLAUDE_CHAT_MODEL.

@@ -110,3 +110,22 @@ class ChatAttachment(models.Model):
 
     def __str__(self):
         return f"Attachment {self.attachment_id} in session {self.session_id}"
+
+
+class ChatTokenUsage(models.Model):
+    """Claude usage of one student on one quota day, in price-weighted units
+    (see ChatBot/services/token_quota.py). Incremented atomically."""
+
+    student_id = models.UUIDField()
+    # The date in CLAUDE_QUOTA_TIME_ZONE on which the messages started.
+    day = models.DateField()
+    units = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        db_table = 'chat_token_usage'
+        constraints = [
+            models.UniqueConstraint(fields=['student_id', 'day'], name='chat_usage_student_day_uniq'),
+        ]
+
+    def __str__(self):
+        return f"Usage of student {self.student_id} on {self.day}: {self.units}"

@@ -466,7 +466,7 @@ class ClaudeSessionSendMessageTests(TestCase):
         self.assertEqual(response.status_code, 201)
         body = response.json()
         self.assertEqual(
-            set(body), {"user_message", "assistant_message", "sources", "warnings"}
+            set(body), {"user_message", "assistant_message", "sources", "warnings", "quota"}
         )
         self.assertEqual(body["assistant_message"]["content"], "The answer (lec3.pdf, page 2).")
         self.assertEqual(body["warnings"], [])
