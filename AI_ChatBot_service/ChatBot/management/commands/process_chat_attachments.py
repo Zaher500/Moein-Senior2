@@ -10,6 +10,8 @@ from django.db import close_old_connections
 from pika.exceptions import AMQPError
 
 from ChatBot.services.attachment_processor import process_attachment
+from ChatBot.services.chat_metrics import AttachmentJobMetrics
+from ChatBot.services.fake_provider import fake_provider_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,15 @@ logger = logging.getLogger(__name__)
 # _tune_heartbeat_timeout).
 HEARTBEAT_SECONDS = 600
 RECONNECT_DELAY_SECONDS = 5
+
+
+# Seconds the message waited in the queue, from its AMQP timestamp; None for
+# messages published without one (before this field was added).
+def queue_age_seconds(properties):
+    timestamp = getattr(properties, "timestamp", None)
+    if timestamp is None:
+        return None
+    return max(0, round(time.time() - timestamp))
 
 
 # Read the attachment id from a message body; None if the message is malformed.
@@ -35,10 +46,8 @@ class Command(BaseCommand):
     # Check the configuration, then consume forever, reconnecting after
     # RabbitMQ connection problems. Ctrl+C stops the worker.
     def handle(self, *args, **options):
+        # Log handlers and levels come from settings.LOGGING.
         self.check_configuration()
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-        # pika logs every connection step at INFO; keep only its warnings and errors.
-        logging.getLogger("pika").setLevel(logging.WARNING)
 
         while True:
             try:
@@ -52,7 +61,7 @@ class Command(BaseCommand):
 
     # Fail at start-up instead of failing every attachment later.
     def check_configuration(self):
-        if not settings.ANTHROPIC_API_KEY:
+        if not settings.ANTHROPIC_API_KEY and not fake_provider_enabled():
             raise CommandError("ANTHROPIC_API_KEY is not set")
         busy_seconds = (
             settings.CHAT_ATTACHMENT_UPLOAD_TIMEOUT_SECONDS
@@ -93,11 +102,16 @@ class Command(BaseCommand):
             channel.basic_reject(delivery_tag=method.delivery_tag, requeue=False)
             return
 
+        job = AttachmentJobMetrics(
+            attachment_id=str(attachment_id),
+            queue_age_s=queue_age_seconds(properties),
+        )
         # A long-running process must drop database connections the server has closed.
         close_old_connections()
         try:
-            process_attachment(attachment_id)
+            process_attachment(attachment_id, job)
         except Exception:
             logger.exception("Unexpected error for attachment %s", attachment_id)
+        job.log()
 
         channel.basic_ack(delivery_tag=method.delivery_tag)

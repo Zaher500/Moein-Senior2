@@ -4,6 +4,8 @@ import anthropic
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
+from ChatBot.services.fake_provider import fake_client, fake_provider_enabled
+
 # Every file this service uploads is named "<prefix><attachment_id>.<ext>".
 # The reconciler relies on this prefix to find our files among all files of the
 # Anthropic organization, so it must never change.
@@ -14,6 +16,8 @@ PROVIDER_FILENAME_PREFIX = "moein-chat-"
 # falls back to another credential. SDK retries are off: ChatAttachment.attempts
 # counts retries instead, and the timeout stays the real limit.
 def get_client() -> anthropic.Anthropic:
+    if fake_provider_enabled():
+        return fake_client(timeout=settings.CHAT_ATTACHMENT_UPLOAD_TIMEOUT_SECONDS)
     if not settings.ANTHROPIC_API_KEY:
         raise ImproperlyConfigured("ANTHROPIC_API_KEY is not set")
     return anthropic.Anthropic(

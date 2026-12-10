@@ -1,4 +1,5 @@
 import json
+import time
 
 import pika
 from django.conf import settings
@@ -14,6 +15,7 @@ def _connection_parameters():
 
 
 # Publish {"attachment_id": ...} as a persistent message on the durable queue.
+# timestamp (AMQP, whole seconds) lets the worker log how long it waited.
 # Publisher confirms are on, so pika raises if the broker refuses the message
 # (NackError) or cannot route it (UnroutableError). Same pattern as Study Plan.
 def publish_attachment(attachment_id) -> None:
@@ -30,6 +32,7 @@ def publish_attachment(attachment_id) -> None:
                 content_type="application/json",
                 delivery_mode=2,
                 message_id=str(attachment_id),
+                timestamp=int(time.time()),
             ),
             mandatory=True,
         )
