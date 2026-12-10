@@ -1,6 +1,7 @@
 import logging
 import uuid
 
+import anthropic
 from django.conf import settings
 from django.db import transaction
 
@@ -8,6 +9,7 @@ from ChatBot.models import ChatAttachment, ChatSession
 from ChatBot.selectors.attachment_selector import count_attachments_toward_limit
 from ChatBot.services.attachment_queue import publish_attachment
 from ChatBot.services.attachment_store import LocalAttachmentStore
+from ChatBot.services.claude_files import delete_file
 from ChatBot.utils.file_signature import (
     EXTENSIONS,
     SIGNATURE_READ_BYTES,
@@ -71,6 +73,31 @@ def _queue_for_processing(attachment: ChatAttachment) -> None:
         publish_attachment(attachment.attachment_id)
     except Exception:
         logger.exception("Failed to queue chat attachment %s", attachment.attachment_id)
+
+
+# Best-effort removal of an attachment's original file and its Claude file.
+# Never raises, so a caller that already changed the database cannot fail.
+# Leftovers are cleaned later: Claude files by reconcile_chat_attachments
+# (their row is gone or deleted), local folders by expire_chat_attachments.
+def remove_attachment_files(attachment: ChatAttachment) -> None:
+    try:
+        LocalAttachmentStore(settings.CHAT_ATTACHMENTS_STORAGE_ROOT).delete(attachment.storage_path)
+    except Exception:
+        logger.exception("Could not delete local file of attachment %s", attachment.attachment_id)
+
+    if attachment.provider_file_id:
+        _delete_provider_file(attachment)
+
+
+# Delete the Claude file. Already gone counts as done. Creating the client
+# (for example a missing API key) happens inside the try as well.
+def _delete_provider_file(attachment: ChatAttachment) -> None:
+    try:
+        delete_file(attachment.provider_file_id)
+    except anthropic.NotFoundError:
+        pass
+    except Exception:
+        logger.exception("Could not delete provider file of attachment %s", attachment.attachment_id)
 
 
 class ChatAttachmentService:
