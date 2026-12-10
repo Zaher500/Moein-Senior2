@@ -124,6 +124,10 @@ CHAT_ATTACHMENT_RETRY_AFTER_SECONDS = int(os.getenv("CHAT_ATTACHMENT_RETRY_AFTER
 # Must stay above the upload timeout plus the PDF check timeout.
 CHAT_ATTACHMENT_PROCESSING_STALE_SECONDS = int(os.getenv("CHAT_ATTACHMENT_PROCESSING_STALE_SECONDS", 900))
 CHAT_ATTACHMENT_ORPHAN_GRACE_SECONDS = int(os.getenv("CHAT_ATTACHMENT_ORPHAN_GRACE_SECONDS", 3600))
+# Timeout of one Claude file delete (session delete, attachment expiry, worker, reconciler).
+CHAT_ATTACHMENT_DELETE_TIMEOUT_SECONDS = int(os.getenv("CHAT_ATTACHMENT_DELETE_TIMEOUT_SECONDS", 5))
+# expire_chat_attachments: days without activity before a session's attachments are removed.
+CHAT_ATTACHMENT_INACTIVE_DAYS = int(os.getenv("CHAT_ATTACHMENT_INACTIVE_DAYS", 30))
 
 # Claude chat (sessions pinned to Claude because they have attachments).
 # Thinking off suits Haiku 5.5. Sonnet 5.5 rejects disabled thinking, so set

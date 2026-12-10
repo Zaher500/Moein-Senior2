@@ -162,6 +162,17 @@ def _student_uuid_or_error(request):
         )
 
 
+@api_view(["DELETE"])
+def delete_chat_session(request, session_id):
+    student_id, error_response = _student_uuid_or_error(request)
+    if error_response:
+        return error_response
+
+    # 404 for a missing session, another student's session, or a second delete.
+    ChatSessionService.delete_session(session_id, student_id)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 @api_view(["POST"])
 @parser_classes([MultiPartParser])
 def upload_chat_attachment(request, session_id):

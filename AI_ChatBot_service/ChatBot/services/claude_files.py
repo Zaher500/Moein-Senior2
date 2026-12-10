@@ -53,6 +53,6 @@ def list_files():
     return get_client().files.list()
 
 
-# Delete one file from Claude.
+# Delete one file from Claude, with its own short timeout (deletes run inside requests).
 def delete_file(file_id: str) -> None:
-    get_client().files.delete(file_id)
+    get_client().files.delete(file_id, timeout=settings.CHAT_ATTACHMENT_DELETE_TIMEOUT_SECONDS)
