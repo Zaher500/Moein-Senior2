@@ -1,7 +1,13 @@
+import logging
+
 from django.conf import settings
 
 from .embedding_service import EmbeddingService
+from .evidence import assess_evidence
 from .vector_store_service import VectorStoreService
+
+
+logger = logging.getLogger(__name__)
 
 
 class RAGService:
@@ -28,6 +34,7 @@ class RAGService:
                 "chunks": [],
                 "context_text": "",
                 "sources": [],
+                "evidence": assess_evidence([]),
             }
 
         query_embedding = EmbeddingService.embed_text(query)
@@ -40,6 +47,23 @@ class RAGService:
             course_id=course_id,
             lecture_id=lecture_id,
         )
+
+        evidence = assess_evidence(chunks)
+        logger.info(
+            "rag_evidence top_dense_score=%s min_dense_score=%s "
+            "sufficient=%s chunks=%d",
+            evidence["top_dense_score"],
+            evidence["min_dense_score"],
+            evidence["sufficient"],
+            len(chunks),
+        )
+
+        # dense_score is used for the evidence decision only; the chunk
+        # schema of the response is unchanged.
+        chunks = [
+            {key: value for key, value in chunk.items() if key != "dense_score"}
+            for chunk in chunks
+        ]
 
         context_text = "\n\n".join(
             chunk["chunk_text"]
@@ -62,4 +86,5 @@ class RAGService:
             "chunks": chunks,
             "context_text": context_text,
             "sources": sources,
+            "evidence": evidence,
         }

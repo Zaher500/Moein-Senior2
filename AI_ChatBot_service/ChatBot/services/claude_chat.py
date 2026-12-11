@@ -32,6 +32,7 @@ from ChatBot.services.claude_adapter import (
     time_left_for,
 )
 from ChatBot.services.course_client import CourseClientError, get_lecture_names
+from ChatBot.services.evidence_policy import has_sufficient_evidence
 from ChatBot.services.prompt_builder import build_claude_messages, format_course_passages
 from ChatBot.services.rag_client import RAGClientError, retrieve_context
 from ChatBot.services.rate_limit import RateLimited, check_claude_message_rate
@@ -149,6 +150,8 @@ class CourseSearch:
         return self.numbers[key]
 
     # Returns (number, text) pairs for the chunks found, or None when RAG failed.
+    # Chunks whose evidence RAG judged insufficient count as none found: they
+    # are not numbered, not shown to Claude and not listed as sources.
     def fetch(self, query: str):
         started = time.monotonic()
         try:
@@ -160,6 +163,8 @@ class CourseSearch:
             return None
         finally:
             self.metrics.rag_ms += int((time.monotonic() - started) * 1000)
+        if not has_sufficient_evidence(result):
+            return []
         return [
             (self.number(chunk), chunk["chunk_text"])
             for chunk in result.get("chunks", [])

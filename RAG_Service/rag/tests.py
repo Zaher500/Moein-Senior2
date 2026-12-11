@@ -36,6 +36,9 @@ class HealthCheckAPITests(SimpleTestCase):
         )
 
 
+# Evidence check off: these tests cover retrieval, not the threshold
+# (rag/test_evidence.py does), and must not depend on the local .env.
+@override_settings(RAG_MIN_DENSE_SCORE=None)
 class RAGServiceTests(SimpleTestCase):
     @patch("rag.services.rag_service.VectorStoreService.search_chunks")
     @patch("rag.services.rag_service.EmbeddingService.embed_text")
@@ -130,6 +133,7 @@ class RAGServiceTests(SimpleTestCase):
             query="   ",
         )
 
+        evidence = result.pop("evidence")
         self.assertEqual(
             result,
             {
@@ -138,6 +142,8 @@ class RAGServiceTests(SimpleTestCase):
                 "sources": [],
             },
         )
+        self.assertFalse(evidence["sufficient"])
+        self.assertIsNone(evidence["top_dense_score"])
 
         mock_embed_text.assert_not_called()
         mock_search_chunks.assert_not_called()
@@ -469,6 +475,7 @@ class VectorStoreServiceTests(SimpleTestCase):
                 "chunk_index",
                 "source_type",
                 "student_id",
+                "embedding",
             ],
         )
 
@@ -639,6 +646,9 @@ class VectorStoreServiceTests(SimpleTestCase):
         self.assertEqual(result, [])
 
 
+# Evidence check off: these tests cover retrieval, not the threshold
+# (rag/test_evidence.py does), and must not depend on the local .env.
+@override_settings(RAG_MIN_DENSE_SCORE=None)
 class InternalRAGAPITests(SimpleTestCase):
     def setUp(self):
         self.client = APIClient()
@@ -979,6 +989,9 @@ class TopKSettingsValidationTests(SimpleTestCase):
         self.assertIn("RAG_DEFAULT_TOP_K must be an integer", result.stderr)
 
 
+# Evidence check off: these tests cover retrieval, not the threshold
+# (rag/test_evidence.py does), and must not depend on the local .env.
+@override_settings(RAG_MIN_DENSE_SCORE=None)
 class RAGServiceTopKTests(SimpleTestCase):
     @override_settings(RAG_DEFAULT_TOP_K=8)
     @patch("rag.services.rag_service.VectorStoreService.search_chunks")
@@ -1077,7 +1090,7 @@ class RAGServiceTopKTests(SimpleTestCase):
 
         self.assertEqual(
             set(result),
-            {"chunks", "context_text", "sources"},
+            {"chunks", "context_text", "sources", "evidence"},
         )
         self.assertEqual(
             [chunk["chunk_id"] for chunk in result["chunks"]],
@@ -1138,6 +1151,7 @@ class RAGServiceTopKTests(SimpleTestCase):
             query="",
         )
 
+        self.assertFalse(result.pop("evidence")["sufficient"])
         self.assertEqual(
             result,
             {"chunks": [], "context_text": "", "sources": []},
@@ -1224,6 +1238,9 @@ class VectorStoreServiceTopKTests(SimpleTestCase):
         )
 
 
+# Evidence check off: these tests cover retrieval, not the threshold
+# (rag/test_evidence.py does), and must not depend on the local .env.
+@override_settings(RAG_MIN_DENSE_SCORE=None)
 class RetrieveAPITopKTests(SimpleTestCase):
     def setUp(self):
         self.client = APIClient()
@@ -1288,7 +1305,9 @@ class RetrieveAPITopKTests(SimpleTestCase):
         self.assertEqual(mock_search_chunks.call_args.kwargs["limit"], 8)
 
         body = response.json()
-        self.assertEqual(set(body), {"chunks", "context_text", "sources"})
+        self.assertEqual(
+            set(body), {"chunks", "context_text", "sources", "evidence"}
+        )
         self.assertEqual(len(body["chunks"]), 8)
         self.assertEqual(len(body["sources"]), 8)
 

@@ -103,6 +103,30 @@ MILVUS_TIMEOUT = read_int_setting("MILVUS_TIMEOUT", 5)
 if MILVUS_TIMEOUT < 1:
     raise ImproperlyConfigured("MILVUS_TIMEOUT must be at least 1 second.")
 
+
+# Blank or unset returns None. Otherwise a float in [0, 1].
+def read_min_dense_score(name: str = "RAG_MIN_DENSE_SCORE") -> float | None:
+    raw_value = os.getenv(name)
+
+    if raw_value is None or not raw_value.strip():
+        return None
+
+    try:
+        value = float(raw_value.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be a number.") from exc
+
+    if not 0.0 <= value <= 1.0:
+        raise ImproperlyConfigured(f"{name} must be between 0 and 1.")
+
+    return value
+
+
+# Evidence is sufficient when the best returned chunk's dense cosine
+# (bge-m3) is at least this value. None turns the check off.
+# Calibrated for bge-m3 on 2026-12-11: recalibrate if EMBEDDING_MODEL changes.
+RAG_MIN_DENSE_SCORE = read_min_dense_score()
+
 INSTALLED_APPS = [
     "rest_framework",
     "rag.apps.RagConfig",
@@ -148,6 +172,26 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "UNAUTHENTICATED_USER": None,
+}
+
+
+# Without this, the rag logger's INFO lines (rag_evidence) are dropped.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "loggers": {
+        "rag": {
+            "handlers": ["console"],
+            "level": os.getenv("RAG_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+    },
 }
 
 
