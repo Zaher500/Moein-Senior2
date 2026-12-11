@@ -2,7 +2,8 @@
 
 Steps: refuse while attachments are processing, apply the student's rate limit
 and daily quota, wait for a free Claude slot, optionally prefetch course passages,
-run Claude with the search tool, then save both messages together. Nothing is
+run Claude with the search tool, add lecture names to the course sources, then
+save both messages (the answer with its sources) together. Nothing is
 saved when Claude fails or is busy, so the client can simply retry. The tokens
 used are charged to the quota whatever the outcome. One metrics line is logged
 for every message that passes the attachment check.
@@ -30,6 +31,7 @@ from ChatBot.services.claude_adapter import (
     run_chat,
     time_left_for,
 )
+from ChatBot.services.course_client import CourseClientError, get_lecture_names
 from ChatBot.services.prompt_builder import build_claude_messages, format_course_passages
 from ChatBot.services.rag_client import RAGClientError, retrieve_context
 from ChatBot.services.rate_limit import RateLimited, check_claude_message_rate
@@ -48,6 +50,7 @@ HISTORY_LIMIT = 10
 WARNING_COURSE_SEARCH_UNAVAILABLE = "course_search_unavailable"
 WARNING_ANSWER_TRUNCATED = "answer_truncated"
 WARNING_REFUSED = "refused"
+WARNING_LECTURE_NAMES_UNAVAILABLE = "lecture_names_unavailable"
 
 REFUSAL_TEXT = "Sorry, I can't help with that request."
 SEARCH_UNAVAILABLE_TEXT = "Course search is unavailable right now."
@@ -246,14 +249,21 @@ def answer_with_claude(session, student_id, message_text: str, metrics: ChatMetr
     if search.failed:
         warnings.insert(0, WARNING_COURSE_SEARCH_UNAVAILABLE)
 
+    names = find_lecture_names(student_id, search.numbered_chunks, deadline)
+    sources = build_sources(attachments, search.numbered_chunks, names)
+    if any(source["type"] == "course" and not source["lecture_name"] for source in sources):
+        warnings.append(WARNING_LECTURE_NAMES_UNAVAILABLE)
+
     with transaction.atomic():
         user_message = ChatMessageService.create_user_message(session=session, content=message_text)
-        assistant_message = ChatMessageService.create_assistant_message(session=session, content=answer)
+        assistant_message = ChatMessageService.create_assistant_message(
+            session=session, content=answer, sources=sources
+        )
 
     return {
         "user_message": user_message,
         "assistant_message": assistant_message,
-        "sources": build_sources(attachments, search.numbered_chunks),
+        "sources": sources,
         "warnings": warnings,
     }
 
@@ -292,10 +302,24 @@ def read_answer(response) -> tuple:
     return text, []
 
 
+# Lecture and course names for the numbered chunks: {lecture_id: {...}}. Empty
+# when there are no chunks, the lookup no longer fits in the time budget, or Course
+# fails; those sources then have null names.
+def find_lecture_names(student_id, numbered_chunks, deadline: float) -> dict:
+    lecture_ids = [chunk.get("lecture_id") for _, chunk in numbered_chunks]
+    if not any(lecture_ids) or not time_left_for(deadline, settings.COURSE_LOOKUP_TIMEOUT):
+        return {}
+    try:
+        return get_lecture_names(student_id, lecture_ids)
+    except CourseClientError:
+        logger.warning("Lecture name lookup failed for a Claude chat message")
+        return {}
+
+
 # Everything Claude was given: the ready attachments, then each course passage
-# once, with "ref" = the [n] the answer cites it by. The RRF score is left out:
-# it means nothing to clients.
-def build_sources(attachments, numbered_chunks) -> list:
+# once, with "ref" = the [n] the answer cites it by and its lecture and course
+# names (None when unknown). The RRF score is left out: it means nothing to clients.
+def build_sources(attachments, numbered_chunks, names) -> list:
     sources = [
         {
             "type": "attachment",
@@ -308,6 +332,8 @@ def build_sources(attachments, numbered_chunks) -> list:
         {
             "type": "course",
             "ref": number,
+            "lecture_name": names.get(chunk.get("lecture_id"), {}).get("lecture_name"),
+            "course_name": names.get(chunk.get("lecture_id"), {}).get("course_name"),
             "chunk_id": chunk.get("chunk_id"),
             "lecture_id": chunk.get("lecture_id"),
             "course_id": chunk.get("course_id"),

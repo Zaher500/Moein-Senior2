@@ -45,6 +45,9 @@ class ChatMessage(models.Model):
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     content = models.TextField()
+    # The sources of a Claude answer, as returned when it was sent (lecture names
+    # are a snapshot). Null for user messages, Groq answers and older answers.
+    sources = models.JSONField(null=True, blank=True, default=None)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

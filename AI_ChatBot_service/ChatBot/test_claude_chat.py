@@ -31,12 +31,20 @@ from ChatBot.services.prompt_builder import (
     format_course_passages,
     safe_file_name,
 )
+from ChatBot.services.course_client import CourseClientError
 from ChatBot.services.rag_client import RAGClientError
 from ChatBot.test_attachments import PDF_BYTES, AttachmentTestMixin
 
 GATEWAY_SECRET = "test-gateway-secret"
 ANTHROPIC_PATH = "ChatBot.services.claude_adapter.anthropic.Anthropic"
 RETRIEVE_PATH = "ChatBot.services.claude_chat.retrieve_context"
+NAMES_PATH = "ChatBot.services.claude_chat.get_lecture_names"
+# A message's fields before saved sources existed; Groq messages keep exactly these.
+MESSAGE_FIELDS = {"message_id", "session", "role", "content", "created_at"}
+LECTURE_NAMES = {
+    "lec-1": {"lecture_name": "Testing Basics", "course_name": "Software Testing"},
+    "lec-2": {"lecture_name": "Test Design", "course_name": "Software Testing"},
+}
 
 CLAUDE_SETTINGS = dict(
     GATEWAY_SECRET=GATEWAY_SECRET,
@@ -49,6 +57,7 @@ CLAUDE_SETTINGS = dict(
     CLAUDE_CHAT_MAX_TOOL_CALLS=2,
     CLAUDE_CHAT_DEADLINE_SECONDS=45,
     RAG_RETRIEVAL_TIMEOUT=15,
+    COURSE_LOOKUP_TIMEOUT=3,
 )
 
 
@@ -436,6 +445,10 @@ class ClaudeSessionSendMessageTests(TestCase):
         self.addCleanup(retrieve_patcher.stop)
         self.retrieve.return_value = rag_result(chunk("c1"))
 
+        names_patcher = patch(NAMES_PATH, return_value=LECTURE_NAMES)
+        self.lecture_names = names_patcher.start()
+        self.addCleanup(names_patcher.stop)
+
     def make_attachment(self, name, status, file_id=None, detected_type="application/pdf"):
         return ChatAttachment.objects.create(
             session=self.session,
@@ -498,6 +511,8 @@ class ClaudeSessionSendMessageTests(TestCase):
             {
                 "type": "course",
                 "ref": 1,
+                "lecture_name": "Testing Basics",
+                "course_name": "Software Testing",
                 "chunk_id": "c1",
                 "lecture_id": "lec-1",
                 "course_id": "course-1",
@@ -580,6 +595,103 @@ class ClaudeSessionSendMessageTests(TestCase):
         sent = str(self.sent_messages(1))
         for identifier in ("chunk-uuid-1", "lecture-uuid-1", "course-1", str(self.pdf.attachment_id)):
             self.assertNotIn(identifier, sent)
+
+    def test_course_sources_carry_lecture_names_and_the_text_is_unchanged(self):
+        self.retrieve.return_value = rag_result(chunk("c1"), chunk("c2", lecture_id="lec-2"))
+        self.create.return_value = answer("Black-box testing [1]. Both [1][2].")
+
+        response = self.send("What does the lecture say?")
+
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(body["assistant_message"]["content"], "Black-box testing [1]. Both [1][2].")
+        self.assertEqual(body["warnings"], [])
+        self.lecture_names.assert_called_once_with(str(self.student_id), ["lec-1", "lec-2"])
+        course = [
+            (s["ref"], s["lecture_name"], s["course_name"]) for s in body["sources"] if s["type"] == "course"
+        ]
+        self.assertEqual(course, [
+            (1, "Testing Basics", "Software Testing"),
+            (2, "Test Design", "Software Testing"),
+        ])
+
+    def test_lookup_failure_gives_null_names_and_a_warning(self):
+        self.lecture_names.side_effect = CourseClientError("down")
+        self.create.return_value = answer("Black-box testing [1].")
+
+        with self.assertLogs("ChatBot.services.claude_chat", level="WARNING"):
+            response = self.send("What does the lecture say?")
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["assistant_message"]["content"], "Black-box testing [1].")
+        self.assertEqual(response.json()["warnings"], ["lecture_names_unavailable"])
+        course = response.json()["sources"][1]
+        self.assertIsNone(course["lecture_name"])
+        self.assertIsNone(course["course_name"])
+        self.assertEqual(ChatMessage.objects.count(), 2)
+
+    def test_lecture_course_does_not_know_gets_null_names_and_a_warning(self):
+        # For example a deleted lecture whose chunks are still in Milvus.
+        self.lecture_names.return_value = {}
+
+        response = self.send("What does the lecture say?")
+
+        self.assertIsNone(response.json()["sources"][1]["lecture_name"])
+        self.assertEqual(response.json()["warnings"], ["lecture_names_unavailable"])
+
+    def test_no_lookup_and_no_warning_without_course_passages(self):
+        response = self.send("Explain the diagram on page 2")
+
+        self.assertEqual(response.status_code, 201)
+        self.lecture_names.assert_not_called()
+        self.assertEqual(response.json()["warnings"], [])
+
+    # 46 s: never fits in the 45 s budget, while the RAG and Claude calls do.
+    @override_settings(COURSE_LOOKUP_TIMEOUT=46)
+    def test_lookup_is_skipped_when_it_does_not_fit_the_budget(self):
+        response = self.send("What does the lecture say?")
+
+        self.assertEqual(response.status_code, 201)
+        self.lecture_names.assert_not_called()
+        self.assertIsNone(response.json()["sources"][1]["lecture_name"])
+        self.assertEqual(response.json()["warnings"], ["lecture_names_unavailable"])
+
+    def test_sources_are_saved_with_the_answer_only(self):
+        response = self.send("What does the lecture say?")
+
+        sources = response.json()["sources"]
+        self.assertEqual(ChatMessage.objects.get(role="assistant").sources, sources)
+        self.assertIsNone(ChatMessage.objects.get(role="user").sources)
+        self.assertEqual(response.json()["assistant_message"]["sources"], sources)
+        self.assertNotIn("sources", response.json()["user_message"])
+
+    def test_warnings_are_not_saved(self):
+        self.lecture_names.return_value = {}
+        self.send("What does the lecture say?")
+
+        saved = ChatMessage.objects.get(role="assistant").sources
+        self.assertTrue(all("warnings" not in source for source in saved))
+
+    def test_history_returns_saved_sources_and_omits_null_ones(self):
+        ChatMessage.objects.create(session=self.session, role="assistant", content="Older answer")
+        sent = self.send("What does the lecture say?").json()
+
+        response = self.client.get(
+            f"/api/chat/sessions/{self.session.session_id}/",
+            HTTP_X_GATEWAY_SECRET=GATEWAY_SECRET,
+            HTTP_X_STUDENT_ID=str(self.student_id),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        messages = {m["content"]: m for m in response.json()["messages"]}
+        older = messages["Older answer"]
+        question = messages["What does the lecture say?"]
+        reply = messages[sent["assistant_message"]["content"]]
+        self.assertEqual(set(older), MESSAGE_FIELDS)
+        self.assertEqual(set(question), MESSAGE_FIELDS)
+        self.assertEqual(set(reply), MESSAGE_FIELDS | {"sources"})
+        self.assertEqual(reply["sources"], sent["sources"])
+        self.assertEqual(reply["sources"][1]["lecture_name"], "Testing Basics")
 
     def test_history_comes_after_the_attachments(self):
         ChatMessage.objects.create(session=self.session, role="user", content="Earlier question")
@@ -714,9 +826,20 @@ class GroqSessionUnchangedTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(set(response.json()), {"user_message", "assistant_message"})
+        self.assertEqual(set(response.json()["user_message"]), MESSAGE_FIELDS)
+        self.assertEqual(set(response.json()["assistant_message"]), MESSAGE_FIELDS)
         self.assertEqual(response.json()["assistant_message"]["content"], "Groq answer")
         llm_service_class.return_value.generate_response.assert_called_once()
         anthropic_class.assert_not_called()
+        self.assertFalse(ChatMessage.objects.filter(sources__isnull=False).exists())
+
+        history = self.client.get(
+            f"/api/chat/sessions/{session.session_id}/",
+            HTTP_X_GATEWAY_SECRET=GATEWAY_SECRET,
+            HTTP_X_STUDENT_ID=str(student_id),
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual([set(m) for m in history.json()["messages"]], [MESSAGE_FIELDS, MESSAGE_FIELDS])
 
 
 # ---------------------------------------------------------------------------

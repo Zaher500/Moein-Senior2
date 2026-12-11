@@ -12,6 +12,7 @@ urlpatterns = [
     path('courses/<uuid:course_id>/lectures/<uuid:lecture_id>/delete/', views.delete_lecture, name='delete-lecture'),
     path('delete-student-courses/<uuid:student_id>/', views.delete_student_courses),
     path('courses/<uuid:course_id>/lectures/', views.get_course_lectures, name='get-course-lectures'),
+    path('lectures/names/', views.get_lecture_names, name='get-lecture-names'),
     path('lectures/<uuid:lecture_id>/', views.get_lecture, name='get-lecture'),
     path('media/<uuid:student_id>/<uuid:course_id>/<path:filename>/', views.serve_media_file, name='serve-media'),
     path('lectures/<uuid:lecture_id>/summary/', views.get_lecture_summary, name='get-lecture-summary'),
