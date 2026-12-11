@@ -334,19 +334,39 @@ class CleanupCommandTests(SimpleTestCase):
         call_command("cleanup_rag_orphans", *args, stdout=out, stderr=io.StringIO())
         return out.getvalue()
 
-    def test_dry_run_lists_orphans_and_deletes_nothing(self, values_list, list_rag, rag_delete):
+    def test_default_run_prints_database_lists_orphans_and_deletes_nothing(
+        self, values_list, list_rag, rag_delete,
+    ):
         list_rag.return_value = self.orphans
 
-        output = self.run_command("--dry-run")
+        output = self.run_command()
 
+        self.assertTrue(output.startswith("Course database: django.db.backends."))
         self.assertIn("3 orphan lecture(s), 6 chunk(s); 0 skipped.", output)
         self.assertIn("Dry run: nothing deleted.", output)
         rag_delete.assert_not_called()
 
-    def test_deletes_orphans_grouped_by_student(self, values_list, list_rag, rag_delete):
+    def test_delete_refuses_more_orphans_than_max_delete(self, values_list, list_rag, rag_delete):
         list_rag.return_value = self.orphans
 
-        self.run_command()
+        with self.assertRaisesMessage(CommandError, "3 orphan lectures exceed --max-delete 2"):
+            self.run_command("--delete", "--max-delete", "2")
+        rag_delete.assert_not_called()
+
+    def test_default_max_delete_is_5(self, values_list, list_rag, rag_delete):
+        list_rag.return_value = [
+            {"student_id": STUDENT, "lecture_id": str(uuid.uuid4()), "chunk_count": 1}
+            for _ in range(6)
+        ]
+
+        with self.assertRaisesMessage(CommandError, "exceed --max-delete 5"):
+            self.run_command("--delete")
+        rag_delete.assert_not_called()
+
+    def test_delete_deletes_orphans_grouped_by_student(self, values_list, list_rag, rag_delete):
+        list_rag.return_value = self.orphans
+
+        self.run_command("--delete")
 
         rag_delete.assert_has_calls([
             call(STUDENT, [self.orphans[0]["lecture_id"], self.orphans[1]["lecture_id"]]),
@@ -371,5 +391,5 @@ class CleanupCommandTests(SimpleTestCase):
         rag_delete.side_effect = RAGClientError("down")
 
         with self.assertRaises(CommandError):
-            self.run_command()
+            self.run_command("--delete")
         self.assertEqual(rag_delete.call_count, 2)

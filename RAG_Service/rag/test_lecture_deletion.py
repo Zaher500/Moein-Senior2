@@ -23,6 +23,7 @@ class VectorStoreDeletionTests(SimpleTestCase):
             'student_id == "s-1" and lecture_id in ["l-1", "l-2"]',
         )
 
+    @override_settings(MILVUS_TIMEOUT=7)
     @patch.object(VectorStoreService, "get_collection")
     def test_delete_uses_filter_and_returns_delete_count(self, get_collection):
         collection = get_collection.return_value
@@ -33,9 +34,11 @@ class VectorStoreDeletionTests(SimpleTestCase):
         self.assertEqual(count, 4)
         collection.delete.assert_called_once_with(
             expr='student_id == "s-1" and lecture_id in ["l-1"]',
+            timeout=7,
         )
         collection.flush.assert_not_called()
 
+    @override_settings(MILVUS_TIMEOUT=7)
     @patch.object(VectorStoreService, "get_collection")
     def test_list_lectures_counts_chunks_per_lecture(self, get_collection):
         iterator = get_collection.return_value.query_iterator.return_value
@@ -58,6 +61,7 @@ class VectorStoreDeletionTests(SimpleTestCase):
             batch_size=1000,
             expr='chunk_id != ""',
             output_fields=["student_id", "lecture_id"],
+            timeout=7,
         )
         iterator.close.assert_called_once()
 
@@ -174,6 +178,19 @@ class DeleteLectureChunksAPITests(SimpleTestCase):
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertEqual(response.json(), {"error": "vector_store_unavailable"})
 
+    @patch.object(VectorStoreService, "get_collection")
+    def test_milvus_timeout_returns_503(self, get_collection):
+        # What pymilvus raises when timeout= expires while Milvus is down.
+        get_collection.return_value.delete.side_effect = MilvusException(
+            message="Retry timeout: 5s",
+        )
+
+        response = self.post(self.valid_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.json(), {"error": "vector_store_unavailable"})
+        self.assertEqual(get_collection.return_value.delete.call_args.kwargs["timeout"], 5)
+
 
 @override_settings(RAG_INTERNAL_API_KEY=KEY)
 class ListLecturesAPITests(SimpleTestCase):
@@ -205,6 +222,17 @@ class ListLecturesAPITests(SimpleTestCase):
         response = self.get()
 
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    @patch.object(VectorStoreService, "get_collection")
+    def test_milvus_timeout_returns_503(self, get_collection):
+        get_collection.return_value.query_iterator.side_effect = MilvusException(
+            message="Retry timeout: 5s",
+        )
+
+        response = self.get()
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.json(), {"error": "vector_store_unavailable"})
 
 
 class InternalRoutesTests(SimpleTestCase):

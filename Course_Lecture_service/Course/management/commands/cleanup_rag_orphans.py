@@ -1,11 +1,13 @@
 """Delete RAG chunks whose lecture no longer exists in Course.
 
-Usage: python manage.py cleanup_rag_orphans [--dry-run]
+Usage: python manage.py cleanup_rag_orphans [--delete] [--max-delete N]
+Without --delete it only lists the orphans (dry run).
 """
 import uuid
 from collections import defaultdict
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connections
 
 from Course.models import Lecture
 from Course.services.rag_client import (
@@ -13,6 +15,8 @@ from Course.services.rag_client import (
     delete_lecture_chunks,
     list_rag_lectures,
 )
+
+DEFAULT_MAX_DELETE = 5
 
 
 def canonical_uuid(value):
@@ -49,12 +53,19 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--dry-run",
+            "--delete",
             action="store_true",
-            help="Only list the orphans; delete nothing.",
+            help="Delete the orphans. Without it, only list them (dry run).",
+        )
+        parser.add_argument(
+            "--max-delete",
+            type=int,
+            default=DEFAULT_MAX_DELETE,
+            help="Refuse to delete when there are more orphan lectures than this.",
         )
 
     def handle(self, *args, **options):
+        self._print_database()
         existing_ids = {
             str(lecture_id)
             for lecture_id in Lecture.objects.values_list("lecture_id", flat=True)
@@ -72,10 +83,21 @@ class Command(BaseCommand):
         orphans, skipped = find_orphans(rag_lectures, existing_ids)
         self._report(orphans, skipped)
 
-        if options["dry_run"]:
-            self.stdout.write("Dry run: nothing deleted.")
-        elif orphans:
+        if not options["delete"]:
+            self.stdout.write("Dry run: nothing deleted. Use --delete to delete.")
+            return
+        if len(orphans) > options["max_delete"]:
+            raise CommandError(
+                f"{len(orphans)} orphan lectures exceed --max-delete "
+                f"{options['max_delete']}; nothing deleted. "
+                "Check that the database above is the right one."
+            )
+        if orphans:
             self._delete(orphans)
+
+    def _print_database(self):
+        db = connections[Lecture.objects.db].settings_dict
+        self.stdout.write(f"Course database: {db['ENGINE']} / {db['NAME']}")
 
     def _report(self, orphans, skipped):
         for entry in orphans:

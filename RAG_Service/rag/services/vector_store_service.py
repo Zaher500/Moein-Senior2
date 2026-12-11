@@ -357,7 +357,8 @@ class VectorStoreService:
     ) -> int:
         collection = cls.get_collection()
         expr = cls.build_lecture_filter(student_id, lecture_ids)
-        result = collection.delete(expr=expr)
+        # timeout: fail fast (503) instead of retrying after the caller gave up.
+        result = collection.delete(expr=expr, timeout=settings.MILVUS_TIMEOUT)
         return result.delete_count
 
     @classmethod
@@ -367,6 +368,9 @@ class VectorStoreService:
             batch_size=1000,
             expr='chunk_id != ""',
             output_fields=["student_id", "lecture_id"],
+            # Bounds each batch query. pymilvus does not apply it to the
+            # iterator's setup call, so a down Milvus can still hang here.
+            timeout=settings.MILVUS_TIMEOUT,
         )
         counts = Counter()
 
