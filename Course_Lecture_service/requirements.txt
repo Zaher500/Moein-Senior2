@@ -29,3 +29,9 @@ paddleocr
 
 # Hugging Face Vision / LLM client
 huggingface-hub
+
+# OpenAI-compatible client (optional vLLM path in vision_processor.py)
+openai==1.109.1
+
+# PDF text extraction (Course/utils/text_extractor.py)
+PyPDF2==3.0.1
