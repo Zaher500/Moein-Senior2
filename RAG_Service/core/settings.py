@@ -95,6 +95,14 @@ RAG_MAX_TOP_K = read_int_setting("RAG_MAX_TOP_K", 20)
 
 validate_top_k_settings(RAG_DEFAULT_TOP_K, RAG_MAX_TOP_K)
 
+# Seconds a Milvus delete or list call may take before RAG answers 503.
+# Keep it below Course's RAG_DELETE_TIMEOUT (10 s) so RAG answers first,
+# and so no retry keeps running after the caller has given up.
+MILVUS_TIMEOUT = read_int_setting("MILVUS_TIMEOUT", 5)
+
+if MILVUS_TIMEOUT < 1:
+    raise ImproperlyConfigured("MILVUS_TIMEOUT must be at least 1 second.")
+
 INSTALLED_APPS = [
     "rest_framework",
     "rag.apps.RagConfig",
