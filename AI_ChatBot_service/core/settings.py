@@ -32,6 +32,13 @@ RAG_RETRIEVAL_TIMEOUT = int(
     os.getenv("RAG_RETRIEVAL_TIMEOUT", "15")
 )
 
+# Course & Lecture service, called directly (not through the gateway) for the
+# lecture names shown in Claude chat citations. 127.0.0.1, not localhost: on
+# Windows localhost adds about 2 s per call (IPv6 first).
+COURSE_SERVICE_URL = os.getenv("COURSE_SERVICE_URL", "http://127.0.0.1:8001")
+# Seconds; the lookup runs only if this still fits in the message's time budget.
+COURSE_LOOKUP_TIMEOUT = float(os.getenv("COURSE_LOOKUP_TIMEOUT", "3"))
+
 
 # Application definition
 

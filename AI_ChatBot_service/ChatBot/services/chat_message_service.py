@@ -11,9 +11,10 @@ class ChatMessageService:
         )
 
     @staticmethod
-    def create_assistant_message(session, content: str) -> ChatMessage:
+    def create_assistant_message(session, content: str, sources=None) -> ChatMessage:
         return ChatMessage.objects.create(
             session=session,
             role="assistant",
             content=content,
+            sources=sources,
         )

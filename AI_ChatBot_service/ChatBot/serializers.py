@@ -24,8 +24,17 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             'role',
             'content',
             'created_at',
+            'sources',
         ]
-        read_only_fields = ['message_id', 'created_at']
+        read_only_fields = ['message_id', 'created_at', 'sources']
+
+    # "sources" only when saved (Claude answers): user messages, Groq answers and
+    # older answers keep exactly the fields they had before.
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get('sources') is None:
+            data.pop('sources', None)
+        return data
 
 
 class CreateChatSessionSerializer(serializers.ModelSerializer):

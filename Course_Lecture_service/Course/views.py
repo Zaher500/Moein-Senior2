@@ -789,6 +789,50 @@ def get_lecture(request, lecture_id):
     return Response(lecture_data)
 
 
+LECTURE_NAMES_MAX_IDS = 50
+
+
+@api_view(['GET'])
+def get_lecture_names(request):
+    """
+    Names of the student's own lectures, used for chat citations.
+    URL: GET /api/lectures/names/?ids=LECTURE_ID,LECTURE_ID
+    IDs that are unknown or belong to another student are left out.
+    """
+    student_id = get_student_id_from_token(request)
+    try:
+        student_uuid = uuid.UUID(str(student_id))
+    except ValueError:
+        return Response({'error': 'Authentication required'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    raw_ids = [value.strip() for value in request.query_params.get('ids', '').split(',') if value.strip()]
+    if not raw_ids or len(raw_ids) > LECTURE_NAMES_MAX_IDS:
+        return Response(
+            {'error': f'ids must list 1 to {LECTURE_NAMES_MAX_IDS} lecture IDs'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        lecture_ids = {uuid.UUID(value) for value in raw_ids}
+    except ValueError:
+        return Response({'error': 'ids must be lecture UUIDs'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # One query: the course name comes through the join.
+    rows = Lecture.objects.filter(lecture_id__in=lecture_ids, student_id=student_uuid).values(
+        'lecture_id', 'lecture_name', 'course_id', 'course_id__course_name'
+    )
+    return Response({
+        'lectures': [
+            {
+                'lecture_id': str(row['lecture_id']),
+                'lecture_name': row['lecture_name'],
+                'course_id': str(row['course_id']),
+                'course_name': row['course_id__course_name'],
+            }
+            for row in rows
+        ]
+    })
+
+
 @api_view(['GET'])
 def get_lecture_summary(request, lecture_id):
     """
