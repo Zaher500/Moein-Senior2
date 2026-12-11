@@ -10,6 +10,10 @@ class PromptBuilder:
         'respond clearly that the requested information is not available in the provided course content. '
         "Do not guess, infer unsupported facts, or invent information. "
         "Chat history may be used only to understand the conversation, not as a source of factual information. "
+        "Answer only the student's latest message, in the language of that message. "
+        "If the student's message is only conversational (a greeting, thanks, small talk, or a question about you), "
+        "reply naturally and briefly in the student's language, then invite a question about their lectures; "
+        "do not add academic facts to such a reply. "
         "Give concise, educational, and well-structured answers. "
         "Keep responses brief by default unless the user asks for more detail."
     )
@@ -43,13 +47,18 @@ class PromptBuilder:
                 )
             })
         else:
+            # No chunks: RAG found no sufficient evidence for this message.
             messages.append({
                 "role": "system",
                 "content": (
-                    "No relevant course content was retrieved for this question. "
-                    "Do not answer using general knowledge. "
-                    "Tell the student that the requested information is not available "
-                    "in the provided course content."
+                    "No relevant course content was retrieved for the student's latest message. "
+                    "If the message is only conversational (a greeting, thanks, small talk, or a "
+                    "question about you), reply naturally and briefly in the student's language, "
+                    "then invite a question about their lectures. "
+                    "Otherwise, tell the student, in their language, that their lectures do not "
+                    "cover this. Do not answer from general knowledge, and do not guess. "
+                    "Earlier messages only help you follow the conversation; they are not a "
+                    "source of facts."
                 )
             })
 

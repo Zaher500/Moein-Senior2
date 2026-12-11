@@ -1,3 +1,4 @@
+import math
 from collections import Counter
 from threading import Lock
 
@@ -14,6 +15,21 @@ from pymilvus import (
     connections,
     utility,
 )
+
+
+# Cosine similarity of the query and a chunk embedding, or None when the
+# chunk's vector is missing or empty. The hybrid "score" is an RRF score that
+# depends only on rank; this one says how similar the chunk really is.
+def cosine_similarity(query_embedding, chunk_embedding) -> float | None:
+    if not chunk_embedding:
+        return None
+    dot = sum(a * b for a, b in zip(query_embedding, chunk_embedding))
+    norms = math.sqrt(sum(a * a for a in query_embedding)) * math.sqrt(
+        sum(b * b for b in chunk_embedding)
+    )
+    if not norms:
+        return None
+    return dot / norms
 
 
 class VectorStoreService:
@@ -306,6 +322,8 @@ class VectorStoreService:
             ],
             rerank=RRFRanker(),
             limit=limit,
+            # The embedding is read only to compute dense_score; it is
+            # never returned to callers.
             output_fields=[
                 "chunk_text",
                 "lecture_id",
@@ -313,6 +331,7 @@ class VectorStoreService:
                 "chunk_index",
                 "source_type",
                 "student_id",
+                "embedding",
             ],
         )
 
@@ -338,6 +357,10 @@ class VectorStoreService:
                         "source_type": hit.entity.get("source_type"),
                         "student_id": hit.entity.get("student_id"),
                         "score": hit.distance,
+                        "dense_score": cosine_similarity(
+                            query_embedding,
+                            hit.entity.get("embedding"),
+                        ),
                     }
                 )
 

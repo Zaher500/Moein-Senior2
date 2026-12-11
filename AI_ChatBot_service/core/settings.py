@@ -32,6 +32,30 @@ RAG_RETRIEVAL_TIMEOUT = int(
     os.getenv("RAG_RETRIEVAL_TIMEOUT", "15")
 )
 
+
+# A float in [0, 1] from the environment, or default when unset or blank.
+def read_unit_float(name: str, default: float) -> float:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raw_value = os.getenv(name)
+    if raw_value is None or not raw_value.strip():
+        return default
+    try:
+        value = float(raw_value.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be a number.") from exc
+    if not 0.0 <= value <= 1.0:
+        raise ImproperlyConfigured(f"{name} must be between 0 and 1.")
+    return value
+
+
+# Groq chat: when a message's best lecture match (RAG top_dense_score) is
+# below this, it is also searched together with the previous user message,
+# and that result is used if it matches better. Short follow-ups such as
+# "explain more" score low on their own; new questions usually do not.
+# Chosen on the bge-m3 calibration data (2026-12-11).
+CHAT_FOLLOWUP_RETRY_BELOW = read_unit_float("CHAT_FOLLOWUP_RETRY_BELOW", 0.55)
+
 # Course & Lecture service, called directly (not through the gateway) for the
 # lecture names shown in Claude chat citations. 127.0.0.1, not localhost: on
 # Windows localhost adds about 2 s per call (IPv6 first).
@@ -102,6 +126,17 @@ DATABASES = {
         "PORT": os.getenv("DB_PORT", "3306"),
     }
 }
+
+
+# Django connects to MySQL as utf8 (3-byte) by default, which rejects 4-byte
+# characters such as emoji even in utf8mb4 columns. Other engines get nothing.
+def database_options(engine: str) -> dict:
+    if engine == "django.db.backends.mysql":
+        return {"charset": "utf8mb4"}
+    return {}
+
+
+DATABASES["default"]["OPTIONS"] = database_options(DATABASES["default"]["ENGINE"])
 
 # GROQ API settings
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
