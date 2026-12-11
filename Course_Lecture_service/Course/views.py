@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404
 from .models import Lecture
 import uuid
 from django.conf import settings
+from django.db import transaction
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from .jwt_utils import get_student_id_from_token
@@ -18,7 +19,11 @@ from rest_framework.decorators import api_view, permission_classes, parser_class
 from .utils.text_extractor import extract_text_from_file
 from .services.summarization_client import get_summary
 from .services.summarization_client import send_for_summarization, is_summary_ready
-from .services.rag_client import send_for_rag_ingestion
+from .services.rag_client import (
+    RAGClientError,
+    delete_lecture_chunks,
+    send_for_rag_ingestion,
+)
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -31,8 +36,94 @@ from .serializers import (
 
 from .utils.text_extractor import extract_text_from_file
 from .utils.document_processing.pipeline import (
-    process_document_for_summarization, 
+    process_document_for_summarization,
 )
+
+
+# ======================================================================
+# Deletion helpers: RAG chunks and media files
+# ======================================================================
+
+RAG_DELETE_FAILED_MESSAGE = 'Could not remove lecture content from search. Try again.'
+
+
+def _rag_unavailable_response():
+    return Response(
+        {'error': RAG_DELETE_FAILED_MESSAGE},
+        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
+
+
+def _lecture_exists(lecture_id):
+    return Lecture.objects.filter(lecture_id=lecture_id).exists()
+
+
+def _delete_rag_chunks_best_effort(student_id, lecture_ids):
+    """Delete RAG chunks; log a failure instead of raising.
+
+    Whatever is left behind is removed by `manage.py cleanup_rag_orphans`.
+    """
+    if not lecture_ids:
+        return
+
+    try:
+        delete_lecture_chunks(student_id, lecture_ids)
+    except RAGClientError as e:
+        print(f"[RAG Cleanup] Chunk deletion failed for {len(lecture_ids)} lecture(s): {e}")
+
+
+def _delete_course_files(student_id, course_id):
+    """Remove the course's media folder. Returns (files_deleted, folder_deleted)."""
+    course_folder = os.path.join(settings.MEDIA_ROOT, str(student_id), str(course_id))
+    files_deleted = []
+
+    if not os.path.exists(course_folder):
+        return files_deleted, False
+
+    try:
+        for filename in os.listdir(course_folder):
+            file_path = os.path.join(course_folder, filename)
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+                files_deleted.append(filename)
+
+        os.rmdir(course_folder)
+        return files_deleted, True
+    except OSError as e:
+        print(f"[Course Delete] Failed to delete course files/folder: {e}")
+        return files_deleted, False
+
+
+def _delete_lecture_file(student_id, course_id, file_name):
+    """Remove the lecture file, and the folder if it became empty.
+
+    Returns (file_deleted, folder_deleted).
+    """
+    if not file_name:
+        print("⚠️ Lecture has no file_name stored")
+        return False, False
+
+    folder_path = os.path.join(settings.MEDIA_ROOT, str(student_id), str(course_id))
+    file_path = os.path.join(folder_path, file_name)
+
+    if not os.path.exists(file_path):
+        print(f"⚠️ File not found: {file_path}")
+        return False, False
+
+    file_deleted = False
+    try:
+        os.remove(file_path)
+        file_deleted = True
+        print(f"✅ Deleted file: {file_path}")
+
+        if os.path.exists(folder_path) and not os.listdir(folder_path):
+            os.rmdir(folder_path)
+            print(f"✅ Deleted empty folder: {folder_path}")
+            return True, True
+    except Exception as e:
+        print(f"⚠️ Failed to delete file/folder: {e}")
+
+    return file_deleted, False
 
 
 @api_view(['POST'])
@@ -183,41 +274,28 @@ def update_course(request, course_id):
 @api_view(['DELETE'])
 def delete_course(request, course_id):
     """
-    Delete a course (only if owned by student) AND ALL ITS FILES
+    Delete a course (only if owned by student), its lectures' RAG chunks
+    AND ALL ITS FILES. If RAG cannot delete the chunks, nothing is deleted (503).
     """
     student_id = get_student_id_from_token(request)
     if not student_id:
         return Response({'error': 'Authentication required'}, status=status.HTTP_401_UNAUTHORIZED)
-    
+
     try:
         course = Course.objects.get(course_id=course_id, student_id=student_id)
-        
-        # 1. Delete all files and the folder
-        course_folder = os.path.join(
-            settings.MEDIA_ROOT,
-            str(student_id),
-            str(course_id)
-        )
-        
-        files_deleted = []
-        folder_deleted = False
-        
-        if os.path.exists(course_folder):
-            # Delete all files
-            for filename in os.listdir(course_folder):
-                file_path = os.path.join(course_folder, filename)
-                if os.path.isfile(file_path):
-                    os.remove(file_path)
-                    files_deleted.append(filename)
-            
-            # Delete the folder
-            os.rmdir(course_folder)
-            folder_deleted = True
-        
-        # 2. Delete the course (cascades to lectures)
+        lecture_ids = list(course.lectures.values_list('lecture_id', flat=True))
         course_name = course.course_name
-        course.delete()
-        
+
+        # 1. Rows first (cascades to lectures), RAG last:
+        #    a RAG failure rolls the rows back.
+        with transaction.atomic():
+            course.delete()
+            if lecture_ids:
+                delete_lecture_chunks(student_id, lecture_ids)
+
+        # 2. Files only after the commit
+        files_deleted, folder_deleted = _delete_course_files(student_id, course_id)
+
         return Response({
             'message': 'Course and all lectures deleted',
             'deleted_course': course_name,
@@ -228,6 +306,9 @@ def delete_course(request, course_id):
         
     except Course.DoesNotExist:
         return Response({'error': 'Course not found'}, status=404)
+    except RAGClientError as e:
+        print(f"[RAG Cleanup] Chunk deletion failed for course {course_id}: {e}")
+        return _rag_unavailable_response()
     except Exception as e:
         return Response({'error': str(e)}, status=500)
 
@@ -462,7 +543,17 @@ def upload_lecture(request, course_id):
 
                 # ======================================
                 # Send extracted content to RAG
+                # (skip if the lecture was deleted
+                # while its content was extracted)
                 # ======================================
+                if not _lecture_exists(lecture_id):
+                    print(
+                        f"[Lecture Processing] "
+                        f"Lecture deleted, skipping RAG "
+                        f"and summarization: {lecture_id}"
+                    )
+                    return
+
                 try:
                     send_for_rag_ingestion(
                         lecture_id=lecture_id,
@@ -483,6 +574,20 @@ def upload_lecture(request, course_id):
                         f"[Lecture Processing] "
                         f"RAG ingestion failed: {e}"
                     )
+
+                # The lecture may have been deleted while
+                # RAG was ingesting: remove what was inserted.
+                if not _lecture_exists(lecture_id):
+                    print(
+                        f"[Lecture Processing] "
+                        f"Lecture deleted during RAG ingestion, "
+                        f"removing its chunks: {lecture_id}"
+                    )
+                    _delete_rag_chunks_best_effort(
+                        student_uuid,
+                        [lecture_id],
+                    )
+                    return
 
                 # ======================================
                 # Send same content to Summarization
@@ -634,7 +739,8 @@ def update_lecture_name(request, course_id, lecture_id):
 @api_view(['DELETE'])
 def delete_lecture(request, course_id, lecture_id):
     """
-    Delete a lecture from a course and remove the physical file.
+    Delete a lecture from a course, its RAG chunks and the physical file.
+    If RAG cannot delete the chunks, nothing is deleted (503).
     URL: DELETE /api/courses/COURSE_ID/lectures/LECTURE_ID/delete/
     """
     # 1. Authentication
@@ -654,37 +760,21 @@ def delete_lecture(request, course_id, lecture_id):
     except Lecture.DoesNotExist:
         return Response({'error': 'Lecture not found or access denied'}, status=404)
     
-    file_deleted = False
-    folder_deleted = False
-    
-    # 4. Delete the physical file
-    if lecture.file_name:
-        # Construct the file path
-        file_path = os.path.join(settings.MEDIA_ROOT, str(student_id), str(course_id), lecture.file_name)
-        
-        if os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-                file_deleted = True
-                print(f"✅ Deleted file: {file_path}")
-                
-                # Delete folder if empty
-                folder_path = os.path.join(settings.MEDIA_ROOT, str(student_id), str(course_id))
-                if os.path.exists(folder_path) and not os.listdir(folder_path):
-                    os.rmdir(folder_path)
-                    folder_deleted = True
-                    print(f"✅ Deleted empty folder: {folder_path}")
-            except Exception as e:
-                print(f"⚠️ Failed to delete file/folder: {e}")
-        else:
-            print(f"⚠️ File not found: {file_path}")
-    else:
-        print(f"⚠️ Lecture has no file_name stored: {lecture.lecture_id}")
-    
-    # 5. Delete the lecture record from the database
     lecture_name = lecture.lecture_name
-    lecture.delete()
-    
+    file_name = lecture.file_name
+
+    # 4. Row first, RAG last: a RAG failure rolls the row back
+    try:
+        with transaction.atomic():
+            lecture.delete()
+            delete_lecture_chunks(student_id, [lecture_id])
+    except RAGClientError as e:
+        print(f"[RAG Cleanup] Chunk deletion failed for lecture {lecture_id}: {e}")
+        return _rag_unavailable_response()
+
+    # 5. Delete the physical file only after the commit
+    file_deleted, folder_deleted = _delete_lecture_file(student_id, course_id, file_name)
+
     return Response({
         'message': 'Lecture deleted successfully',
         'deleted_lecture': lecture_name,
@@ -700,8 +790,14 @@ def delete_student_courses(request, student_id):
     """Simple endpoint to delete all courses for a student"""
     print("🔥 DELETE STUDENT COURSES CALLED FOR:", student_id)
     try:
+        lecture_ids = list(
+            Lecture.objects.filter(student_id=student_id).values_list('lecture_id', flat=True)
+        )
         Course.objects.filter(student_id=student_id).delete()
-        
+
+        # Best-effort: Account deletes the user even if this call fails.
+        _delete_rag_chunks_best_effort(student_id, lecture_ids)
+
         return Response({
             'message': f'Courses deleted for student {student_id}',
             'deleted': True

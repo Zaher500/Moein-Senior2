@@ -1,3 +1,4 @@
+from collections import Counter
 from threading import Lock
 
 from django.conf import settings
@@ -341,6 +342,47 @@ class VectorStoreService:
                 )
 
         return normalized_results
+
+    @staticmethod
+    def build_lecture_filter(student_id: str, lecture_ids: list[str]) -> str:
+        # Callers pass validated UUID strings only, so quoting is safe.
+        quoted_ids = ", ".join(f'"{lecture_id}"' for lecture_id in lecture_ids)
+        return f'student_id == "{student_id}" and lecture_id in [{quoted_ids}]'
+
+    @classmethod
+    def delete_lecture_chunks(
+        cls,
+        student_id: str,
+        lecture_ids: list[str],
+    ) -> int:
+        collection = cls.get_collection()
+        expr = cls.build_lecture_filter(student_id, lecture_ids)
+        result = collection.delete(expr=expr)
+        return result.delete_count
+
+    @classmethod
+    def list_lectures(cls) -> list[dict]:
+        collection = cls.get_collection()
+        iterator = collection.query_iterator(
+            batch_size=1000,
+            expr='chunk_id != ""',
+            output_fields=["student_id", "lecture_id"],
+        )
+        counts = Counter()
+
+        try:
+            batch = iterator.next()
+            while batch:
+                for row in batch:
+                    counts[(row["student_id"], row["lecture_id"])] += 1
+                batch = iterator.next()
+        finally:
+            iterator.close()
+
+        return [
+            {"student_id": student_id, "lecture_id": lecture_id, "chunk_count": count}
+            for (student_id, lecture_id), count in sorted(counts.items())
+        ]
 
     @classmethod
     def insert_chunks(cls, chunks: list[dict]) -> None:

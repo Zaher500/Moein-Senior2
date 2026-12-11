@@ -25,6 +25,20 @@ class RetrieveContextSerializer(serializers.Serializer):
         return value
 
 
+MAX_DELETE_LECTURE_IDS = 500
+
+
+class DeleteLectureChunksSerializer(serializers.Serializer):
+    # UUIDField accepts any UUID spelling; views turn it into str(uuid),
+    # the lowercase hyphenated form Course stores in Milvus.
+    student_id = serializers.UUIDField()
+    lecture_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        max_length=MAX_DELETE_LECTURE_IDS,
+    )
+
+
 class IngestLectureSerializer(serializers.Serializer):
     lecture_text = serializers.CharField()
     lecture_id = serializers.CharField()
