@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // Read from disk (Vitest runs from web_app/): Vitest skips CSS by default, so `tokens.css?raw` is empty.
@@ -31,22 +31,25 @@ function contrast(a: string, b: string): number {
 
 const SURFACES = ['background', 'surface', 'surface-container-low', 'surface-container'];
 
-// [foreground, background, minimum ratio, what it is]
-const TEXT_PAIRS: Array<[string, string]> = [
-  ...[...SURFACES, 'surface-container-high'].map((bg): [string, string] => ['on-surface', bg]),
-  ...SURFACES.map((bg): [string, string] => ['on-surface-variant', bg]),
-  ['primary', 'surface'], // links, ghost/secondary button text
-  ['primary', 'background'],
-  ['error', 'surface'], // field error messages
-  ['error', 'background'],
-  ['on-primary', 'primary'],
-  ['on-error', 'error'],
-  ['on-accent', 'accent'],
-  ['on-primary-container', 'primary-container'],
-  ['on-accent-container', 'accent-container'],
-  ['on-success-container', 'success-container'],
-  ['on-warning-container', 'warning-container'],
-  ['on-error-container', 'error-container'],
+// Every text colour pair the UI uses: [foreground, background, where it is used].
+const TEXT_PAIRS: Array<[string, string, string]> = [
+  ...[...SURFACES, 'surface-container-high'].map((bg): [string, string, string] => ['on-surface', bg, 'body text, labels']),
+  ...SURFACES.map((bg): [string, string, string] => ['on-surface-variant', bg, 'secondary text, hints']),
+  ['on-surface-variant', 'surface', 'input placeholder (inputs are bg-surface)'],
+  ['primary', 'surface', 'links, secondary/ghost button text'],
+  ['primary', 'background', 'links on the page background, logo name'],
+  ['primary', 'surface-container', 'ghost button text on hover'],
+  ['primary', 'surface-container-low', 'secondary button text on hover'],
+  ['error', 'surface', 'field error messages'],
+  ['error', 'background', 'field error messages outside cards'],
+  ['on-primary', 'primary', 'primary button, selected segment'],
+  ['on-error', 'error', 'danger button'],
+  ['on-accent', 'accent', 'accent fill text'],
+  ['on-primary-container', 'primary-container', 'info banner'],
+  ['on-accent-container', 'accent-container', 'citation chips, tags'],
+  ['on-success-container', 'success-container', 'success banner'],
+  ['on-warning-container', 'warning-container', 'warning banner'],
+  ['on-error-container', 'error-container', 'error banner'],
 ];
 
 const NON_TEXT_PAIRS: Array<[string, string, string]> = [
@@ -60,7 +63,7 @@ const NON_TEXT_PAIRS: Array<[string, string, string]> = [
 describe.each(['light', 'dark'] as const)('%s theme contrast', (theme) => {
   const tokens = parseTheme(theme);
 
-  it.each(TEXT_PAIRS)('text %s on %s >= 4.5:1', (fg, bg) => {
+  it.each(TEXT_PAIRS)('text %s on %s >= 4.5:1 (%s)', (fg, bg) => {
     expect(tokens[fg], fg).toBeDefined();
     expect(tokens[bg], bg).toBeDefined();
     expect(contrast(tokens[fg], tokens[bg])).toBeGreaterThanOrEqual(4.5);
@@ -73,5 +76,31 @@ describe.each(['light', 'dark'] as const)('%s theme contrast', (theme) => {
   it('defines the same token names as the other theme', () => {
     const other = parseTheme(theme === 'light' ? 'dark' : 'light');
     expect(Object.keys(tokens).sort()).toEqual(Object.keys(other).sort());
+  });
+});
+
+// Guard: colours that fail 4.5:1 as text (outline, accent, warning, success) are never used as text
+// in source. text-success / text-error on icons are fine (icons need 3:1, checked above).
+describe('text colour usage in source', () => {
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) return sourceFiles(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+  }
+  const files = sourceFiles('src').map((path) => ({ path, text: readFileSync(path, 'utf8') }));
+
+  it.each(['text-outline', 'text-outline-variant', 'text-accent', 'text-warning', 'placeholder:text-outline'])(
+    'never uses %s',
+    (cls) => {
+      const pattern = new RegExp(`(^|[\\s'"\`:])${cls}(?![\\w-])`);
+      expect(files.filter((f) => pattern.test(f.text)).map((f) => f.path)).toEqual([]);
+    },
+  );
+
+  it('uses text-success only on icons', () => {
+    const offenders = files.filter((f) => /text-success(?![\w-])/.test(f.text) && !/iconColor: 'text-success'/.test(f.text));
+    expect(offenders.map((f) => f.path)).toEqual([]);
   });
 });
