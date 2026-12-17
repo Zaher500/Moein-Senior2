@@ -4,9 +4,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  // '' prefix: also read non-VITE_ vars. GATEWAY_PROXY_TARGET is dev/preview-only and never reaches the bundle.
+  const env = loadEnv(mode, process.cwd(), '');
   // 127.0.0.1, not localhost: on Windows, localhost tries IPv6 first and adds ~2 s per call.
-  const gateway = env.VITE_GATEWAY_URL || 'http://127.0.0.1:8002';
+  const gateway = env.GATEWAY_PROXY_TARGET || 'http://127.0.0.1:8002';
   const proxy = Object.fromEntries(
     ['/api', '/stt', '/health'].map((prefix) => [prefix, { target: gateway, changeOrigin: true }]),
   );
