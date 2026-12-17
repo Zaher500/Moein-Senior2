@@ -1,13 +1,15 @@
-import { useTranslation } from 'react-i18next';
 import { RouterProvider } from 'react-router/dom';
-import { ToastProvider } from '../shared/ui/Toast';
-import { router } from './router';
+import { createQueryClient } from '../shared/api/queryClient';
+import { AppProviders } from './AppProviders';
+import { createAppRouter } from './router';
+
+const queryClient = createQueryClient();
+const router = createAppRouter();
 
 export function App() {
-  const { t } = useTranslation();
   return (
-    <ToastProvider dismissLabel={t('common.dismiss')}>
+    <AppProviders queryClient={queryClient}>
       <RouterProvider router={router} />
-    </ToastProvider>
+    </AppProviders>
   );
 }
