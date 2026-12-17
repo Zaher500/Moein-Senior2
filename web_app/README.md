@@ -18,16 +18,19 @@ The feature pages (courses, assistant, quizzes, progress, study plans, transcrip
 - Node.js **22.22 or newer** (`.nvmrc` pins 26). `engine-strict` is on, so older versions fail on install.
 - npm. Versions are pinned exactly (`save-exact`); install with `npm ci`.
 - For a real backend: the API Gateway (port 8002) and the Account service (8000) running (see the repository root).
-- For end-to-end and Lighthouse runs: Playwright's Chromium (`npx playwright install chromium`). Lighthouse can use another Chrome through `CHROME_PATH`.
+- For end-to-end and Lighthouse runs: Playwright's Chromium (build 1259 for `@playwright/test` 1.66). Lighthouse can use another Chrome through `CHROME_PATH`.
 
 ## Setup
 
 ```bash
 cd web_app
 npm ci
+npx playwright install chromium   # once, for npm run e2e / lhci
 cp .env.example .env.local   # optional: only if the defaults below don't fit
 npm run dev                  # http://localhost:5173
 ```
+
+`npx playwright install chromium` is the normal way to get the test browser. During card 1 it hung on one machine, so Chromium 1259 was installed there by hand from the official Chrome for Testing zip (MD5 checked). That was a one-off workaround, not part of the setup.
 
 The dev server and `vite preview` proxy `/api`, `/stt` and `/health` to the gateway, so the browser always calls its own origin (no CORS setup needed).
 
@@ -144,7 +147,7 @@ web_app/
 - **End-to-end** (`npm run e2e`): Playwright on the production build (`vite preview`, port 4174).
   - The API is mocked inside the browser (`e2e/support.ts`), and any call without a mock fails the test.
   - The preview proxy points at a closed port, so nothing reaches a real backend.
-  - Covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, and the Arabic-only font preload.
+  - Covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, the Arabic-only font preload, the Arabic OTP boxes (left to right on screen, with typing, arrows, Backspace and paste in that order), the shell layout at 1440 px and the direction of the back-to-home arrow.
   - Playwright output goes to `test-results/e2e/` (emptied on every run); the rest of `test-results/` is left alone.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login` and `/` on the production preview, default (mobile) preset, 3 runs each (median).
