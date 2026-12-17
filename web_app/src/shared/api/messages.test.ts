@@ -85,6 +85,20 @@ describe('describeError', () => {
 });
 
 describe('describeFieldMessage', () => {
+  // Exact bodies from the live check (2026-12-17) and other DRF wordings.
+  it.each([
+    ['username', 'user with this username already exists.', 'errors.usernameTaken'],
+    ['email', 'user with this email already exists.', 'errors.emailTaken'],
+    ['username', 'A user with that username already exists.', 'errors.usernameTaken'],
+    ['email', 'User With This Email ALREADY EXISTS', 'errors.emailTaken'],
+  ])('%s: %s → %s', (field, text, key) => {
+    expect(describeFieldMessage(text, field).key).toBe(key);
+  });
+
+  it('"already exists" on another field is not a username/email error', () => {
+    expect(describeFieldMessage('student with this phone already exists.', 'phone').key).toBe('errors.fieldInvalid');
+  });
+
   it('falls back to a generic field message', () => {
     expect(describeFieldMessage('Totally new validator text').key).toBe('errors.fieldInvalid');
   });

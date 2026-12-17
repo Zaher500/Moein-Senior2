@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Navigate, Outlet } from 'react-router';
+import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
+import { Icon } from '../../shared/ui/Icon';
+import { usePageTitleKey } from '../routeMeta';
+import { AccountMenu } from './AccountMenu';
+import { DRAWER_ID, NavDrawer } from './NavDrawer';
+import { SidebarContent } from './SidebarContent';
+
+const DESKTOP_QUERY = '(min-width: 1024px)';
+const MAIN_ID = 'main-content';
+
+/**
+ * Student layout: sidebar (inline-start: right in RTL, left in LTR; 256 px from 1024 px up,
+ * a drawer below), header with the page title (the page's only h1) and the account menu.
+ * Admins are sent to their own area.
+ */
+export function AppShell() {
+  const { t } = useTranslation();
+  const { user } = useCurrentUser();
+  const titleKey = usePageTitleKey();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  const restoreFocus = useRef(false);
+  const closeDrawer = useCallback((returnFocus: boolean) => {
+    restoreFocus.current = returnFocus;
+    setDrawerOpen(false);
+  }, []);
+  // Return focus only after the page is no longer inert: browsers refuse focus inside `inert`.
+  useEffect(() => {
+    if (!drawerOpen && restoreFocus.current) {
+      restoreFocus.current = false;
+      toggle.current?.focus();
+    }
+  }, [drawerOpen]);
+
+  // Growing past 1024 px swaps the drawer for the fixed sidebar.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => {
+      if (media.matches) setDrawerOpen(false);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  if (ADMIN_ROLES.includes(user.role)) return <Navigate to="/admin" replace />;
+
+  const skipToContent = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault(); // keep the URL clean; the router does not handle #hash targets
+    document.getElementById(MAIN_ID)?.focus();
+  };
+
+  return (
+    <div className="min-h-dvh bg-background lg:flex">
+      <a
+        href={`#${MAIN_ID}`}
+        onClick={skipToContent}
+        inert={drawerOpen}
+        className="sr-only z-50 rounded-md bg-primary px-4 py-2.5 text-label-lg text-on-primary focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
+      >
+        {t('shell.skipToContent')}
+      </a>
+
+      <div className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-e border-outline-variant bg-surface p-5 lg:block">
+        <SidebarContent />
+      </div>
+
+      <NavDrawer open={drawerOpen} onClose={closeDrawer}>
+        <SidebarContent onNavigate={() => closeDrawer(false)} />
+      </NavDrawer>
+
+      <div className="flex min-w-0 flex-1 flex-col" inert={drawerOpen}>
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              ref={toggle}
+              type="button"
+              aria-label={t('shell.openMenu')}
+              aria-expanded={drawerOpen}
+              aria-controls={drawerOpen ? DRAWER_ID : undefined}
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-outline-variant text-on-surface hover:bg-surface-container-low lg:hidden"
+            >
+              <Icon name="menu" />
+            </button>
+            {titleKey && <h1 className="truncate font-headline text-headline-md text-on-surface">{t(titleKey)}</h1>}
+          </div>
+          <AccountMenu />
+        </header>
+        <main id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}

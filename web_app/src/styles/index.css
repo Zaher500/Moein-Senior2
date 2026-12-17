@@ -137,6 +137,50 @@
   }
 }
 
+/* Navigation drawer (below lg): slides in from the inline-start edge, so from the right in RTL. */
+.drawer-panel {
+  --drawer-from: -100%;
+  animation: drawer-in var(--motion-enter) var(--ease-enter);
+}
+[dir='rtl'] .drawer-panel {
+  --drawer-from: 100%;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(var(--drawer-from));
+  }
+}
+.drawer-scrim {
+  animation: scrim-in var(--motion-enter) var(--ease-enter);
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Thin top bar while a lazy page loads; delayed so fast loads never flash it. */
+.nav-progress {
+  opacity: 0;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+[dir='rtl'] .nav-progress {
+  transform-origin: right;
+}
+.nav-progress-active {
+  opacity: 1;
+  animation: nav-progress 1.2s var(--ease-state) 150ms both;
+}
+@keyframes nav-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.8);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

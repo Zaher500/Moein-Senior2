@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Outlet, useLocation, useNavigation } from 'react-router';
+import { usePageTitleKey } from './routeMeta';
+
+/** Wraps every route: document title, focus on navigation, and a loading bar for lazy pages. */
+export function RootLayout() {
+  useDocumentTitle();
+  useFocusHeadingOnNavigation();
+  return (
+    <>
+      <NavigationProgress />
+      <Outlet />
+    </>
+  );
+}
+
+function useDocumentTitle() {
+  const { t } = useTranslation();
+  const titleKey = usePageTitleKey();
+  useEffect(() => {
+    document.title = titleKey ? `${t(titleKey)} | ${t('app.name')}` : t('app.name');
+  }, [titleKey, t]);
+}
+
+/**
+ * After a client-side navigation, move focus to the page's h1 so screen-reader and keyboard users
+ * start at the new content (not on the link they just used). Skipped on the first load.
+ */
+function useFocusHeadingOnNavigation() {
+  const { pathname } = useLocation();
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (previous.current === pathname) return;
+    previous.current = pathname;
+    const heading = document.querySelector<HTMLElement>('h1');
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }, [pathname]);
+}
+
+/** Lazy pages load during navigation: show a thin bar and announce it once. */
+function NavigationProgress() {
+  const { t } = useTranslation();
+  const loading = useNavigation().state === 'loading';
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className={`nav-progress fixed inset-x-0 top-0 z-50 h-0.5 bg-primary ${loading ? 'nav-progress-active' : ''}`}
+      />
+      <p role="status" className="sr-only">
+        {loading ? t('shell.loadingPage') : ''}
+      </p>
+    </>
+  );
+}

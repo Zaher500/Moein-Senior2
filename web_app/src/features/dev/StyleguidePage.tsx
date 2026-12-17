@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import i18n, { intlLocale } from '../../i18n';
+import './devI18n';
 import type { Language, ThemeChoice } from '../../theme/preferences';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
@@ -248,7 +249,7 @@ function Showcase({ t, lang }: { t: TFunction; lang: Language }) {
         <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
           {(Object.keys(iconPaths) as IconName[]).map((name) => (
             <div key={name} className="flex flex-col items-center gap-1 text-on-surface">
-              <Icon name={name} size={24} mirrorInRtl={name === 'arrowBack'} />
+              <Icon name={name} size={24} />
               <span className="text-label-sm text-on-surface-variant" dir="ltr">
                 {name}
               </span>

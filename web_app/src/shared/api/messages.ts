@@ -101,7 +101,16 @@ export function describeError(error: unknown, overrides: Partial<Record<number, 
   return { key: override ?? statusFallback(error) };
 }
 
-/** Text for one field error message from the backend. */
-export function describeFieldMessage(text: string): ErrorText {
+// Uniqueness errors, matched by field + "already exists" so DRF wording changes
+// ("user with this username already exists.", "A user with that username already exists") still map.
+const ALREADY_EXISTS: Record<string, ErrorKey> = {
+  username: 'errors.usernameTaken',
+  email: 'errors.emailTaken',
+};
+
+/** Text for one field error message from the backend. Pass the field name when known. */
+export function describeFieldMessage(text: string, field?: string): ErrorText {
+  const taken = field ? ALREADY_EXISTS[field] : undefined;
+  if (taken && /already exists/i.test(text)) return { key: taken };
   return mapBackendMessage(text) ?? { key: 'errors.fieldInvalid' };
 }

@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <!-- No-flash: apply saved theme/language before first paint. Keep in sync with src/theme/preferences.ts. -->
+    <!-- No-flash: apply saved theme/language before first paint. Keep in sync with src/theme/preferences.ts.
+         Also adds the Arabic font preloads (file names filled in at build time by vite.config.ts). -->
     <script id="moein-prefs-boot">
       (function () {
         var d = document.documentElement;
@@ -16,6 +17,17 @@
           d.lang = lang;
           d.dir = lang === 'ar' ? 'rtl' : 'ltr';
           d.setAttribute('data-theme', dark ? 'dark' : 'light');
+          // Arabic: preload the two Arabic font files the first screen uses (see vite.config.ts).
+          var fonts = /*arabic-font-preloads*/ [];
+          for (var i = 0; lang === 'ar' && i < fonts.length; i++) {
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.setAttribute('as', 'font');
+            link.type = 'font/woff2';
+            link.crossOrigin = 'anonymous';
+            link.href = fonts[i];
+            document.head.appendChild(link);
+          }
         } catch (e) {
           /* keep the defaults on <html> */
         }

@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { connectApiToSession, resetSessionForTests } from '../features/auth/session';
 import { clearPendingSignup } from '../features/auth/pendingSignup';
+import { resetPreferencesForTests } from '../theme/preferences';
 import { server } from './msw/server';
 
 // Any request without a handler fails the test, so nothing reaches a real backend.
@@ -33,4 +34,5 @@ afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
   sessionStorage.clear();
+  resetPreferencesForTests(); // back to the defaults (Arabic, system theme) for the next test
 });

@@ -77,7 +77,7 @@ export function SignupPage() {
       const next: Errors = {};
       for (const [serverField, messages] of Object.entries(error.fieldErrors)) {
         const field = SERVER_FIELDS[serverField];
-        if (field && messages[0]) next[field] = errorText(describeFieldMessage(messages[0]));
+        if (field && messages[0]) next[field] = errorText(describeFieldMessage(messages[0], serverField));
       }
       setErrors(next);
       focusFirst(next);

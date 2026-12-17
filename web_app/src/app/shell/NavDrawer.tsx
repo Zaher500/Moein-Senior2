@@ -1,0 +1,73 @@
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { focusableIn, trapTab } from '../../shared/lib/focusable';
+import { Icon } from '../../shared/ui/Icon';
+
+export const DRAWER_ID = 'nav-drawer';
+
+interface NavDrawerProps {
+  open: boolean;
+  /** `returnFocus`: false when closing because the user navigated (focus then goes to the new page). */
+  onClose: (returnFocus: boolean) => void;
+  children: ReactNode;
+}
+
+/**
+ * Modal navigation below 1024 px. Focus moves in and is trapped, Escape and the scrim close it,
+ * and the page behind is made inert by the shell. Slides in from the inline-start side.
+ */
+export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
+  const { t } = useTranslation();
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useEffectEvent((returnFocus: boolean) => onClose(returnFocus));
+
+  useEffect(() => {
+    if (!open || !panel.current) return;
+    const root = panel.current;
+    // Start on the current page's link, else the first control.
+    (root.querySelector<HTMLElement>('[aria-current="page"]') ?? focusableIn(root)[0])?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close(true);
+      } else {
+        trapTab(event, root);
+      }
+    };
+    // The page behind must not scroll while the drawer is open.
+    const { overflow } = document.documentElement.style;
+    document.documentElement.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.documentElement.style.overflow = overflow;
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-40 lg:hidden">
+      <div aria-hidden="true" className="drawer-scrim absolute inset-0 bg-on-surface/40" onClick={() => onClose(true)} />
+      <div
+        ref={panel}
+        id={DRAWER_ID}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('nav.label')}
+        className="drawer-panel absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-overlay"
+      >
+        <button
+          type="button"
+          onClick={() => onClose(true)}
+          aria-label={t('shell.closeMenu')}
+          className="inline-flex size-9 items-center justify-center self-end rounded-md border border-outline-variant text-on-surface hover:bg-surface-container-low"
+        >
+          <Icon name="close" />
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}

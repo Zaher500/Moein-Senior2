@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import '../i18n';
@@ -7,8 +7,11 @@ import { routes } from '../app/router';
 import { SESSION_KEY, loadSession } from '../features/auth/session';
 import { createQueryClient } from '../shared/api/queryClient';
 
-/** Renders the real routes and providers at `path`. Pass `token` to start logged in. */
-export function renderApp(path = '/', { token }: { token?: string } = {}) {
+/**
+ * Renders the real routes and providers at `path`. Pass `token` to start logged in.
+ * Resolves once the first route's lazy page chunks are loaded.
+ */
+export async function renderApp(path = '/', { token }: { token?: string } = {}) {
   if (token) localStorage.setItem(SESSION_KEY, token);
   loadSession();
   const queryClient = createQueryClient();
@@ -23,5 +26,11 @@ export function renderApp(path = '/', { token }: { token?: string } = {}) {
       <RouterProvider router={router} />
     </AppProviders>,
   );
+  await waitFor(() => {
+    // The router renders in a transition: wait for the state *and* for the fallback to leave the DOM.
+    if (!router.state.initialized || document.querySelector('[data-loading="page-chunk"]')) {
+      throw new Error('route chunks still loading');
+    }
+  });
   return { ...result, router, queryClient };
 }

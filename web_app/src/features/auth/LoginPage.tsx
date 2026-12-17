@@ -52,7 +52,7 @@ export function LoginPage() {
         const next: Partial<Record<Field, string>> = {};
         for (const field of ['username', 'password'] as const) {
           const message = error.fieldErrors[field]?.[0];
-          if (message) next[field] = errorText(describeFieldMessage(message));
+          if (message) next[field] = errorText(describeFieldMessage(message, field));
         }
         setErrors(next);
       }

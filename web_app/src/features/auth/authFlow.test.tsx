@@ -8,6 +8,7 @@ import { getPendingSignup, savePendingSignup } from './pendingSignup';
 import { ADMIN_LOGIN, STUDENT_LOGIN, TEST_OTP } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
+import { setPreferences } from '../../theme/preferences';
 
 const t = i18n.t.bind(i18n);
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -47,7 +48,7 @@ describe('sign up → OTP → auto-login', () => {
         return HttpResponse.json({ message: 'OTP sent successfully', email: signupBody.email });
       }),
     );
-    const { router } = renderApp('/signup');
+    const { router } = await renderApp('/signup');
     await fillSignup(user);
 
     await screen.findByRole('heading', { name: t('auth.verify.title') });
@@ -82,7 +83,7 @@ describe('sign up → OTP → auto-login', () => {
         return HttpResponse.json({ message: 'OTP sent successfully', email: body.email });
       }),
     );
-    renderApp('/signup');
+    await renderApp('/signup');
     await fillSignup(user, { phone: '٠٩٤٤ ١٢٣' });
     await screen.findByRole('heading', { name: t('auth.verify.title') });
     expect(phone).toBe('0944123');
@@ -92,7 +93,7 @@ describe('sign up → OTP → auto-login', () => {
 describe('sign-up errors', () => {
   it('client validation mirrors the backend and focuses the first invalid field', async () => {
     const user = userEvent.setup();
-    renderApp('/signup');
+    await renderApp('/signup');
     await user.type(input('signup-username'), 'sara');
     await user.type(input('signup-email'), 'not-an-email');
     await user.type(input('signup-phone'), '01234567890');
@@ -117,7 +118,7 @@ describe('sign-up errors', () => {
         ),
       ),
     );
-    renderApp('/signup');
+    await renderApp('/signup');
     await fillSignup(user);
 
     await waitFor(() => expect(input('signup-username')).toHaveAccessibleDescription(t('errors.usernameTaken')));
@@ -133,7 +134,7 @@ describe('sign-up errors', () => {
   ] as const)('live shape: duplicate %s only', async (field, body, key) => {
     const user = userEvent.setup();
     server.use(http.post('*/api/signup/', () => HttpResponse.json(body, { status: 400 })));
-    const { router } = renderApp('/signup');
+    const { router } = await renderApp('/signup');
     await fillSignup(user);
 
     await waitFor(() => expect(input(`signup-${field}`)).toHaveAccessibleDescription(t(key)));
@@ -144,12 +145,33 @@ describe('sign-up errors', () => {
     expect(router.state.location.pathname).toBe('/signup');
   });
 
+  // The exact text users see for the live bodies, in both languages: never raw backend English,
+  // never the generic message.
+  it.each([
+    ['ar', 'username', 'user with this username already exists.', 'اسم المستخدم مسجّل مسبقًا.'],
+    ['ar', 'email', 'user with this email already exists.', 'البريد الإلكتروني مستخدم بالفعل.'],
+    ['en', 'username', 'user with this username already exists.', 'This username is already taken.'],
+    ['en', 'email', 'user with this email already exists.', 'This email is already registered.'],
+  ] as const)('%s: duplicate %s shows the mapped text', async (lang, field, message, shown) => {
+    setPreferences({ lang });
+    const user = userEvent.setup();
+    server.use(http.post('*/api/signup/', () => HttpResponse.json({ [field]: [message] }, { status: 400 })));
+    await renderApp('/signup');
+    await fillSignup(user);
+
+    const error = await screen.findByText(shown);
+    expect(error).toHaveAttribute('id', `signup-${field}-error`);
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.queryByText(i18n.t('errors.fieldInvalid'))).toBeNull();
+    expect(screen.queryByText(i18n.t('errors.badRequest'))).toBeNull();
+  });
+
   it('non_field_errors go to the banner', async () => {
     const user = userEvent.setup();
     server.use(
       http.post('*/api/signup/', () => HttpResponse.json({ non_field_errors: ["Passwords don't match"] }, { status: 400 })),
     );
-    renderApp('/signup');
+    await renderApp('/signup');
     await fillSignup(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.passwordsDontMatch'));
   });
@@ -157,7 +179,7 @@ describe('sign-up errors', () => {
   it('an unknown backend message shows a generic text, never the raw English', async () => {
     const user = userEvent.setup();
     server.use(http.post('*/api/signup/', () => HttpResponse.json({ error: 'Kaboom in serializer' }, { status: 500 })));
-    renderApp('/signup');
+    await renderApp('/signup');
     await fillSignup(user);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(t('errors.server'));
@@ -178,7 +200,7 @@ describe('OTP errors', () => {
   it('invalid code: clears the boxes, refocuses, links the error', async () => {
     const user = userEvent.setup();
     seedPending();
-    renderApp('/verify-email');
+    await renderApp('/verify-email');
     await enterCode(user);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(t('errors.otpInvalid'));
@@ -195,7 +217,7 @@ describe('OTP errors', () => {
     const user = userEvent.setup();
     verifyFails(400, { error: message });
     seedPending({ resendAvailableAt: 0 });
-    renderApp('/verify-email');
+    await renderApp('/verify-email');
     await enterCode(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(t(key));
     expect(otpBox(0)).toBeDisabled();
@@ -212,7 +234,7 @@ describe('OTP errors', () => {
     const user = userEvent.setup();
     verifyFails(404, { error: 'No pending registration found' });
     seedPending();
-    const { router } = renderApp('/verify-email');
+    const { router } = await renderApp('/verify-email');
     await enterCode(user);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(t('errors.noPendingRegistration'));
@@ -226,7 +248,7 @@ describe('OTP errors', () => {
     const user = userEvent.setup();
     verifyFails(400, { username: ['user with this username already exists.'] });
     seedPending();
-    renderApp('/verify-email');
+    await renderApp('/verify-email');
     await enterCode(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.usernameTaken'));
   });
@@ -241,7 +263,7 @@ describe('resend', () => {
       ),
     );
     seedPending({ resendAvailableAt: 0 });
-    renderApp('/verify-email');
+    await renderApp('/verify-email');
     await user.click(screen.getByRole('button', { name: t('auth.verify.resend') }));
     expect(await screen.findByText(t('auth.verify.resendIn', { seconds: 17 }))).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(t('errors.otpResendTooSoon'));
@@ -250,8 +272,8 @@ describe('resend', () => {
   });
 
   it('the button comes back when the countdown ends', async () => {
-    seedPending({ resendAvailableAt: Date.now() + 1_200 });
-    renderApp('/verify-email');
+    seedPending({ resendAvailableAt: Date.now() + 1_800 }); // shows 2 s even with the 250 ms tick rounding
+    await renderApp('/verify-email');
     expect(screen.getByText(t('auth.verify.resendIn', { seconds: 2 }))).toBeInTheDocument();
     expect(
       await screen.findByRole('button', { name: t('auth.verify.resend') }, { timeout: 3_000 }),
@@ -264,7 +286,7 @@ describe('reload on the OTP page', () => {
     const user = userEvent.setup();
     // A reload keeps sessionStorage but loses the in-memory password.
     seedPending({ username: 'sara' });
-    const { router } = renderApp('/verify-email');
+    const { router } = await renderApp('/verify-email');
     expect(screen.getByRole('heading', { name: t('auth.verify.title') })).toBeInTheDocument();
     expect(screen.getByText('sara@example.com')).toBeInTheDocument();
 
@@ -279,7 +301,7 @@ describe('reload on the OTP page', () => {
   });
 
   it('without a pending sign-up, /verify-email goes to /signup', async () => {
-    const { router } = renderApp('/verify-email');
+    const { router } = await renderApp('/verify-email');
     await screen.findByRole('heading', { name: t('auth.signup.title') });
     expect(router.state.location.pathname).toBe('/signup');
   });
@@ -294,7 +316,7 @@ describe('login', () => {
 
   it('wrong password: a form banner, the session stays empty', async () => {
     const user = userEvent.setup();
-    renderApp('/login');
+    await renderApp('/login');
     await logIn(user, 'sara', 'wrong-pass');
     expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.invalidCredentials'));
     expect(getSession()).toBeNull();
@@ -306,7 +328,7 @@ describe('login', () => {
     server.use(
       http.post('*/api/login/', () => HttpResponse.json({ non_field_errors: ['Account is deactivated'] }, { status: 401 })),
     );
-    renderApp('/login');
+    await renderApp('/login');
     await logIn(user, 'sara', 'secret1');
     expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.accountDeactivated'));
   });
@@ -320,7 +342,7 @@ describe('login', () => {
         return HttpResponse.json({});
       }),
     );
-    renderApp('/login');
+    await renderApp('/login');
     await logIn(user, '', '');
     expect(input('login-username')).toHaveFocus();
     expect(input('login-username')).toHaveAccessibleDescription(t('errors.required'));
@@ -330,14 +352,14 @@ describe('login', () => {
   it('a network failure shows the network message', async () => {
     const user = userEvent.setup();
     server.use(http.post('*/api/login/', () => HttpResponse.error()));
-    renderApp('/login');
+    await renderApp('/login');
     await logIn(user, 'sara', 'secret1');
     expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.network'));
   });
 
   it('goes to ?next after login', async () => {
     const user = userEvent.setup();
-    const { router } = renderApp('/login?next=%2Fadmin%3Ftab%3Dusers');
+    const { router } = await renderApp('/login?next=%2Fadmin%3Ftab%3Dusers');
     await logIn(user, ADMIN_LOGIN.username, ADMIN_LOGIN.password);
     await screen.findByRole('heading', { name: t('admin.title') });
     expect(router.state.location.pathname).toBe('/admin');
@@ -346,7 +368,7 @@ describe('login', () => {
 
   it('an admin lands on the admin placeholder', async () => {
     const user = userEvent.setup();
-    const { router } = renderApp('/login');
+    const { router } = await renderApp('/login');
     await logIn(user, ADMIN_LOGIN.username, ADMIN_LOGIN.password);
     expect(await screen.findByRole('heading', { name: t('admin.title') })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/admin');
@@ -354,7 +376,7 @@ describe('login', () => {
 
   it('a student lands home', async () => {
     const user = userEvent.setup();
-    renderApp('/login');
+    await renderApp('/login');
     await logIn(user, STUDENT_LOGIN.username, STUDENT_LOGIN.password);
     await homeHeading('sara');
     expect(screen.queryByText(t('boot.loading'))).toBeNull();

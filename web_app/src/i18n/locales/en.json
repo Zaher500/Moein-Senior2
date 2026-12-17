@@ -24,8 +24,7 @@
   },
   "home": {
     "welcome": "Welcome, {{username}}",
-    "placeholder": "The home page is under construction.",
-    "styleguideLink": "Open the style guide (development only)"
+    "placeholder": "The home page is under construction."
   },
   "ui": {
     "showPassword": "Show password",
@@ -121,51 +120,44 @@
     "placeholder": "The admin console comes in a later card.",
     "signedInAs": "Signed in as {{username}}"
   },
-  "styleguide": {
-    "title": "Style guide — Moein",
-    "intro": "Every component in light and dark themes and in both directions.",
-    "panelLight": "Light",
-    "panelDark": "Dark",
-    "colors": "Colors",
-    "typography": "Typography",
-    "sampleHeading": "Software Engineering — Lecture 4",
-    "sampleBody": "Layered architecture separates presentation from business logic.",
-    "sampleNumbers": "Tabular numbers: {{percent}} · {{count}} lectures",
-    "buttons": "Buttons",
-    "primary": "Primary",
-    "secondary": "Secondary",
-    "ghost": "Ghost",
-    "danger": "Delete",
-    "disabled": "Disabled",
-    "loadingButton": "Saving",
-    "withIcon": "Refresh",
-    "inputs": "Inputs",
-    "courseName": "Course name",
-    "courseNamePlaceholder": "e.g. Databases",
-    "courseNameHint": "Up to 200 characters.",
-    "email": "Email",
-    "emailError": "Enter a valid email address.",
-    "phone": "Phone",
-    "password": "Password",
-    "selection": "Selection controls",
-    "checkbox": "Remember this device",
-    "checkboxChecked": "Email notifications",
-    "checkboxDisabled": "Unavailable option",
-    "feedback": "Banners",
-    "bannerError": "Incorrect username or password.",
-    "bannerSuccess": "Your email address is confirmed.",
-    "bannerInfo": "We sent a verification code to your email.",
-    "bannerWarning": "The service is slow right now; requests may take longer.",
-    "loadingStates": "Loading states",
-    "icons": "Icons",
-    "toasts": "Toasts",
-    "toastSuccess": "Success toast",
-    "toastError": "Error toast",
-    "toastAction": "Toast with action",
-    "toastSuccessMessage": "Changes saved.",
-    "toastErrorMessage": "Could not reach the server. Try again later.",
-    "toastActionMessage": "Your session ended. Please log in again.",
-    "toastActionLabel": "Log in",
-    "focusNote": "Press Tab to see the focus ring on every interactive control."
+  "nav": {
+    "label": "Main menu",
+    "home": "Home",
+    "courses": "My courses",
+    "assistant": "AI assistant",
+    "quizzes": "Quizzes",
+    "progress": "My progress",
+    "studyPlans": "Study plans",
+    "transcription": "Audio transcription",
+    "settings": "Settings"
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "accountMenu": "Account menu",
+    "loadingPage": "Loading page…"
+  },
+  "comingSoon": {
+    "title": "This page is under construction",
+    "body": "We are building this section. It will be available soon.",
+    "backHome": "Back to home"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The link may have changed or the page was removed. Check the address or go back home.",
+    "backHome": "Back to home"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "body": "Sorry about that. Reload the page; if it happens again, try later.",
+    "reload": "Reload the page",
+    "home": "Go to home"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearanceHint": "Applied right away and saved on this device.",
+    "account": "Account",
+    "logoutHint": "You will need to log in again on this device."
   }
 }

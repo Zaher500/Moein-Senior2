@@ -6,14 +6,15 @@ import { PREFS_KEY, parsePreferences, resolveTheme } from './preferences';
 
 const script = indexHtml.match(/<script id="moein-prefs-boot">([\s\S]*?)<\/script>/)?.[1];
 
-function runBootScript(systemDark = false) {
+function runBootScript(systemDark = false, source = script!) {
   window.matchMedia = ((query: string) => ({ matches: systemDark && query.includes('dark') })) as typeof window.matchMedia;
-  new Function(script!)();
+  new Function(source)();
   const html = document.documentElement;
   return { lang: html.lang, dir: html.dir, theme: html.getAttribute('data-theme') };
 }
 
 afterEach(() => {
+  for (const link of document.head.querySelectorAll('link[rel="preload"]')) link.remove();
   const html = document.documentElement;
   html.lang = 'ar';
   html.dir = 'rtl';
@@ -42,5 +43,29 @@ describe('no-flash boot script', () => {
       dir: expected.lang === 'ar' ? 'rtl' : 'ltr',
       theme: resolveTheme(expected.theme, systemDark),
     });
+  });
+
+  it('adds the Arabic font preloads only when the language is Arabic', () => {
+    // The build fills in the hashed file names (vite.config.ts); the source list is empty.
+    expect(script).toContain('/*arabic-font-preloads*/ []');
+    const built = script!.replace('/*arabic-font-preloads*/ []', '["/assets/a.woff2", "/assets/b.woff2"]');
+    const preloads = () =>
+      [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"]')].map((link) => ({
+        href: new URL(link.href).pathname,
+        as: link.getAttribute('as'),
+        type: link.type,
+        crossOrigin: link.crossOrigin,
+      }));
+
+    runBootScript(false, built);
+    expect(preloads()).toEqual([
+      { href: '/assets/a.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      { href: '/assets/b.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+    ]);
+
+    for (const link of document.head.querySelectorAll('link[rel="preload"]')) link.remove();
+    localStorage.setItem(PREFS_KEY, '{"lang":"en"}');
+    runBootScript(false, built);
+    expect(preloads()).toEqual([]);
   });
 });
