@@ -6,7 +6,7 @@ import { Icon } from '../../shared/ui/Icon';
 export function ComingSoonPage() {
   const { t } = useTranslation();
   return (
-    <section className="mx-auto flex max-w-xl flex-col items-center gap-4 rounded-md border border-outline-variant bg-surface p-8 text-center">
+    <section className="flex max-w-xl flex-col items-center gap-4 rounded-md border border-outline-variant bg-surface p-8 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-surface-container text-primary">
         <Icon name="construction" size={24} />
       </span>

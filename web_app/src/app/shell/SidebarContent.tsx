@@ -36,12 +36,16 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <div className="flex flex-1 flex-col justify-between gap-6">
         <ul className="flex flex-col gap-1">{MAIN_NAV.map(renderItem)}</ul>
-        <ul className="flex flex-col gap-1 border-t border-outline-variant pt-4">{renderItem(SETTINGS_NAV)}</ul>
+        <ul className="flex flex-col gap-1 border-t border-outline-variant pt-4">
+          {renderItem(SETTINGS_NAV)}
+          <li>
+            <button type="button" onClick={() => signOut('manual')} className={cn(itemClass, idleClass, 'w-full text-start')}>
+              <Icon name="logout" />
+              <span>{t('auth.logout')}</span>
+            </button>
+          </li>
+        </ul>
       </div>
-      <button type="button" onClick={() => signOut('manual')} className={cn(itemClass, idleClass, 'w-full text-start')}>
-        <Icon name="logout" />
-        <span>{t('auth.logout')}</span>
-      </button>
     </nav>
   );
 }

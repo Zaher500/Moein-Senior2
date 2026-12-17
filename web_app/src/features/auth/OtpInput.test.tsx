@@ -64,4 +64,19 @@ describe('OtpInput', () => {
     expect(boxes()[0]).toHaveValue('');
     expect(boxes()[0]).toHaveFocus();
   });
+
+  it('arrow keys move by screen position: Left to the previous box, Right to the next (LTR group in both languages)', async () => {
+    const user = userEvent.setup();
+    render(<Harness onComplete={() => {}} />);
+    await user.click(boxes()[2]);
+    await user.keyboard('{ArrowLeft}');
+    expect(boxes()[1]).toHaveFocus();
+    await user.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(boxes()[0]).toHaveFocus(); // stops at the first box
+    await user.keyboard('{ArrowRight}');
+    expect(boxes()[1]).toHaveFocus();
+    await user.click(boxes()[5]);
+    await user.keyboard('{ArrowRight}');
+    expect(boxes()[5]).toHaveFocus(); // stops at the last box
+  });
 });

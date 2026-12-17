@@ -89,6 +89,103 @@ test('a 401 on an authenticated request: one logout, one toast, back to login', 
   expect(await page.evaluate(() => localStorage.getItem('moein.session'))).toBeNull();
 });
 
+test('Arabic OTP: boxes run left to right; typing, arrows, Backspace and paste follow that order', async ({ page }) => {
+  // The response waits until the boxes have been read, so the page can't move on first.
+  let submitted: unknown;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  api.on('POST /api/verify-otp/', async (route, body) => {
+    submitted = body.otp;
+    await released;
+    return route.fulfill({ status: 201, json: { message: 'Account created successfully', user: { user_id: 'id-new', username: 'sara', email: body.email } } });
+  });
+  await prepare(page, { lang: 'ar', pendingEmail: 'sara@example.com' });
+  await page.goto('/verify-email');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('group', { name: ar.auth.verify.codeGroup })).toHaveAttribute('dir', 'ltr');
+
+  const box = (i: number) => page.locator(`#otp-${i}`);
+  // First digit in the leftmost box, on screen.
+  const lefts: number[] = [];
+  for (let i = 0; i < 6; i += 1) lefts.push((await box(i).boundingBox())!.x);
+  expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+  expect(new Set(lefts).size).toBe(6);
+
+  await box(0).click();
+  await page.keyboard.type('48');
+  await expect(box(0)).toHaveValue('4');
+  await expect(box(1)).toHaveValue('8');
+  await expect(box(2)).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); // visually left = previous box
+  await expect(box(1)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(box(2)).toBeFocused();
+  await page.keyboard.press('Backspace'); // empty box: clears and moves to the box on its left
+  await expect(box(1)).toHaveValue('');
+  await expect(box(1)).toBeFocused();
+
+  // Pasting a full code into any box fills from the leftmost box, then submits.
+  await box(3).evaluate((input, code) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', code);
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, OTP);
+  await expect.poll(() => submitted).toBe(OTP);
+  const byPosition = await Promise.all(lefts.map(async (x, i) => ({ x, value: await box(i).inputValue() })));
+  expect(byPosition.sort((p, q) => p.x - q.x).map((b) => b.value).join('')).toBe(OTP);
+  release();
+});
+
+test.describe('shell layout at 1440 px', () => {
+  for (const lang of ['ar', 'en'] as const) {
+    test(`${lang}: page content starts under the header title; Log out uses the normal item spacing`, async ({ page }) => {
+      const t = locales[lang];
+      await prepare(page, { lang, token: makeToken(STUDENT.username) });
+      // Start edge: right in Arabic, left in English.
+      const start = (box: { x: number; width: number }) => (lang === 'ar' ? box.x + box.width : box.x);
+      for (const path of ['/', '/settings']) {
+        await page.goto(path);
+        const title = (await h1(page).boundingBox())!;
+        const content = (await page.locator('#main-content > *').first().boundingBox())!;
+        expect(Math.abs(start(content) - start(title)), `${path}: content start vs title start`).toBeLessThanOrEqual(1);
+      }
+      const nav = page.getByRole('navigation', { name: t.nav.label });
+      const item = async (name: string, role: 'link' | 'button') => (await nav.getByRole(role, { name, exact: true }).boundingBox())!;
+      const home = await item(t.nav.home, 'link');
+      const courses = await item(t.nav.courses, 'link');
+      const settings = await item(t.nav.settings, 'link');
+      const logout = await item(t.auth.logout, 'button');
+      const navGap = courses.y - (home.y + home.height);
+      expect(logout.y - (settings.y + settings.height)).toBeCloseTo(navGap, 0);
+    });
+  }
+});
+
+test.describe('back-to-home arrow', () => {
+  for (const lang of ['ar', 'en'] as const) {
+    test(`${lang}: sits at the start of the link and points toward the start`, async ({ page }) => {
+      const check = async (link: ReturnType<Page['getByRole']>) => {
+        const { linkBox, iconBox, scale } = await link.evaluate((a) => {
+          const svg = a.querySelector('svg')!;
+          return { linkBox: a.getBoundingClientRect().toJSON(), iconBox: svg.getBoundingClientRect().toJSON(), scale: getComputedStyle(svg).scale };
+        });
+        if (lang === 'ar') {
+          expect(linkBox.right - iconBox.right).toBeLessThan(iconBox.left - linkBox.left); // nearer the right (start) edge
+          expect(scale).toBe('-1 1'); // arrow_back mirrored: points right, toward the start
+        } else {
+          expect(iconBox.left - linkBox.left).toBeLessThan(linkBox.right - iconBox.right); // nearer the left (start) edge
+          expect(scale).toBe('none'); // points left, toward the start
+        }
+      };
+      await prepare(page, { lang, token: makeToken(STUDENT.username) });
+      await page.goto('/no-such-page');
+      await check(page.getByRole('link', { name: locales[lang].notFound.backHome }));
+      await page.goto('/courses');
+      await check(page.getByRole('link', { name: locales[lang].comingSoon.backHome }));
+    });
+  }
+});
+
 test.describe('Arabic font preload', () => {
   const cases = [
     { name: 'first visit, nothing saved (defaults to Arabic): preloads the two Arabic fonts', saved: null, preload: true },

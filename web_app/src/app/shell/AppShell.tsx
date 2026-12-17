@@ -91,6 +91,7 @@ export function AppShell() {
           </div>
           <AccountMenu />
         </header>
+        {/* Same inline padding as the header, so page content starts under the h1. Pages keep their own max width. */}
         <main id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
