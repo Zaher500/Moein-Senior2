@@ -1,0 +1,342 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة الإدارة — معين | Moein</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F6F3EC',
+        'on-background': '#1C1C18',
+        'surface': '#FFFFFF',
+        'on-surface': '#1C1C18',
+        'on-surface-variant': '#5F5E59',
+        'surface-container-low': '#FAF8F4',
+        'surface-container': '#F3F0E9',
+        'surface-container-high': '#EBE6DC',
+        'outline': '#787771',
+        'outline-variant': '#E4DED2',
+        'primary': '#14322B',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E4EFEA',
+        'on-primary-container': '#14322B',
+        'accent': '#E0A22B',
+        'on-accent': '#281900',
+        'accent-container': '#FFEEDA',
+        'on-accent-container': '#432C00',
+        'success': '#2F7D5B',
+        'on-success': '#FFFFFF',
+        'success-container': '#E5F2EC',
+        'on-success-container': '#164631',
+        'warning': '#C9822B',
+        'on-warning': '#281900',
+        'warning-container': '#FDF1E2',
+        'on-warning-container': '#5C3809',
+        'error': '#B4442F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FCEBE8',
+        'on-error-container': '#691E11',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Readex Pro"', 'sans-serif'],
+        'headline': ['"Readex Pro"', 'sans-serif'],
+        'title': ['"Readex Pro"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;family=Readex+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'wght' 300; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Top Header -->
+  <header class="bg-surface border-b border-outline-variant px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+      </div>
+      <div>
+        <h1 class="font-headline text-headline-md text-on-surface">لوحة إدارة معين</h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button type="button" onclick="toggleAdminView()" class="px-3.5 py-1.5 rounded-md border border-outline-variant bg-surface-container-low text-primary font-label text-label-md hover:bg-surface-container">تبديل: تغيير كلمة المرور المؤقتة</button>
+      <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface-container-low p-0.5">
+        <button type="button" class="px-2.5 py-1 rounded-sm bg-surface text-primary font-label text-label-md border border-outline-variant">العربية</button>
+        <button type="button" class="px-2.5 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">English</button>
+      </div>
+      <div class="flex items-center gap-2.5 pr-2 border-r border-outline-variant">
+        <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-label-lg">م</div>
+        <span class="hidden sm:inline font-label text-label-lg text-on-surface">المشرف الرئيسي</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: MAIN ADMIN PANEL -->
+  <main id="admin-main-view" class="flex-1 px-6 lg:px-8 py-8 max-w-6xl w-full mx-auto flex flex-col gap-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="font-headline text-headline-lg text-on-surface">إدارة المشرفين</h2>
+        <p class="text-body-md text-on-surface-variant mt-1">إضافة المشرفين وتحديد صلاحيات الوصول إلى الطلاب والمقررات.</p>
+      </div>
+      <button type="button" onclick="openCreateAdmin()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+        <span>إضافة مشرف</span>
+      </button>
+    </div>
+
+    <!-- Admins Table -->
+    <section class="rounded-md bg-surface border border-outline-variant overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-right border-collapse">
+          <thead class="bg-surface-container-low border-b border-outline-variant">
+            <tr>
+              <th scope="col" class="px-6 py-3.5 font-label text-label-md text-on-surface-variant">اسم المستخدم</th>
+              <th scope="col" class="px-6 py-3.5 font-label text-label-md text-on-surface-variant">البريد الإلكتروني</th>
+              <th scope="col" class="px-6 py-3.5 font-label text-label-md text-on-surface-variant">الحالة</th>
+              <th scope="col" class="px-6 py-3.5 font-label text-label-md text-on-surface-variant">الصلاحيات</th>
+              <th scope="col" class="px-6 py-3.5 font-label text-label-md text-on-surface-variant">الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant">
+            <tr class="hover:bg-surface-container-low">
+              <td class="px-6 py-4 font-label text-label-lg text-on-surface">admin_tariq</td>
+              <td class="px-6 py-4 text-body-md text-on-surface-variant" dir="ltr">tariq@moein.edu.sa</td>
+              <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">نشط</span></td>
+              <td class="px-6 py-4">
+                <div class="flex flex-wrap gap-1.5">
+                  <span class="px-2 py-0.5 rounded-sm bg-surface-container text-on-surface-variant text-body-sm">عرض الطلاب</span>
+                  <span class="px-2 py-0.5 rounded-sm bg-surface-container text-on-surface-variant text-body-sm">تعديل الطلاب</span>
+                  <span class="px-2 py-0.5 rounded-sm bg-surface-container text-on-surface-variant text-body-sm">عرض المقررات</span>
+                </div>
+              </td>
+              <td class="px-6 py-4">
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="document.getElementById(&#39;edit-admin-dialog&#39;).showModal()" class="px-3 py-1.5 rounded-md border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container">تعديل</button>
+                  <button type="button" onclick="document.getElementById(&#39;deactivate-admin-dialog&#39;).showModal()" class="px-3 py-1.5 rounded-md text-error hover:bg-error-container font-label text-label-md">تعطيل</button>
+                </div>
+              </td>
+            </tr>
+            <tr class="hover:bg-surface-container-low">
+              <td class="px-6 py-4 font-label text-label-lg text-on-surface">admin_amal</td>
+              <td class="px-6 py-4 text-body-md text-on-surface-variant" dir="ltr">amal@moein.edu.sa</td>
+              <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant font-label text-label-md">معطّل</span></td>
+              <td class="px-6 py-4">
+                <div class="flex flex-wrap gap-1.5">
+                  <span class="px-2 py-0.5 rounded-sm bg-surface-container text-on-surface-variant text-body-sm">عرض المقررات</span>
+                  <span class="px-2 py-0.5 rounded-sm bg-surface-container text-on-surface-variant text-body-sm">إنشاء المقررات</span>
+                </div>
+              </td>
+              <td class="px-6 py-4">
+                <button type="button" onclick="document.getElementById(&#39;edit-admin-dialog&#39;).showModal()" class="px-3 py-1.5 rounded-md border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container">تعديل</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 2: FORCED CHANGE TEMPORARY PASSWORD AT FIRST ADMIN LOGIN -->
+  <main id="admin-temp-pass-view" hidden class="flex-1 flex items-center justify-center px-6 py-10">
+    <div class="w-full max-w-md rounded-md bg-surface border border-outline-variant p-8 flex flex-col gap-6">
+      <div class="flex flex-col gap-1.5">
+        <span class="px-2.5 py-1 rounded-sm bg-warning-container text-on-warning-container font-label text-label-md w-fit">تسجيل الدخول الأول للمشرف</span>
+        <h2 class="font-headline text-headline-lg text-on-surface mt-1">تغيير كلمة المرور المؤقتة</h2>
+        <p class="text-body-md text-on-surface-variant">لأمان حسابك، يجب تعيين كلمة مرور دائمة قبل الوصول إلى لوحة الإدارة.</p>
+      </div>
+      <form class="flex flex-col gap-4" onsubmit="event.preventDefault(); toggleAdminView();">
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-on-surface">كلمة المرور المؤقتة الحالية</span>
+          <input type="password" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-on-surface">كلمة المرور الجديدة</span>
+          <input type="password" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-on-surface">تأكيد كلمة المرور الجديدة</span>
+          <input type="password" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        </label>
+        <button type="submit" class="mt-2 w-full py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95">حفظ ومتابعة إلى لوحة الإدارة</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Create Admin Dialog (Form + One-time Temp Password Display) -->
+  <dialog id="create-admin-dialog" aria-labelledby="create-admin-title" class="rounded-lg bg-surface border border-outline-variant p-0 w-full max-w-lg text-on-surface shadow-[0_4px_16px_rgba(20,50,43,0.08)]">
+    <header class="flex items-center justify-between px-6 py-4 border-b border-outline-variant">
+      <h2 id="create-admin-title" class="font-headline text-headline-sm text-on-surface">إضافة مشرف جديد</h2>
+      <button type="button" onclick="document.getElementById(&#39;create-admin-dialog&#39;).close()" aria-label="إغلاق" class="w-8 h-8 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <div id="create-admin-form" class="p-6 flex flex-col gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-on-surface">اسم المستخدم</span>
+          <input type="text" placeholder="admin_name" class="w-full px-3.5 py-2 rounded-md bg-surface border border-outline-variant text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-on-surface">البريد الإلكتروني</span>
+          <input type="email" placeholder="name@moein.edu.sa" class="w-full px-3.5 py-2 rounded-md bg-surface border border-outline-variant text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        </label>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <span class="font-label text-label-md text-on-surface">الصلاحيات</span>
+        <div class="grid grid-cols-2 gap-2.5 text-body-md">
+          <label class="flex items-center gap-2"><input type="checkbox" checked class="rounded-sm text-primary"> <span>عرض الطلاب</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>تعديل الطلاب</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>حذف الطلاب</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" checked class="rounded-sm text-primary"> <span>عرض المقررات</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>إنشاء المقررات</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>تعديل المقررات</span></label>
+          <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>حذف المقررات</span></label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3 pt-3 border-t border-outline-variant">
+        <button type="button" onclick="document.getElementById(&#39;create-admin-dialog&#39;).close()" class="px-4 py-2 rounded-md text-on-surface font-label text-label-lg hover:bg-surface-container">إلغاء</button>
+        <button type="button" onclick="showTempPassword()" class="px-5 py-2 rounded-md bg-primary text-on-primary font-label text-label-lg">إنشاء المشرف</button>
+      </div>
+    </div>
+
+    <!-- One-time Temporary Password Display -->
+    <div id="create-admin-temp-pass" hidden class="p-6 flex flex-col gap-4">
+      <div class="p-4 rounded-md bg-warning-container text-on-warning-container text-body-md">
+        تظهر كلمة المرور المؤقتة لمرة واحدة فقط. انسخها وسلمها للمشرف الجديد.
+      </div>
+      <div class="flex items-center justify-between gap-3 p-3.5 rounded-md bg-surface-container-low border border-outline-variant">
+        <span dir="ltr" class="font-mono text-body-lg text-primary select-all">Mn#94Kp!2026</span>
+        <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-md">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+          <span>نسخ</span>
+        </button>
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="button" onclick="document.getElementById(&#39;create-admin-dialog&#39;).close()" class="px-5 py-2 rounded-md bg-primary text-on-primary font-label text-label-lg">تم</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Edit Admin Dialog -->
+  <dialog id="edit-admin-dialog" aria-labelledby="edit-admin-title" class="rounded-lg bg-surface border border-outline-variant p-0 w-full max-w-md text-on-surface shadow-[0_4px_16px_rgba(20,50,43,0.08)]">
+    <header class="flex items-center justify-between px-6 py-4 border-b border-outline-variant">
+      <h2 id="edit-admin-title" class="font-headline text-headline-sm text-on-surface">تعديل صلاحيات المشرف</h2>
+      <button type="button" onclick="document.getElementById(&#39;edit-admin-dialog&#39;).close()" aria-label="إغلاق" class="w-8 h-8 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="p-6 flex flex-col gap-4">
+      <p class="font-label text-label-lg text-on-surface">admin_tariq</p>
+      <div class="grid grid-cols-2 gap-2.5 text-body-md">
+        <label class="flex items-center gap-2"><input type="checkbox" checked class="rounded-sm text-primary"> <span>عرض الطلاب</span></label>
+        <label class="flex items-center gap-2"><input type="checkbox" checked class="rounded-sm text-primary"> <span>تعديل الطلاب</span></label>
+        <label class="flex items-center gap-2"><input type="checkbox" class="rounded-sm text-primary"> <span>حذف الطلاب</span></label>
+        <label class="flex items-center gap-2"><input type="checkbox" checked class="rounded-sm text-primary"> <span>عرض المقررات</span></label>
+      </div>
+      <div class="flex justify-end gap-3 pt-3 border-t border-outline-variant">
+        <button type="button" onclick="document.getElementById(&#39;edit-admin-dialog&#39;).close()" class="px-4 py-2 rounded-md text-on-surface font-label text-label-lg hover:bg-surface-container">إلغاء</button>
+        <button type="button" onclick="document.getElementById(&#39;edit-admin-dialog&#39;).close()" class="px-5 py-2 rounded-md bg-primary text-on-primary font-label text-label-lg">حفظ</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Deactivate Admin Confirm -->
+  <dialog id="deactivate-admin-dialog" role="alertdialog" aria-labelledby="deact-title" class="rounded-lg bg-surface border border-outline-variant p-0 w-full max-w-md text-on-surface shadow-[0_4px_16px_rgba(20,50,43,0.08)]">
+    <header class="p-6 pb-2">
+      <h2 id="deact-title" class="font-headline text-headline-sm text-error">تعطيل حساب المشرف؟</h2>
+    </header>
+    <div class="px-6 pb-6 text-body-md text-on-surface-variant">
+      لن يتمكن المشرف <strong class="text-on-surface">admin_tariq</strong> من تسجيل الدخول بعد التعطيل.
+    </div>
+    <footer class="flex items-center justify-end gap-3 px-6 py-4 bg-surface-container-low border-t border-outline-variant">
+      <button type="button" onclick="document.getElementById(&#39;deactivate-admin-dialog&#39;).close()" class="px-4 py-2 rounded-md text-on-surface font-label text-label-lg hover:bg-surface-container">إلغاء</button>
+      <button type="button" onclick="document.getElementById(&#39;deactivate-admin-dialog&#39;).close()" class="px-5 py-2 rounded-md bg-error text-on-error font-label text-label-lg">تأكيد التعطيل</button>
+    </footer>
+  </dialog>
+
+  <script>
+    function openCreateAdmin() {
+      document.getElementById('create-admin-form').hidden = false;
+      document.getElementById('create-admin-temp-pass').hidden = true;
+      document.getElementById('create-admin-dialog').showModal();
+    }
+    function showTempPassword() {
+      document.getElementById('create-admin-form').hidden = true;
+      document.getElementById('create-admin-temp-pass').hidden = false;
+    }
+    function toggleAdminView() {
+      const mainView = document.getElementById('admin-main-view');
+      const tempView = document.getElementById('admin-temp-pass-view');
+      mainView.hidden = !mainView.hidden;
+      tempView.hidden = !tempView.hidden;
+    }
+  </script>
+
+
+</body></html>

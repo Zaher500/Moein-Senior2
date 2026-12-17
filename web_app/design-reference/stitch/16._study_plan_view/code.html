@@ -1,0 +1,324 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>عرض الخطة الدراسية — معين | Moein</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F6F3EC',
+        'on-background': '#1C1C18',
+        'surface': '#FFFFFF',
+        'on-surface': '#1C1C18',
+        'on-surface-variant': '#5F5E59',
+        'surface-container-low': '#FAF8F4',
+        'surface-container': '#F3F0E9',
+        'surface-container-high': '#EBE6DC',
+        'outline': '#787771',
+        'outline-variant': '#E4DED2',
+        'primary': '#14322B',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E4EFEA',
+        'on-primary-container': '#14322B',
+        'accent': '#E0A22B',
+        'on-accent': '#281900',
+        'accent-container': '#FFEEDA',
+        'on-accent-container': '#432C00',
+        'success': '#2F7D5B',
+        'on-success': '#FFFFFF',
+        'success-container': '#E5F2EC',
+        'on-success-container': '#164631',
+        'warning': '#C9822B',
+        'on-warning': '#281900',
+        'warning-container': '#FDF1E2',
+        'on-warning-container': '#5C3809',
+        'error': '#B4442F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FCEBE8',
+        'on-error-container': '#691E11',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Readex Pro"', 'sans-serif'],
+        'headline': ['"Readex Pro"', 'sans-serif'],
+        'title': ['"Readex Pro"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;family=Readex+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'wght' 300; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Right Sidebar (RTL) -->
+  <aside class="hidden lg:flex w-64 shrink-0 bg-surface border-l border-outline-variant min-h-[1024px] flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col gap-6">
+      <div class="flex items-center gap-3 px-2">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+        </div>
+        <div>
+          <span class="font-headline text-headline-sm text-primary block leading-tight">معين</span>
+          <span class="text-body-sm text-on-surface-variant">مساعدك الدراسي</span>
+        </div>
+      </div>
+
+      <nav aria-label="القائمة الرئيسية" class="flex flex-col gap-1">
+        <a href="../home-dashboard/HomeDashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+          <span>الرئيسية</span>
+        </a>
+        <a href="../my-courses/MyCourses.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">library_books</span>
+          <span>موادي</span>
+        </a>
+        <a href="../ai-assistant/AiAssistant.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">forum</span>
+          <span>المساعد الذكي</span>
+        </a>
+        <a href="../quizzes-hub/QuizzesHub.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">quiz</span>
+          <span>الاختبارات</span>
+        </a>
+        <a href="../my-progress/MyProgress.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">insights</span>
+          <span>تقدّمي</span>
+        </a>
+        <a href="../study-plans/StudyPlans.html" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-primary-container text-on-primary-container font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_today</span>
+          <span>خطتي الدراسية</span>
+        </a>
+        <a href="../audio-transcription/AudioTranscription.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">graphic_eq</span>
+          <span>تفريغ صوتي</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="flex flex-col gap-1 pt-4 border-t border-outline-variant">
+      <a href="../account-settings/AccountSettings.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        <span>الإعدادات</span>
+      </a>
+      <a href="../login/Login.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-error hover:bg-error-container font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+        <span>تسجيل الخروج</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="bg-surface border-b border-outline-variant px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="../study-plans/StudyPlans.html" class="text-on-surface-variant hover:text-primary font-label text-label-lg">خططي الدراسية</a>
+        <span class="text-on-surface-variant">/</span>
+        <h1 class="font-headline text-headline-md text-on-surface">خطة الاستعداد للاختبارات النهائية</h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface-container-low p-0.5">
+          <button type="button" class="px-2.5 py-1 rounded-sm bg-surface text-primary font-label text-label-md border border-outline-variant">العربية</button>
+          <button type="button" class="px-2.5 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">English</button>
+        </div>
+        <button type="button" aria-label="الإشعارات (3 غير مقروءة)" class="relative inline-flex items-center justify-center w-10 h-10 rounded-md border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span aria-hidden="true" class="absolute -top-1 -left-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-on-accent font-label text-label-sm tabular-nums">3</span>
+        </button>
+        <div class="flex items-center gap-2.5 pr-2 border-r border-outline-variant">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-label-lg">س</div>
+          <span class="hidden sm:inline font-label text-label-lg text-on-surface">سارة أحمد</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-6 lg:px-8 py-8 max-w-6xl w-full mx-auto flex flex-col gap-6">
+      <!-- Overall Progress & Re-plan Action -->
+      <section class="rounded-md bg-surface border border-outline-variant p-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex-1 min-w-[260px] flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-headline text-title-md text-on-surface">التقدم الإجمالي في الخطة</span>
+            <span class="font-headline text-title-md text-primary tabular-nums">62%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-surface-container overflow-hidden">
+            <div class="h-full bg-primary rounded-full" style="width: 62%;"></div>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById(&#39;replan-dialog&#39;).showModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-surface border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_repeat</span>
+          <span>إعادة التخطيط</span>
+        </button>
+      </section>
+
+      <!-- Week Calendar Strip (RTL) -->
+      <section class="grid grid-cols-7 gap-2">
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">الأحد</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">13</span>
+        </button>
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">الإثنين</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">14</span>
+        </button>
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">الثلاثاء</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">15</span>
+        </button>
+        <button type="button" aria-current="date" class="p-3 rounded-md bg-primary text-on-primary text-center">
+          <span class="text-body-sm block opacity-90">الأربعاء</span>
+          <span class="font-headline text-title-md tabular-nums">16</span>
+        </button>
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">الخميس</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">17</span>
+        </button>
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">الجمعة</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">18</span>
+        </button>
+        <button type="button" class="p-3 rounded-md bg-surface border border-outline-variant text-center hover:border-primary">
+          <span class="text-body-sm text-on-surface-variant block">السبت</span>
+          <span class="font-headline text-title-md text-on-surface tabular-nums">19</span>
+        </button>
+      </section>
+
+      <!-- Day Tasks List -->
+      <section class="rounded-md bg-surface border border-outline-variant overflow-hidden">
+        <div class="px-6 py-4 border-b border-outline-variant flex items-center justify-between">
+          <h2 class="font-headline text-headline-sm text-on-surface">مهام الأربعاء 16 ديسمبر</h2>
+          <span class="font-label text-label-md text-primary tabular-nums">المجموع اليومي: 105 دقائق</span>
+        </div>
+        <div class="divide-y divide-outline-variant">
+          <!-- Task 1: Study -->
+          <div class="p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-sm bg-accent-container text-on-accent-container font-label text-label-md">مذاكرة</span>
+                <span class="font-headline text-title-md text-on-surface">معمارية الخدمات المصغرة وبوابة API</span>
+              </div>
+              <p class="text-body-sm text-on-surface-variant tabular-nums">هندسة البرمجيات · المحاضرة 06 · صفحات 1–12 · 45 دقيقة</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="px-3 py-1.5 rounded-md bg-success-container text-on-success-container font-label text-label-md">مكتملة</button>
+              <button type="button" class="px-3 py-1.5 rounded-md bg-surface border border-outline-variant text-on-surface-variant hover:text-error font-label text-label-md">فائتة</button>
+            </div>
+          </div>
+
+          <!-- Task 2: Review -->
+          <div class="p-5 flex flex-wrap items-center justify-between gap-4 bg-surface-container-low/50">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-sm bg-surface-container text-on-surface-variant font-label text-label-md">مراجعة</span>
+                <span class="font-headline text-title-md text-on-surface">التطبيع الثالث 3NF في قواعد البيانات</span>
+              </div>
+              <p class="text-body-sm text-on-surface-variant tabular-nums">قواعد البيانات · المحاضرة 03 · صفحات 8–18 · 30 دقيقة</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">مكتملة</span>
+          </div>
+
+          <!-- Task 3: Missed -->
+          <div class="p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-sm bg-accent-container text-on-accent-container font-label text-label-md">مذاكرة</span>
+                <span class="font-headline text-title-md text-on-surface">خوارزميات البحث الإرشادي (*A)</span>
+              </div>
+              <p class="text-body-sm text-on-surface-variant tabular-nums">الذكاء الاصطناعي · المحاضرة 04 · صفحات 14–22 · 30 دقيقة</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-error-container text-on-error-container font-label text-label-md">فائتة</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Re-plan Dialog -->
+  <dialog id="replan-dialog" aria-labelledby="replan-title" class="rounded-lg bg-surface border border-outline-variant p-0 w-full max-w-md text-on-surface shadow-[0_4px_16px_rgba(20,50,43,0.08)]">
+    <header class="flex items-center justify-between px-6 py-4 border-b border-outline-variant">
+      <h2 id="replan-title" class="font-headline text-headline-sm text-on-surface">إعادة التخطيط من اليوم</h2>
+      <button type="button" onclick="document.getElementById(&#39;replan-dialog&#39;).close()" aria-label="إغلاق" class="w-8 h-8 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="p-6 flex flex-col gap-4">
+      <p class="text-body-md text-on-surface-variant">سيتم إعادة توزيع المهام المتبقية والفائتة بدءاً من اليوم حسب الوقت اليومي الجديد.</p>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">الدقائق اليومية الجديدة</span>
+        <input type="number" value="150" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      </label>
+      <!-- Conflict message preview -->
+      <div id="replan-conflict" hidden class="p-3 rounded-md bg-error-container text-on-error-container text-body-sm">
+        تم تحديث الخطة في جلسة أخرى، يرجى إعادة المحاولة.
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <button type="button" onclick="document.getElementById(&#39;replan-conflict&#39;).hidden = !document.getElementById(&#39;replan-conflict&#39;).hidden" class="text-body-sm underline text-on-surface-variant">معاينة تعارض الخطة</button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="document.getElementById(&#39;replan-dialog&#39;).close()" class="px-4 py-2 rounded-md text-on-surface font-label text-label-lg hover:bg-surface-container">إلغاء</button>
+          <button type="button" onclick="document.getElementById(&#39;replan-dialog&#39;).close()" class="px-5 py-2 rounded-md bg-primary text-on-primary font-label text-label-lg">إعادة الجدولة</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+
+</body></html>

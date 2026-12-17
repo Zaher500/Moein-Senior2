@@ -1,0 +1,99 @@
+import { createBrowserRouter, type RouteObject } from 'react-router';
+import { ADMIN_ROLES, RequireAuth, RequireGuest, RequireRole } from '../features/auth/guards';
+import { PageChunkLoader } from './boot/FullPageLoader';
+import { RouteErrorPage } from './errors/ErrorPage';
+import { RootLayout } from './RootLayout';
+import type { RouteHandle } from './routeMeta';
+import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
+
+// Pages load lazily, one chunk per area, so the login page does not download the shell and the
+// shell does not download the auth forms. Guards, session and API code stay in the main chunk.
+const authChunk = () => import('../features/auth/pages');
+const shellChunk = () => import('./shell');
+const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
+
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/dev/styleguide',
+        lazy: async () => ({ Component: (await import('../features/dev/StyleguidePage')).default }),
+      },
+    ]
+  : [];
+
+export const routes: RouteObject[] = [
+  {
+    Component: RootLayout,
+    errorElement: <RouteErrorPage />,
+    HydrateFallback: PageChunkLoader,
+    children: [
+      {
+        element: <RequireGuest />,
+        children: [
+          {
+            lazy: async () => ({ Component: (await authChunk()).AuthLayout }),
+            children: [
+              { path: '/login', handle: handle('auth.login.title'), lazy: async () => ({ Component: (await authChunk()).LoginPage }) },
+              { path: '/signup', handle: handle('auth.signup.title'), lazy: async () => ({ Component: (await authChunk()).SignupPage }) },
+              {
+                path: '/verify-email',
+                handle: handle('auth.verify.title'),
+                lazy: async () => ({ Component: (await authChunk()).VerifyEmailPage }),
+              },
+            ],
+          },
+        ],
+      },
+      {
+        element: <RequireAuth />,
+        children: [
+          {
+            // Student shell; admins are redirected to /admin by AppShell.
+            lazy: async () => ({ Component: (await shellChunk()).AppShell }),
+            children: [
+              ...MAIN_NAV.map(
+                (item): RouteObject => ({
+                  path: item.to,
+                  handle: handle(item.titleKey),
+                  lazy: async () => {
+                    const shell = await shellChunk();
+                    return { Component: item.comingSoon ? shell.ComingSoonPage : shell.HomePage };
+                  },
+                }),
+              ),
+              {
+                path: SETTINGS_NAV.to,
+                handle: handle(SETTINGS_NAV.titleKey),
+                lazy: async () => ({ Component: (await import('../features/settings/SettingsPage')).SettingsPage }),
+              },
+            ],
+          },
+          {
+            path: '/admin',
+            handle: handle('admin.title'),
+            lazy: async () => {
+              const { AdminPlaceholder } = await import('../features/admin/AdminPlaceholder');
+              return {
+                element: (
+                  <RequireRole roles={ADMIN_ROLES}>
+                    <AdminPlaceholder />
+                  </RequireRole>
+                ),
+              };
+            },
+          },
+        ],
+      },
+      ...devRoutes,
+      {
+        path: '*',
+        handle: handle('notFound.title'),
+        lazy: async () => ({ Component: (await import('./NotFoundPage')).NotFoundPage }),
+      },
+    ],
+  },
+];
+
+export function createAppRouter() {
+  return createBrowserRouter(routes);
+}

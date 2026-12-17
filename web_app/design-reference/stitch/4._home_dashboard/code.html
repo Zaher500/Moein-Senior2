@@ -1,0 +1,405 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الرئيسية — معين | Moein</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F6F3EC',
+        'on-background': '#1C1C18',
+        'surface': '#FFFFFF',
+        'on-surface': '#1C1C18',
+        'on-surface-variant': '#5F5E59',
+        'surface-container-low': '#FAF8F4',
+        'surface-container': '#F3F0E9',
+        'surface-container-high': '#EBE6DC',
+        'outline': '#787771',
+        'outline-variant': '#E4DED2',
+        'primary': '#14322B',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E4EFEA',
+        'on-primary-container': '#14322B',
+        'accent': '#E0A22B',
+        'on-accent': '#281900',
+        'accent-container': '#FFEEDA',
+        'on-accent-container': '#432C00',
+        'success': '#2F7D5B',
+        'on-success': '#FFFFFF',
+        'success-container': '#E5F2EC',
+        'on-success-container': '#164631',
+        'warning': '#C9822B',
+        'on-warning': '#281900',
+        'warning-container': '#FDF1E2',
+        'on-warning-container': '#5C3809',
+        'error': '#B4442F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FCEBE8',
+        'on-error-container': '#691E11',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Readex Pro"', 'sans-serif'],
+        'headline': ['"Readex Pro"', 'sans-serif'],
+        'title': ['"Readex Pro"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;family=Readex+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'wght' 300; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Right Sidebar (RTL) -->
+  <aside class="hidden lg:flex w-64 shrink-0 bg-surface border-l border-outline-variant min-h-[1024px] flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col gap-6">
+      <!-- Logo -->
+      <div class="flex items-center gap-3 px-2">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+        </div>
+        <div>
+          <span class="font-headline text-headline-sm text-primary block leading-tight">معين</span>
+          <span class="text-body-sm text-on-surface-variant">مساعدك الدراسي</span>
+        </div>
+      </div>
+
+      <!-- Navigation -->
+      <nav aria-label="القائمة الرئيسية" class="flex flex-col gap-1">
+        <a href="../home-dashboard/HomeDashboard.html" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-primary-container text-on-primary-container font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+          <span>الرئيسية</span>
+        </a>
+        <a href="../my-courses/MyCourses.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">library_books</span>
+          <span>موادي</span>
+        </a>
+        <a href="../ai-assistant/AiAssistant.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">forum</span>
+          <span>المساعد الذكي</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">quiz</span>
+          <span>الاختبارات</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">insights</span>
+          <span>تقدّمي</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_today</span>
+          <span>خطتي الدراسية</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">graphic_eq</span>
+          <span>تفريغ صوتي</span>
+        </a>
+      </nav>
+    </div>
+
+    <!-- Bottom Nav -->
+    <div class="flex flex-col gap-1 pt-4 border-t border-outline-variant">
+      <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        <span>الإعدادات</span>
+      </a>
+      <a href="../login/Login.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-error hover:bg-error-container font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+        <span>تسجيل الخروج</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header -->
+    <header class="bg-surface border-b border-outline-variant px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <button type="button" aria-label="القائمة" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-md border border-outline-variant text-on-surface">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+        </button>
+        <h1 class="font-headline text-headline-md text-on-surface">الرئيسية</h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Language Switch -->
+        <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface-container-low p-0.5">
+          <button type="button" class="px-2.5 py-1 rounded-sm bg-surface text-primary font-label text-label-md border border-outline-variant">العربية</button>
+          <button type="button" class="px-2.5 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">English</button>
+        </div>
+
+        <!-- Notifications Bell -->
+        <button type="button" aria-label="الإشعارات (3 غير مقروءة)" class="relative inline-flex items-center justify-center w-10 h-10 rounded-md border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span aria-hidden="true" class="absolute -top-1 -left-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-on-accent font-label text-label-sm tabular-nums">3</span>
+        </button>
+
+        <!-- Avatar + Username -->
+        <div class="flex items-center gap-2.5 pr-2 border-r border-outline-variant">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-label-lg">س</div>
+          <span class="hidden sm:inline font-label text-label-lg text-on-surface">سارة أحمد</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Page Body -->
+    <main class="flex-1 px-6 lg:px-8 py-8 max-w-6xl w-full mx-auto flex flex-col gap-6">
+      <!-- View Mode Toggle (Active vs Brand-New Empty State) -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-headline text-headline-lg text-on-surface">مرحباً سارة، نتمنى لك جلسة دراسة مثمرة</h2>
+          <p class="text-body-md text-on-surface-variant mt-1">الأربعاء، 16 ديسمبر 2026 — الأسبوع الحادي عشر</p>
+        </div>
+        <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface p-1">
+          <button type="button" id="btn-active-view" onclick="toggleHomeState(&#39;active&#39;)" class="px-3 py-1.5 rounded-sm bg-primary text-on-primary font-label text-label-md">عرض الطالب النشط</button>
+          <button type="button" id="btn-empty-view" onclick="toggleHomeState(&#39;empty&#39;)" class="px-3 py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">طالب جديد (حالة فارغة)</button>
+        </div>
+      </div>
+
+      <!-- ACTIVE STUDENT VIEW -->
+      <div id="home-active-view" class="flex flex-col gap-6">
+        <!-- Quick Ask Input -->
+        <a href="../ai-assistant/AiAssistant.html" class="rounded-md bg-surface border border-outline-variant p-4 flex items-center justify-between gap-4 hover:border-primary transition-colors">
+          <div class="flex items-center gap-3 text-on-surface-variant">
+            <span class="material-symbols-outlined text-[22px] text-primary" aria-hidden="true">edit_note</span>
+            <span class="text-body-lg">اسأل معين عن محاضراتك...</span>
+          </div>
+          <span class="px-4 py-2 rounded-md bg-primary text-on-primary font-label text-label-md shrink-0">فتح المساعد</span>
+        </a>
+
+        <!-- Two-column Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Right Column (8 cols): Today's Tasks + Recent Lectures -->
+          <div class="lg:col-span-8 flex flex-col gap-6">
+            <!-- Today's Study Tasks -->
+            <section class="rounded-md bg-surface border border-outline-variant p-6 flex flex-col gap-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-headline text-headline-sm text-on-surface">مهام اليوم الدراسية</h3>
+                <span class="font-label text-label-md text-on-surface-variant tabular-nums">3 مهام · 105 دقائق</span>
+              </div>
+              <div class="divide-y divide-outline-variant">
+                <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
+                  <div class="flex items-center gap-3">
+                    <input type="checkbox" class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary">
+                    <div>
+                      <p class="font-label text-label-lg text-on-surface">أنماط التصميم البرمجية (Design Patterns)</p>
+                      <p class="text-body-sm text-on-surface-variant">هندسة البرمجيات</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="px-2.5 py-1 rounded-sm bg-accent-container text-on-accent-container font-label text-label-md">مذاكرة</span>
+                    <span class="text-body-sm text-on-surface-variant tabular-nums">45 د</span>
+                  </div>
+                </label>
+
+                <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
+                  <div class="flex items-center gap-3">
+                    <input type="checkbox" checked class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary">
+                    <div>
+                      <p class="font-label text-label-lg text-on-surface-variant line-through">التطبيع في قواعد البيانات (Normalization)</p>
+                      <p class="text-body-sm text-on-surface-variant">قواعد البيانات</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="px-2.5 py-1 rounded-sm bg-surface-container text-on-surface-variant font-label text-label-md">مراجعة</span>
+                    <span class="text-body-sm text-on-surface-variant tabular-nums">30 د</span>
+                  </div>
+                </label>
+
+                <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
+                  <div class="flex items-center gap-3">
+                    <input type="checkbox" class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary">
+                    <div>
+                      <p class="font-label text-label-lg text-on-surface">خوارزميات البحث الإرشادي (*A)</p>
+                      <p class="text-body-sm text-on-surface-variant">الذكاء الاصطناعي</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="px-2.5 py-1 rounded-sm bg-accent-container text-on-accent-container font-label text-label-md">مذاكرة</span>
+                    <span class="text-body-sm text-on-surface-variant tabular-nums">30 د</span>
+                  </div>
+                </label>
+              </div>
+            </section>
+
+            <!-- Recent Lectures -->
+            <section class="rounded-md bg-surface border border-outline-variant p-6 flex flex-col gap-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-headline text-headline-sm text-on-surface">أحدث المحاضرات</h3>
+                <a href="../my-courses/MyCourses.html" class="font-label text-label-md text-primary hover:underline">عرض كل المواد</a>
+              </div>
+              <div class="divide-y divide-outline-variant">
+                <a href="../lecture-page/LecturePage.html" class="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-container-low px-2 -mx-2 rounded-sm">
+                  <div>
+                    <p class="font-label text-label-lg text-on-surface">المحاضرة 06: معمارية الخدمات المصغرة</p>
+                    <p class="text-body-sm text-on-surface-variant">هندسة البرمجيات · منذ ساعتين</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md shrink-0">جاهزة</span>
+                </a>
+                <div class="py-3.5 flex items-center justify-between gap-4">
+                  <div>
+                    <p class="font-label text-label-lg text-on-surface">المحاضرة 05: الشبكات العصبية الالتفافية</p>
+                    <p class="text-body-sm text-on-surface-variant">الذكاء الاصطناعي · منذ 10 دقائق</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-md shrink-0">جاري المعالجة</span>
+                </div>
+                <div class="py-3.5 flex items-center justify-between gap-4">
+                  <div>
+                    <p class="font-label text-label-lg text-on-surface">ملخص_فهرسة_البيانات_الممسوح.pdf</p>
+                    <p class="text-body-sm text-on-surface-variant">قواعد البيانات · أمس</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label text-label-md shrink-0">فشلت</span>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Left Column (4 cols): Mini Performance + Continue Quizzes -->
+          <div class="lg:col-span-4 flex flex-col gap-6">
+            <!-- Mini Performance Card -->
+            <section class="rounded-md bg-surface border border-outline-variant p-6 flex flex-col gap-4">
+              <h3 class="font-headline text-headline-sm text-on-surface">ملخص الأداء</h3>
+              <div class="grid grid-cols-3 gap-3">
+                <div class="p-3 rounded-md bg-surface-container-low border border-outline-variant text-center">
+                  <span class="font-headline text-headline-md text-primary tabular-nums block">88%</span>
+                  <span class="text-body-sm text-on-surface-variant">المعدل</span>
+                </div>
+                <div class="p-3 rounded-md bg-surface-container-low border border-outline-variant text-center">
+                  <span class="font-headline text-headline-md text-success tabular-nums block">91%</span>
+                  <span class="text-body-sm text-on-surface-variant">الدقة</span>
+                </div>
+                <div class="p-3 rounded-md bg-surface-container-low border border-outline-variant text-center">
+                  <span class="font-headline text-headline-md text-on-surface tabular-nums block">94%</span>
+                  <span class="text-body-sm text-on-surface-variant">آخر اختبار</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- Continue Your Quizzes -->
+            <section class="rounded-md bg-surface border border-outline-variant p-6 flex flex-col gap-4">
+              <h3 class="font-headline text-headline-sm text-on-surface">تابع اختباراتك</h3>
+              <div class="flex flex-col gap-4">
+                <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <p class="font-label text-label-lg text-on-surface">اختبار منتصف الفصل — هندسة البرمجيات</p>
+                    <span class="font-label text-label-md text-primary tabular-nums shrink-0">65%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-surface-container overflow-hidden">
+                    <div class="h-full bg-primary rounded-full" style="width: 65%;"></div>
+                  </div>
+                  <button type="button" class="w-full py-2 rounded-md bg-surface border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container">متابعة الاختبار</button>
+                </div>
+
+                <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <p class="font-label text-label-lg text-on-surface">مراجعة استعلامات SQL المتقدمة</p>
+                    <span class="font-label text-label-md text-primary tabular-nums shrink-0">40%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-surface-container overflow-hidden">
+                    <div class="h-full bg-accent rounded-full" style="width: 40%;"></div>
+                  </div>
+                  <button type="button" class="w-full py-2 rounded-md bg-surface border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container">متابعة الاختبار</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- EMPTY STATE FOR BRAND-NEW STUDENT -->
+      <div id="home-empty-view" hidden class="rounded-md bg-surface border border-outline-variant p-12 flex flex-col items-center text-center gap-4">
+        <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center text-primary">
+          <span class="material-symbols-outlined text-[28px]" aria-hidden="true">library_books</span>
+        </div>
+        <h3 class="font-headline text-headline-md text-on-surface">أهلاً بك في معين، مساحتك الدراسية جاهزة</h3>
+        <p class="text-body-lg text-on-surface-variant max-w-md">لم تقم بإضافة أي مقررات دراسية بعد. أضف مقررك الأول لرفع محاضراتك وتلخيصها والبدء في المذاكرة.</p>
+        <a href="../my-courses/MyCourses.html" class="mt-2 inline-flex items-center gap-2 px-6 py-3 rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+          <span>أضف مقررك الأول</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function toggleHomeState(mode) {
+      const activeView = document.getElementById('home-active-view');
+      const emptyView = document.getElementById('home-empty-view');
+      const btnActive = document.getElementById('btn-active-view');
+      const btnEmpty = document.getElementById('btn-empty-view');
+      if (mode === 'empty') {
+        activeView.hidden = true;
+        emptyView.hidden = false;
+        btnEmpty.className = 'px-3 py-1.5 rounded-sm bg-primary text-on-primary font-label text-label-md';
+        btnActive.className = 'px-3 py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md';
+      } else {
+        activeView.hidden = false;
+        emptyView.hidden = true;
+        btnActive.className = 'px-3 py-1.5 rounded-sm bg-primary text-on-primary font-label text-label-md';
+        btnEmpty.className = 'px-3 py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md';
+      }
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,407 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>صفحة المحاضرة — معين | Moein</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F6F3EC',
+        'on-background': '#1C1C18',
+        'surface': '#FFFFFF',
+        'on-surface': '#1C1C18',
+        'on-surface-variant': '#5F5E59',
+        'surface-container-low': '#FAF8F4',
+        'surface-container': '#F3F0E9',
+        'surface-container-high': '#EBE6DC',
+        'outline': '#787771',
+        'outline-variant': '#E4DED2',
+        'primary': '#14322B',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E4EFEA',
+        'on-primary-container': '#14322B',
+        'accent': '#E0A22B',
+        'on-accent': '#281900',
+        'accent-container': '#FFEEDA',
+        'on-accent-container': '#432C00',
+        'success': '#2F7D5B',
+        'on-success': '#FFFFFF',
+        'success-container': '#E5F2EC',
+        'on-success-container': '#164631',
+        'warning': '#C9822B',
+        'on-warning': '#281900',
+        'warning-container': '#FDF1E2',
+        'on-warning-container': '#5C3809',
+        'error': '#B4442F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FCEBE8',
+        'on-error-container': '#691E11',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Readex Pro"', 'sans-serif'],
+        'headline': ['"Readex Pro"', 'sans-serif'],
+        'title': ['"Readex Pro"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;family=Readex+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'wght' 300; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Right Sidebar (RTL) -->
+  <aside class="hidden lg:flex w-64 shrink-0 bg-surface border-l border-outline-variant min-h-[1024px] flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col gap-6">
+      <div class="flex items-center gap-3 px-2">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+        </div>
+        <div>
+          <span class="font-headline text-headline-sm text-primary block leading-tight">معين</span>
+          <span class="text-body-sm text-on-surface-variant">مساعدك الدراسي</span>
+        </div>
+      </div>
+
+      <nav aria-label="القائمة الرئيسية" class="flex flex-col gap-1">
+        <a href="../home-dashboard/HomeDashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+          <span>الرئيسية</span>
+        </a>
+        <a href="../my-courses/MyCourses.html" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-primary-container text-on-primary-container font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">library_books</span>
+          <span>موادي</span>
+        </a>
+        <a href="../ai-assistant/AiAssistant.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">forum</span>
+          <span>المساعد الذكي</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">quiz</span>
+          <span>الاختبارات</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">insights</span>
+          <span>تقدّمي</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_today</span>
+          <span>خطتي الدراسية</span>
+        </a>
+        <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">graphic_eq</span>
+          <span>تفريغ صوتي</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="flex flex-col gap-1 pt-4 border-t border-outline-variant">
+      <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        <span>الإعدادات</span>
+      </a>
+      <a href="../login/Login.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-error hover:bg-error-container font-label text-label-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+        <span>تسجيل الخروج</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="bg-surface border-b border-outline-variant px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2 text-body-md">
+        <a href="../course-page/CoursePage.html" class="text-on-surface-variant hover:text-primary">هندسة البرمجيات</a>
+        <span class="text-on-surface-variant">/</span>
+        <h1 class="font-headline text-title-md text-on-surface">المحاضرة 06: معمارية الخدمات المصغرة</h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="../ai-assistant/AiAssistant.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary font-label text-label-md hover:opacity-95">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">forum</span>
+          <span>اسأل معين عن هذه المحاضرة</span>
+        </a>
+        <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface-container-low p-0.5">
+          <button type="button" class="px-2.5 py-1 rounded-sm bg-surface text-primary font-label text-label-md border border-outline-variant">العربية</button>
+          <button type="button" class="px-2.5 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">English</button>
+        </div>
+        <button type="button" aria-label="الإشعارات (3 غير مقروءة)" class="relative inline-flex items-center justify-center w-10 h-10 rounded-md border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span aria-hidden="true" class="absolute -top-1 -left-1 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-accent text-on-accent font-label text-label-sm tabular-nums">3</span>
+        </button>
+        <div class="flex items-center gap-2.5 pr-2 border-r border-outline-variant">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-label-lg">س</div>
+          <span class="hidden sm:inline font-label text-label-lg text-on-surface">سارة أحمد</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Two Columns: Right (Summary/Quizzes Tabs) & Left (Document Viewer) -->
+    <main class="flex-1 px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Right Column (6 cols): Summary & Quizzes -->
+      <section class="lg:col-span-6 rounded-md bg-surface border border-outline-variant flex flex-col">
+        <div class="px-6 pt-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" aria-label="أقسام المحاضرة" class="flex items-center gap-6">
+            <button type="button" role="tab" id="tab-summary" aria-selected="true" onclick="switchLectureTab(&#39;summary&#39;)" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg">الملخص</button>
+            <button type="button" role="tab" id="tab-quizzes" aria-selected="false" onclick="switchLectureTab(&#39;quizzes&#39;)" class="pb-3 border-b-2 border-transparent text-on-surface-variant hover:text-on-surface font-label text-label-lg">الاختبارات</button>
+          </div>
+          <div class="flex items-center gap-2 pb-2 text-body-sm">
+            <button type="button" onclick="setSummaryState(&#39;ready&#39;)" class="px-2 py-1 rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high">جاهز</button>
+            <button type="button" onclick="setSummaryState(&#39;preparing&#39;)" class="px-2 py-1 rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high">قيد الإعداد</button>
+            <button type="button" onclick="setSummaryState(&#39;failed&#39;)" class="px-2 py-1 rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high">فشل</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: SUMMARY -->
+        <div id="panel-summary" class="p-6 flex flex-col gap-5">
+          <!-- Ready Summary -->
+          <div id="summary-ready" class="flex flex-col gap-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-outline-variant">
+              <span class="font-label text-label-md text-on-surface-variant">ملخص مُنسّق من 18 صفحة</span>
+              <div class="flex items-center gap-2">
+                <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+                  <span>تنزيل PDF</span>
+                </button>
+                <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface border border-outline-variant text-primary font-label text-label-md hover:bg-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">description</span>
+                  <span>تنزيل Word</span>
+                </button>
+              </div>
+            </div>
+
+            <article class="flex flex-col gap-4 text-body-md text-on-surface leading-relaxed max-w-prose">
+              <h3 class="font-headline text-headline-sm text-primary">1. مفهوم معمارية الخدمات المصغرة (Microservices Architecture)</h3>
+              <p class="text-pretty">
+                تعتمد معمارية <strong class="font-semibold">Microservices</strong> على تقسيم التطبيق الكبير (<span dir="ltr">Monolithic Application</span>) إلى مجموعة من الخدمات الصغيرة المستقلة، بحيث تؤدي كل خدمة وظيفة أعمال محددة وتتواصل مع غيرها عبر واجهات برمجية خفيفة مثل <span dir="ltr">REST API</span> أو <span dir="ltr">gRPC</span>.
+              </p>
+
+              <h4 class="font-headline text-title-md text-on-surface mt-2">أبرز الخصائص والمزايا:</h4>
+              <ul class="list-disc pr-5 flex flex-col gap-1.5 text-on-surface-variant">
+                <li><strong class="text-on-surface">النشر المستقل (Independent Deployment):</strong> يمكن تحديث خدمة الدفع دون إعادة تشغيل خدمة المستخدمين.</li>
+                <li><strong class="text-on-surface">عزل الأعطال (Fault Isolation):</strong> تعطل خدمة فرعية لا يؤدي إلى توقف النظام بأكمله عند تطبيق نمط <span dir="ltr">Circuit Breaker</span>.</li>
+                <li><strong class="text-on-surface">تنوع التقنيات (Polyglot Persistence):</strong> لكل خدمة حرية اختيار قاعدة البيانات الأنسب لطبيعة بياناتها.</li>
+              </ul>
+
+              <h4 class="font-headline text-title-md text-on-surface mt-2">مقارنة سريعة:</h4>
+              <div class="overflow-x-auto rounded-md border border-outline-variant">
+                <table class="w-full text-right border-collapse text-body-sm">
+                  <thead class="bg-surface-container-low border-b border-outline-variant">
+                    <tr>
+                      <th class="px-4 py-2.5 font-label text-on-surface-variant">المعيار</th>
+                      <th class="px-4 py-2.5 font-label text-on-surface-variant">النظام المترابط (Monolith)</th>
+                      <th class="px-4 py-2.5 font-label text-on-surface-variant">الخدمات المصغرة (Microservices)</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-outline-variant">
+                    <tr>
+                      <td class="px-4 py-2.5 font-label text-on-surface">قابلية التوسع</td>
+                      <td class="px-4 py-2.5 text-on-surface-variant">توسع شامل للتطبيق كاملاً</td>
+                      <td class="px-4 py-2.5 text-on-surface-variant">توسع انتقائي لكل خدمة</td>
+                    </tr>
+                    <tr>
+                      <td class="px-4 py-2.5 font-label text-on-surface">تعقيد التشغيل</td>
+                      <td class="px-4 py-2.5 text-on-surface-variant">منخفض ومباشر</td>
+                      <td class="px-4 py-2.5 text-on-surface-variant">مرتفع (يتطلب <span dir="ltr">API Gateway</span>)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <!-- Preparing State -->
+          <div id="summary-preparing" hidden class="py-12 flex flex-col items-center text-center gap-3">
+            <div class="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
+            <h3 class="font-headline text-title-md text-on-surface">جاري إعداد الملخص...</h3>
+            <p class="text-body-md text-on-surface-variant max-w-sm">يقوم معين بقراءة شرائح المحاضرة وتنسيق المفاهيم الأساسية. قد يستغرق ذلك بضع ثوانٍ.</p>
+          </div>
+
+          <!-- Failed State -->
+          <div id="summary-failed" hidden class="py-12 flex flex-col items-center text-center gap-3">
+            <div class="w-12 h-12 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">error</span>
+            </div>
+            <h3 class="font-headline text-title-md text-error">تعذر إعداد الملخص</h3>
+            <p class="text-body-md text-on-surface-variant max-w-sm">حدث خطأ أثناء استخلاص النص من هذا الملف. تأكد من أن الملف غير محمي بكلمة مرور.</p>
+            <button type="button" onclick="setSummaryState(&#39;ready&#39;)" class="px-4 py-2 rounded-md bg-primary text-on-primary font-label text-label-md">إعادة المحاولة</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: QUIZZES -->
+        <div id="panel-quizzes" hidden class="p-6 flex flex-col gap-5">
+          <div class="flex items-center justify-between">
+            <h3 class="font-headline text-title-md text-on-surface">اختبارات هذه المحاضرة</h3>
+            <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-on-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span>إنشاء اختبار</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-between gap-4">
+              <div>
+                <p class="font-label text-label-lg text-on-surface">اختبار فهم الخدمات المصغرة</p>
+                <p class="text-body-sm text-on-surface-variant tabular-nums">10 أسئلة · اختيار من متعدد</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">جاهز</span>
+                <button type="button" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-md">فتح</button>
+                <button type="button" class="px-2.5 py-1.5 rounded-md text-error hover:bg-error-container font-label text-label-md">حذف</button>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-between gap-4">
+              <div>
+                <p class="font-label text-label-lg text-on-surface">أسئلة مقالية سريعة — API Gateway</p>
+                <p class="text-body-sm text-on-surface-variant tabular-nums">5 أسئلة</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">جاري التوليد</span>
+            </div>
+
+            <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-between gap-4">
+              <div>
+                <p class="font-label text-label-lg text-on-surface">مراجعة شاملة للفصل السادس</p>
+                <p class="text-body-sm text-on-surface-variant tabular-nums">15 سؤالاً</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label text-label-md">فشل</span>
+                <button type="button" class="px-2.5 py-1.5 rounded-md text-error hover:bg-error-container font-label text-label-md">حذف</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left Column (6 cols): Document Viewer -->
+      <section class="lg:col-span-6 rounded-md bg-surface border border-outline-variant flex flex-col overflow-hidden">
+        <div class="px-5 py-3 bg-surface-container-low border-b border-outline-variant flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2 text-body-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+            <span dir="ltr">Lecture_06_Microservices.pdf</span>
+          </div>
+          <div class="flex items-center gap-2 text-body-sm tabular-nums text-on-surface">
+            <button type="button" aria-label="الصفحة السابقة" class="p-1 rounded-sm hover:bg-surface-container">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+            </button>
+            <span>صفحة 3 من 18</span>
+            <button type="button" aria-label="الصفحة التالية" class="p-1 rounded-sm hover:bg-surface-container">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Simulated Academic Document Page -->
+        <div class="p-6 bg-surface-container flex justify-center">
+          <div class="w-full max-w-lg rounded-sm bg-surface border border-outline-variant p-8 flex flex-col gap-5 min-h-[540px]">
+            <div class="flex items-center justify-between border-b border-outline-variant pb-3 text-body-sm text-on-surface-variant">
+              <span>CS 342 — هندسة البرمجيات</span>
+              <span class="tabular-nums">03 / 18</span>
+            </div>
+            <h3 class="font-headline text-headline-md text-primary">معمارية الخدمات المصغرة والتواصل بينها</h3>
+            <p class="text-body-md text-on-surface leading-relaxed">
+              عند الانتقال من النظام المترابط (Monolith) إلى الخدمات المصغرة، يصبح تصميم حدود الخدمة (<span dir="ltr">Bounded Context</span>) العامل الأهم في نجاح المعمارية.
+            </p>
+            <div class="p-4 rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-2">
+              <span class="font-label text-label-md text-primary">بوابة الواجهات (API Gateway)</span>
+              <p class="text-body-sm text-on-surface-variant">
+                تعمل كنقطة دخول موحدة لجميع طلبات العملاء، وتتولى مهام المصادقة، توزيع الحمل، وتوجيه الطلبات إلى الخدمة المناسبة.
+              </p>
+            </div>
+            <div class="mt-auto pt-4 border-t border-outline-variant text-body-sm text-on-surface-variant flex justify-between">
+              <span>كلية علوم الحاسب والمعلومات</span>
+              <span>الفصل الأول 1448</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    function switchLectureTab(tab) {
+      const sPanel = document.getElementById('panel-summary');
+      const qPanel = document.getElementById('panel-quizzes');
+      const sTab = document.getElementById('tab-summary');
+      const qTab = document.getElementById('tab-quizzes');
+      if (tab === 'summary') {
+        sPanel.hidden = false; qPanel.hidden = true;
+        sTab.className = 'pb-3 border-b-2 border-primary text-primary font-label text-label-lg';
+        qTab.className = 'pb-3 border-b-2 border-transparent text-on-surface-variant hover:text-on-surface font-label text-label-lg';
+      } else {
+        sPanel.hidden = true; qPanel.hidden = false;
+        qTab.className = 'pb-3 border-b-2 border-primary text-primary font-label text-label-lg';
+        sTab.className = 'pb-3 border-b-2 border-transparent text-on-surface-variant hover:text-on-surface font-label text-label-lg';
+      }
+    }
+    function setSummaryState(state) {
+      document.getElementById('summary-ready').hidden = state !== 'ready';
+      document.getElementById('summary-preparing').hidden = state !== 'preparing';
+      document.getElementById('summary-failed').hidden = state !== 'failed';
+    }
+  </script>
+
+
+</body></html>

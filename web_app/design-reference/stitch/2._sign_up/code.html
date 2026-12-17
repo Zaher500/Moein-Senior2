@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إنشاء حساب — معين | Moein</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F6F3EC',
+        'on-background': '#1C1C18',
+        'surface': '#FFFFFF',
+        'on-surface': '#1C1C18',
+        'on-surface-variant': '#5F5E59',
+        'surface-container-low': '#FAF8F4',
+        'surface-container': '#F3F0E9',
+        'surface-container-high': '#EBE6DC',
+        'outline': '#787771',
+        'outline-variant': '#E4DED2',
+        'primary': '#14322B',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E4EFEA',
+        'on-primary-container': '#14322B',
+        'accent': '#E0A22B',
+        'on-accent': '#281900',
+        'accent-container': '#FFEEDA',
+        'on-accent-container': '#432C00',
+        'success': '#2F7D5B',
+        'on-success': '#FFFFFF',
+        'success-container': '#E5F2EC',
+        'on-success-container': '#164631',
+        'warning': '#C9822B',
+        'on-warning': '#281900',
+        'warning-container': '#FDF1E2',
+        'on-warning-container': '#5C3809',
+        'error': '#B4442F',
+        'on-error': '#FFFFFF',
+        'error-container': '#FCEBE8',
+        'on-error-container': '#691E11',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Readex Pro"', 'sans-serif'],
+        'headline': ['"Readex Pro"', 'sans-serif'],
+        'title': ['"Readex Pro"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;family=Readex+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; font-variation-settings: 'wght' 300; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Top Bar -->
+  <header class="w-full px-6 md:px-10 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+      </div>
+      <span class="font-headline text-headline-sm text-primary">معين</span>
+    </div>
+    <div class="inline-flex items-center rounded-md border border-outline-variant bg-surface p-1">
+      <button type="button" class="px-3 py-1 rounded-sm bg-primary text-on-primary font-label text-label-md">العربية</button>
+      <button type="button" class="px-3 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-md">English</button>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center px-6 py-8">
+    <div class="w-full max-w-lg flex flex-col gap-4">
+      <div class="rounded-md bg-surface border border-outline-variant p-8 flex flex-col gap-6">
+        <div class="flex flex-col gap-1.5">
+          <h1 class="font-headline text-headline-lg text-on-surface">إنشاء حساب جديد</h1>
+          <p class="text-body-md text-on-surface-variant">أنشئ حسابك الجامعي لتنظيم مقرراتك ومراجعة محاضراتك بتركيز.</p>
+        </div>
+
+        <form class="flex flex-col gap-4" onsubmit="event.preventDefault();">
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">اسم المستخدم</span>
+            <input type="text" value="sara_cs" aria-invalid="true" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-error text-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-error">
+            <span role="alert" class="text-body-sm text-error">اسم المستخدم مسجل مسبقاً</span>
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">البريد الإلكتروني</span>
+            <input type="email" value="sara@ksu.edu.sa" inputmode="email" aria-invalid="true" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-error text-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-error">
+            <span role="alert" class="text-body-sm text-error">البريد الإلكتروني مستخدم بالفعل</span>
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">رقم الجوال</span>
+            <input type="tel" value="0551234567" inputmode="numeric" dir="ltr" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md text-on-surface text-right tabular-nums focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">كلمة المرور</span>
+              <input type="password" value="••••••••" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-outline-variant text-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface">تأكيد كلمة المرور</span>
+              <input type="password" value="••••••" aria-invalid="true" class="w-full px-3.5 py-2.5 rounded-md bg-surface border border-error text-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-error">
+              <span role="alert" class="text-body-sm text-error">كلمتا المرور غير متطابقتين</span>
+            </label>
+          </div>
+
+          <a href="../email-verification/EmailVerification.html" class="mt-2 w-full inline-flex items-center justify-center px-5 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:opacity-95 transition-opacity">
+            إنشاء الحساب
+          </a>
+        </form>
+
+        <div class="pt-4 border-t border-outline-variant text-center">
+          <p class="text-body-md text-on-surface-variant">
+            لديك حساب بالفعل؟
+            <a href="../login/Login.html" class="text-primary font-label hover:underline mr-1">تسجيل الدخول</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+
+</body></html>

@@ -1,0 +1,258 @@
+# Moein — Backend API Reference for the Frontend
+
+Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Read-only audit: nothing was changed.
+Purpose: the frontend (web app = Zaher, mobile = Othman) talks **only to the API Gateway**. This doc lists every gateway route, its input, output, errors and the async flows behind it. Re-check against the repo if a service changes after this date.
+
+---
+
+## 1. System map
+
+| Service | Local port (defaults in code) | Gateway prefix(es) | Storage | Owner |
+|---|---|---|---|---|
+| API Gateway | 8002 | — | none | — |
+| Account & User | 8000 | `/api/signup`, `/api/login`, `/api/verify-otp`, `/api/resend-otp`, `/api/me`, `/api/edit`, `/api/delete`, `/api/admin/…`, `/api/check-*`, `/api/decode-token` | MySQL | Awab |
+| Course & Lecture | 8001 | `/api/courses`, `/api/lectures`, `/api/media` | MySQL/SQLite + files on disk | — |
+| AI ChatBot | 8004 | `/api/chat/sessions`, `/api/chat/test` | MySQL + attachment files | Zaher |
+| RAG | 8008 (Zaher's .env; code default 8005) | **not exposed** (internal only) | Milvus | Zaher |
+| Summarization | ngrok default | `/api/summarize` | MongoDB | Yahia |
+| STT | ngrok default | `/stt/upload`, `/stt/stt-status`, `/stt/summary` | MongoDB + files | Yahia |
+| Quiz Generator | ngrok default | `/api/quiz` (rewritten to `/quiz/…`) | MySQL + MongoDB | Othman |
+| Notification | 8005 | `/api/notifications` | in-memory dict | Awab |
+| Study Plan | 8010 | `/api/study-plans` | MongoDB | Yahia |
+
+Async backbone: RabbitMQ (local `localhost` + a CloudAMQP queue for notifications from Summarizer/STT).
+
+Cross-service flows the UI depends on:
+- **Lecture upload** → Course saves file + Lecture row (`summary_status=PROCESSING`) → background thread: extract text (PDF/DOCX/PPTX incl. OCR/vision) → RAG ingest (chunks to Milvus) → Summarization (`/api/lecture-text/`, saves extracted text to Mongo, queues summary) → summary saved → notification "The lecture summary is ready".
+- **Chat** → ChatBot → RAG `/api/rag/retrieve/` (all the student's lectures, no course filter) → Groq (no attachments) or Claude (session has attachments).
+- **Quiz from lecture** → Quiz fetches the lecture file from Course, extracts text, queues a job → worker generates questions.
+- **Study plan** → needs the lecture's extracted text already saved by Summarization (else 409 "Lecture text is not ready").
+
+---
+
+## 2. Gateway rules (apply to every call)
+
+- Base URL = gateway (local `http://127.0.0.1:8002`; use 127.0.0.1 not localhost on Windows).
+- Routing is **prefix match, longest first**; the gateway forwards the full path unchanged (except `/api/quiz/…` → `/quiz/…`) plus query string.
+- **Auth:** every route needs `Authorization: Bearer <JWT>` except: `/api/signup/`, `/api/login/`, `/api/verify-otp/`, `/api/resend-otp/`, `/api/decode-token/`, `/health/`, `/api/check-student/<uuid>/`, `/api/check-user/<uuid>/` (exact paths, trailing slash required).
+- On each authenticated call the gateway decodes the JWT, then calls Account `/api/internal/token/validate/` (token revoked / user deactivated → 401). It then strips any client-sent `X-Student-ID / X-User-ID / X-Username` and sets them from the token. Services trust only these headers.
+- Gateway auth errors: `401 {"error": "No authorization header" | "Invalid token format" | "Token expired" | "Invalid token" | "Token invalid or revoked" | "Invalid token identity"}`; `503 {"error": "Token validation service unavailable" | ...}` (Account down).
+- Upstream errors: `503 {"error":"Cannot connect to service"}`, `500 {"error":"Gateway error: …"}`.
+- **Timeout 60 s** per request. No streaming / websockets / SSE anywhere — chat answers arrive in one response.
+- Bodies: JSON is re-sent as JSON; `multipart/form-data` is re-sent with `request.POST.dict()` + one file per field name (repeated keys collapse to one value).
+- Response headers passed back: **only Content-Type and Content-Disposition** (so `Retry-After` is lost — ChatBot puts `retry_after_seconds` in the body).
+- CORS: all origins allowed; `Content-Disposition` is **not** in exposed headers → browser JS cannot read the download filename; name downloads on the client.
+- **Files/media need the token** too → `<img src>` / `<a href>` won't work directly; fetch with the Authorization header and use a blob URL.
+- Student-only endpoints (courses, chat, quiz, study plan…) need a STUDENT token; admin tokens carry no `student_id` → those services answer 400/401.
+
+**Error shapes differ per service** (frontend needs a small normalizer):
+- Account/Course/ChatBot/Study Plan/Notification: `{"error": "..."}`; DRF validation: `{"field": ["msg"]}` or `{"non_field_errors": [...]}`; DRF 404/403: `{"detail": "..."}`.
+- Quiz: always `{"success": bool, "message": str, "data": {...}}`.
+- ChatBot load/LLM errors: `{"error", "code", "retry_after_seconds"?}`.
+
+---
+
+## 3. Account & User (`/api/...`)
+
+JWT: HS256, **24 h expiry, no refresh endpoint** (re-login). Payload: `sub` (user_id), `username`, `role` (`STUDENT|ADMIN|MAIN_ADMIN`), `token_version`, `iat`, `exp`, and `student_id` for students.
+
+### Sign-up (2 steps, OTP by email)
+**POST `/api/signup/`** (public) — starts registration, emails a 6-digit OTP (valid 10 min).
+- Body: `{username, email, phone, password, password_confirm}`; password ≥ 6; phone ≤ 10 chars — **always send `phone`** (missing key → 500; `""` is OK).
+- 200 `{"message":"OTP sent successfully","email"}` · 400 serializer errors (`non_field_errors`: "Passwords don't match" / "Username already exists" / "Email already exists") · 500 `{"error":"Failed to send OTP","details"}`.
+
+**POST `/api/verify-otp/`** (public) — `{email, otp}` → 201 `{"message":"Account created successfully","user":{user_id,username,email},"student":{student_id}}`. Errors 400 `{"error"}`: "Email and OTP are required", "OTP expired. Please request a new one", "Too many attempts. Please request a new OTP" (5 tries), "Invalid OTP"; 404 "No pending registration found". **No token returned → log in next.**
+
+**POST `/api/resend-otp/`** (public) — `{email}` → 200 `{"message":"OTP resent successfully","email"}`; 429 `{"error","retry_after"}` (30 s cooldown); 404; 500.
+
+### Session & profile
+**POST `/api/login/`** (public) — `{username, password}` (username, not email) → 200 `{"message","token","user":{user_id,username,email,phone,role,must_change_password},"student":{student_id}|null}`. 401 `{"non_field_errors":["Invalid username or password" | "Account is deactivated"]}`.
+
+**GET `/api/me/`** → 200 `{"user":{user_id,username,email,phone,role,must_change_password,created_at},"student":{student_id}|null}`.
+
+**PUT|PATCH `/api/edit/`** — partial `{username?, email?, phone?, password?, password_confirm?}` → 200 `{"message":"Account updated successfully","user":{user_id,username,email,phone}}`; 400 errors. Admins: 403 if `must_change_password`, 403 if they send password fields (use admin endpoint).
+
+**DELETE `/api/delete/`** (students only) — JSON body `{password}` → 200 `{"message","courses_deleted":bool,"deleted":true}`; 400 "Incorrect password"; 403 for admins. Also deletes the student's courses/lectures/RAG chunks (best-effort).
+
+### Admin (role-based)
+Roles: STUDENT, ADMIN, MAIN_ADMIN. A new admin gets a temporary password and `must_change_password=true` — UI must force the change screen first.
+Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_COURSES, CREATE_COURSES, EDIT_COURSES, DELETE_COURSES`. **No service uses them yet** — there are no admin endpoints for students/courses; only admin management below.
+
+- **POST `/api/admin/change-password/`** (ADMIN/MAIN_ADMIN) `{current_password,new_password,confirm_password}` → 200; 400 `{"error"}` or `{"errors":[django password rules]}`. Bumps token_version → **old token stops working; log in again**.
+- MAIN_ADMIN only (403 `{"detail":"Main Admin access required" | "Password change required"}`):
+  - **POST `/api/admin/create/`** `{username,email,permissions:[codes]}` → 201 `{message,user_id,username,email,role,permissions,must_change_password:true,temporary_password}` (show once).
+  - **GET `/api/admin/list/`** → `{"admins":[{user_id,username,email,phone,role,is_active,must_change_password,permissions,created_at}]}`.
+  - **PATCH `/api/admin/<admin_id>/permissions/`** `{permissions:[codes]}` (replaces all) → 200.
+  - **PATCH `/api/admin/<admin_id>/edit/`** `{username?,email?}` only → 200 (username change revokes that admin's tokens).
+  - **PATCH `/api/admin/<admin_id>/deactivate/`** → 200 (no re-activate endpoint).
+
+Misc (public, mostly internal/debug): `GET /api/check-student/<student_id>/`, `GET /api/check-user/<user_id>/` → `{exists,user_id,student_id,username,is_active}` / 404; `GET /api/decode-token/` (debug, unverified decode). Internal only: `/api/internal/token/validate/`, `/api/internal/admin/authorize/`.
+
+---
+
+## 4. Course & Lecture (`/api/courses`, `/api/lectures`, `/api/media`)
+
+Models: Course `{course_id, student_id, course_name ≤200, course_teacher?, created_at, updated_at}`; Lecture `{lecture_id, student_id, course_id, lecture_name ≤200, file_name, summary_status: PENDING|PROCESSING|READY|FAILED, created_at, updated_at}`.
+
+| Method & path | Input | Output |
+|---|---|---|
+| GET `/api/courses/` | — | `{count, courses:[{course_id,course_name,course_teacher,lecture_count,lectures:[first 3 {lecture_id,lecture_name,has_file,created_at}],created_at}]}` |
+| POST `/api/courses/create/` | `{course_name, course_teacher?}` | 201 course object (lectures `[]`, lecture_count 0) |
+| GET `/api/courses/<course_id>/` | — | course object — **quirk: lectures `[]` and lecture_count 0 here** (serializer has no request); use the lectures endpoint |
+| PUT `/api/courses/<course_id>/edit/` | partial `{course_name?, course_teacher?}` | course object |
+| DELETE `/api/courses/<course_id>/delete/` | — | `{message,deleted_course,files_deleted,files_count,folder_deleted}`; **503 `{"error":"Could not remove lecture content from search. Try again."}` if RAG is down — nothing deleted** |
+| GET `/api/courses/<course_id>/lectures/` | — | `{course:{course_id,course_name,course_teacher,created_at,lecture_count}, lectures:[lecture + course_info, course_name, file_url (absolute, uses gateway ngrok URL), filename, has_file, file_exists, detail_url], count}` ordered by created_at |
+| POST `/api/courses/<course_id>/lectures/upload/` | multipart: `lecture_name`, `file` (.pdf/.docx/.pptx) | 201 `{message, lecture:{lecture_id,student_id,course_id,lecture_name,summary_status:"PROCESSING",course_info,created_at,updated_at}, file_saved_as}` · 400 "No file submitted" / "Only PDF, Word, and PowerPoint files are allowed" · 404 course |
+| PUT `/api/courses/<course_id>/lectures/<lecture_id>/update-name/` | `{lecture_name}` | `{message,old_name,new_name,lecture}` · 400 same name / duplicate name in course |
+| DELETE `/api/courses/<course_id>/lectures/<lecture_id>/delete/` | — | `{message,deleted_lecture,course,file_deleted,folder_deleted,note}` · 503 like course delete |
+| GET `/api/lectures/<lecture_id>/` | — | lecture + `course:{course_id,course_name,course_teacher}`, `file_url` (relative `/api/media/…/`), `has_file`, `file_exists`. **This call is what flips PROCESSING→READY** (it asks Summarization) |
+| GET `/api/lectures/<lecture_id>/summary/` | — | 200 `{lecture_id, summary}` (Markdown) · **409 `{"error":"Summary is not ready yet","summary_status"}`** · 503 |
+| GET `/api/lectures/names/?ids=a,b` | 1–50 UUIDs | `{lectures:[{lecture_id,lecture_name,course_id,course_name}]}` (unknown/others' ids left out) |
+| GET `/api/media/<student_id>/<course_id>/<file_name>/` | — | the file, `inline` (needs token → blob) |
+| GET `/api/lectures/<lecture_id>/file/` | — | the file (used by Quiz; **no ownership check**) |
+
+Notes for the UI:
+- Lecture processing status = `summary_status`; poll `GET /api/lectures/<id>/` (e.g. every 5–10 s) until READY/FAILED. The courses list never updates it on its own.
+- There is **no separate "indexed for chat" flag**; RAG ingestion runs before summarization, so READY ≈ the chatbot can use the lecture. FAILED can mean extraction failed (then nothing indexed) or only summarization failed.
+- Uploads go through the 60 s gateway timeout (the response returns before processing, so only the transfer counts).
+- Dead route: `/api/generate/existing/` is mapped to Course but its view needs a lecture_id → error. Use Quiz's `/api/quiz/generate/existing/`.
+
+---
+
+## 5. AI ChatBot (`/api/chat/sessions/...`) — Zaher's service
+
+Two answer paths, chosen per session:
+- **Groq path** (default, `openai/gpt-oss-20b`, max 500 tokens): every message → RAG over **all the student's lectures**; evidence check (dense score ≥ 0.47); follow-up retry with the previous question (below 0.55); if evidence is insufficient the model answers conversational messages naturally and says the lectures don't cover knowledge questions. **No sources/citations returned.** Always 201 (LLM failure → fixed apology text; RAG down → fixed "search unavailable" text).
+- **Claude path** (`claude-haiku-5-5`): a session becomes Claude **permanently** after its first attachment upload. Claude reads the attachments, can call course search (tool, up to 2 calls; prefetch when the message mentions lecture/course/slides/محاضرة/مادة…), answers with `[n]` refs and returns `sources`, `warnings`, `quota`.
+
+Models: Session `{session_id, student_id, title (default "New Chat"), created_at, updated_at}` (provider is not exposed). Message `{message_id, session, role: user|assistant, content, created_at, sources?}` — `sources` only on Claude answers.
+
+| Method & path | Input | Output |
+|---|---|---|
+| POST `/api/chat/sessions/create/` | `{title?}` | 201 session |
+| GET `/api/chat/sessions/` | — | `[session…]` newest **created** first (plain array) |
+| GET `/api/chat/sessions/<session_id>/` | — | `{session, messages:[…]}` oldest first; 404 `{"detail"}` |
+| DELETE `/api/chat/sessions/<session_id>/delete/` | — | 204 (messages + attachments + files removed) |
+| POST `/api/chat/sessions/<session_id>/messages/send/` | `{content}` (non-blank) | 201 `{user_message, assistant_message}` (+ Claude: `sources, warnings, quota`) |
+| POST `/api/chat/sessions/<session_id>/attachments/upload/` | multipart, exactly one field `file` | 202 attachment |
+| GET `/api/chat/sessions/<session_id>/attachments/<attachment_id>/` | — | attachment |
+| GET `/api/chat/test/` | — | `{message, user}` (connectivity check) |
+
+**Claude message extras:**
+- `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref`. Saved on the message, so history shows them too.
+- `warnings`: `course_search_unavailable`, `answer_truncated`, `refused`, `lecture_names_unavailable`.
+- `quota`: `{limit, used, remaining, resets_at}` (1,000,000 price-weighted units/day, resets midnight Asia/Damascus; `limit/remaining` null if off).
+
+**Claude message errors** (nothing saved → the client can resend the same text):
+- 409 `{"code":"attachments_not_ready","attachment_ids":[…]}` — wait for processing.
+- 429 `{"code":"rate_limited","retry_after_seconds"}` — 8 messages/min per student.
+- 429 `{"code":"daily_quota_exceeded","retry_after_seconds","quota"}` — tell apart from rate_limited by `code`.
+- 503 `{"code":"llm_busy","retry_after_seconds"}`; 502 `{"code":"llm_unavailable"}`.
+- A Claude message can take up to ~50 s (5 s slot wait + 45 s deadline) — show a typing state; under the gateway's 60 s.
+
+**Attachments:**
+- Types by real file bytes: PDF, PNG, JPEG only. Max 15 MB. Max 3 active per session; max 30 pages per session (images = 1). Upload rate 10/hour per student (rejected files count).
+- Upload errors: 400 (not exactly one `file` / empty), 413 too big, 415 type, 409 limit reached, 429 `rate_limited`, 500 storage.
+- Attachment object: `{attachment_id, session_id, original_name, detected_type, size_bytes, status: pending|processing|ready|failed, processing_step, attempts, created_at, updated_at}`. Poll the GET until `ready` or `failed`.
+- `processing_step` while working: `validating`, `uploading`, `retry_wait`; when failed: `page_limit`, `encrypted`, `corrupted`, `check_timeout`, `file_missing`, `provider_rejected`, `max_attempts`.
+- Processing needs the RabbitMQ worker `process_chat_attachments` running.
+
+Gaps for the frontend (not in the API today): no rename-session endpoint (title stays as created); no "list attachments of a session" endpoint (keep ids client-side, or infer from `sources`); no per-course chat scope (RAG supports `course_id`/`lecture_id` filters but ChatBot doesn't take them); provider (Groq/Claude) not exposed; Groq answers have no citations; list sorted by created_at not last activity.
+
+---
+
+## 6. Summarization (`/api/summarize/...`)
+
+Frontend normally uses Course's `/api/lectures/<id>/summary/` (ownership-checked). Direct routes (JWT required, **no ownership check**):
+- GET `/api/summarize/summary/status/<lecture_id>/` → `{lecture_id, ready}`
+- GET `/api/summarize/summary/<lecture_id>/` → `{lecture_id, summary}` · 404 `{"error":"Summary not ready"}`
+- GET `/api/summarize/summary/<lecture_id>/pdf/` → PDF download (`summary_<id>.pdf`)
+- GET `/api/summarize/summary/<lecture_id>/word/` → DOCX download (`summary_<id>.docx`)
+- POST `/api/summarize/lecture-text/` — internal (called by Course).
+Summary text is **Markdown** (headings, lists, tables) in the lecture's language (Arabic/English/bilingual) → render with a Markdown renderer supporting RTL and tables.
+
+---
+
+## 7. Speech-to-Text (`/stt/...` — no `/api` prefix)
+
+- **POST `/stt/upload/`** multipart field `audio` (no type/size validation in code; gateway limit ~100 MB, 60 s transfer) → 202 `{message, job_id, user_id, student_id}`.
+- **GET `/stt/stt-status/<job_id>/`** → full job doc: `{job_id, student_id, user_id, original_file_name, local_file_path, status: queued|processing|completed|failed, raw_transcript, cleaned_transcript, error_message, summary, summary_status, summary_error_message, summary_updated_at, created_at, updated_at}`; 404.
+- **GET `/stt/summary/<job_id>/`** → `{job_id, summary_status: not_started|queued|processing|completed|failed, summary? (when completed), message?}`.
+Flow: upload → poll status until `completed` (show `cleaned_transcript`) → summary is queued automatically → poll summary. Notifications type `transcribe`. **No "list my jobs" endpoint** → store job_ids on the client. Not linked to courses/lectures.
+
+---
+
+## 8. Quiz Generator (`/api/quiz/...`)
+
+All responses: `{"success", "message", "data"}`. Questions: MCQ (4 options) or TRUE_FALSE; `question_mode`: `mcq|true_false|mixed` (default mixed); `num_questions` positive int (default 5); difficulty 1–5 set automatically from the student's last attempt (adaptive).
+
+Generation (all async → 202 `data:{quiz_id, status:"PENDING", difficulty}`):
+- POST `/api/quiz/generate/existing/` `{lecture_id, course_id, num_questions?, title?, question_mode?}` — from an uploaded lecture.
+- POST `/api/quiz/generate/scope/` `{lecture_id, course_id, scope (topic text), num_questions?, title?, question_mode?}`.
+- POST `/api/quiz/generate/file/` multipart `file` (.pdf/.docx), `lecture_id?`, `course_id?`, `num_questions?`, `title?`, `question_mode?`.
+- POST `/api/quiz/generate/exam/` `{course_id, selection_mode: "selected"|"entire_course", lecture_ids? (selected only, unique), num_questions ≥ number of lectures, question_mode?, title?}`; all chosen lectures must have files; 502 if Course can't be reached.
+
+Poll & read:
+- GET `/api/quiz/<quiz_id>/status/` → `data:{quiz_id, status: PENDING|PROCESSING|READY|FAILED, error}`.
+- GET `/api/quiz/<quiz_id>/` → `data:{quiz_id, lecture_id, course_id, student_id, title, source: FILE|EXISTING|SCOPE|EXAM, status, error, num_questions, difficulty, created_at, updated_at, questions:[{question_id, question_type, question_text, options:[…], order}]}` (no answers).
+- DELETE `/api/quiz/<quiz_id>/` → 204.
+- GET `/api/quiz/lecture/<lecture_id>/` → `data:[quiz…]` (all quizzes of the lecture).
+
+Taking a quiz:
+- POST `/api/quiz/<quiz_id>/attempts/start/` → 201 new / 200 resumed; `data:{attempt_id, quiz_id, status, answered_questions, total_questions, progress_percentage, started_at, updated_at, answers:[{question_id, selected_answer}]}`; 400 if quiz not READY.
+- PUT `/api/quiz/attempts/<attempt_id>/answer/` `{question_id, selected_answer}` → same progress data (autosave per question). MCQ: send the full option text. TRUE_FALSE: `options` is `[]` → the UI draws its own buttons and sends `"True"` / `"False"`.
+- GET `/api/quiz/attempts/in-progress/` → `data:[{attempt_id, quiz_id, title, lecture_id, course_id, status, answered_questions, total_questions, progress_percentage, started_at, updated_at}]` (for "continue quiz").
+- POST `/api/quiz/<quiz_id>/submit/` `{answers?: [{question_id, selected_answer}]}` (optional; saved answers are used) → 201 `data:{attempt_id, score, total, percentage, results:[{question_id, question_text, selected_answer, correct_answer, is_correct, explanation}]}`. Grading = case-insensitive text match.
+
+Analytics:
+- GET `/api/quiz/progress/` → `data:{overview:{total_attempts, unique_quizzes_completed, average_score, best_score, latest_score, total_questions, correct_answers, accuracy}, score_trend:[{attempt_id, quiz_id, title, submitted_at, percentage}], lecture_performance:[{lecture_id, attempts, average_score}], difficulty_progression:[{attempt_id, quiz_id, submitted_at, difficulty, percentage}]}`.
+- GET `/api/quiz/review-topics/` → `data:{overview:{total_analyzed_attempts, unclassified_questions, …}, topic_performance:[{topic, scope_type: course|lecture|quiz, scope_id, total_questions, correct_answers, incorrect_answers, unanswered_questions, ungraded_answers, evaluated_questions, accuracy, error_rate, priority: HIGH|MEDIUM|LOW|INSUFFICIENT_DATA}], review_topics:[same, only topics with errors]}`.
+
+Gaps: no "list all my quizzes" or "past attempts / review a submitted attempt" endpoint; quiz detail/status/by-lecture/delete have **no student ownership check**.
+
+---
+
+## 9. Notifications (`/api/notifications/...`)
+
+- GET `/api/notifications/user-notifications/` → plain array `[{id, message, type, is_read}]` for the token's user_id (oldest first; no timestamp, no pagination).
+- POST `/api/notifications/mark-as-read/` `{notification_id}` → 200 always.
+- POST `/api/notifications/send-otp/` — internal (Account fallback).
+Types seen: `summary` ("The lecture is being summarized" / "…summary is ready" / "…summarization failed"), `transcribe` ("the audio is processing" / "…completed" / "…failed to process"). **Stored in memory → lost when the service restarts**; no push → poll (e.g. every 30–60 s). Quiz, chat and study plan send no notifications.
+
+---
+
+## 10. Personalized Study Plan (`/api/study-plans/...`)
+
+Async mode is on (`STUDY_PLAN_ASYNC_ENABLED = True`).
+- **POST `/api/study-plans/generate/`** `{start_date:"YYYY-MM-DD", daily_study_minutes: int 5–1440, courses:[{course_id, lecture_ids:[…] (≥1), exam_date (> start_date), knowledge_level: beginner|intermediate|advanced}]}` (≤10 courses, ≤20 lectures total) → 202 `{job_id, message}` · 400 `{"error"}` · **409 `{"error":"Lecture text is not ready","lecture_id"}`** (lecture still processing) · 503.
+- **GET `/api/study-plans/jobs/<job_id>/`** → `{job_id, status: pending_publish|queued|processing|completed|failed|insufficient_time, plan_id (when completed), message + deadline_checks (insufficient_time), error: generation_failed|insufficient_time|max_attempts_exceeded|schedule_not_ready (failed)}`.
+- **GET `/api/study-plans/`** → `{count, plans:[{plan_id, status, start_date, total_courses, total_required_minutes, created_at, updated_at, schedule}]}`.
+- **GET `/api/study-plans/<plan_id>/`** → plan `{plan_id, student_id, status:"ready", start_date, total_courses, total_required_minutes, schedule:[{date, total_minutes, tasks:[{task_id, type: study|review, course_id, course_name, lecture_id, topic, duration_minutes, page_numbers, source_task_id, completion_status: pending|completed|missed}]}], generation_parameters, created_at, updated_at, replan_history?}`.
+- **PATCH `/api/study-plans/<plan_id>/tasks/<task_id>/`** `{completion_status: pending|completed|missed}` → `{message, plan_id, task_id, completion_status}`.
+- **POST `/api/study-plans/<plan_id>/replan/`** `{daily_study_minutes?, replan_date?}` → `{message, plan}`; 409 `insufficient_time` (+ `deadline_checks`) or "Study plan was modified. Please retry.".
+- GET `/api/study-plans/test/` → connectivity check.
+Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
+
+---
+
+## 11. Suggested frontend screens → endpoints
+
+- Auth: sign-up (signup → verify-otp → resend-otp) → login → store token (24 h, handle 401 → login). Admin first login with `must_change_password` → change-password → login again.
+- Dashboard: courses list, in-progress quizzes, notifications, study plan today, quiz progress.
+- Course page: lectures list + upload + status polling + rename/delete.
+- Lecture page: file preview (blob), summary (Markdown) + PDF/Word export, quizzes of the lecture, generate quiz.
+- Chat: sessions list/create/delete, messages, send, attachments upload + polling, citation chips (Claude), quota and error codes.
+- Quiz: generate → poll status → start/resume → autosave answers → submit → results; progress & review-topics charts; exam generator.
+- Audio (STT): upload → transcript → summary (job ids kept client-side).
+- Study plan: generate (course/lecture picker) → job polling → calendar/day view → mark tasks → replan.
+- Main admin: admins list/create/edit/permissions/deactivate.
+
+## 12. Known backend issues relevant to the frontend (not fixed)
+
+- Ownership gaps: Quiz detail/status/by-lecture/delete, Summarizer direct routes, Course `/api/lectures/<id>/file/` — any logged-in user with an id can read others' data.
+- Stale gateway routes: `/api/register-initiate/` (public but Account has no such route — use `/api/signup/`), `/api/chat/lectures/ingest`, `/api/generate/existing` (Course, broken).
+- Course `file_url` in the lectures list is absolute with the ngrok gateway URL; in lecture detail it's relative → build URLs from the relative path.
+- Hard-coded secrets and ngrok URLs in settings (security card pending).
+- Notifications in memory; no timestamps.
+- Student username change doesn't refresh the JWT `username` (X-Username stays old until re-login).
+- The junior-year report PDF in the repo root describes the old system; not a source for current APIs.

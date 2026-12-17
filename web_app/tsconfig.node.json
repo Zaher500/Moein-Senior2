@@ -1,0 +1,16 @@
+{
+  // Node-side code: tool configs, scripts and Playwright tests.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"], // DOM: e2e callbacks run in the browser
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "resolveJsonModule": true
+  },
+  "include": ["vite.config.ts", "playwright.config.ts", "e2e"]
+}

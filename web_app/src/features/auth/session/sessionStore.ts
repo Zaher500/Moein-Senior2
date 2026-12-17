@@ -1,0 +1,159 @@
+import { useSyncExternalStore } from 'react';
+import { decodeToken, isExpired, type TokenClaims } from './jwt';
+
+// The login session: one JWT in localStorage (24 h, no refresh endpoint, no logout endpoint).
+// Ends on: expiry (timer + re-check on focus/visibility, since timers drift while a laptop
+// sleeps), a 401 on an authenticated request, manual logout, or logout in another tab.
+
+export const SESSION_KEY = 'moein.session';
+
+export interface Session {
+  token: string;
+  claims: TokenClaims;
+}
+
+export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab';
+
+let session: Session | null = null;
+let lastEndReason: EndReason | null = null;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const endListeners = new Set<(reason: EndReason) => void>();
+
+function toSession(token: string | null): Session | null {
+  if (!token) return null;
+  const claims = decodeToken(token);
+  if (!claims || isExpired(claims)) return null;
+  return { token, claims };
+}
+
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(SESSION_KEY, token);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Storage blocked: the session still works for this tab.
+  }
+}
+
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+function scheduleExpiry(): void {
+  clearTimeout(expiryTimer);
+  if (!session) return;
+  const ms = session.claims.exp * 1000 - Date.now();
+  expiryTimer = setTimeout(checkExpiry, Math.max(0, ms));
+}
+
+function end(reason: EndReason, { clearStorage }: { clearStorage: boolean }): void {
+  if (!session) return; // already ended: this is what makes parallel 401s produce one logout
+  session = null;
+  lastEndReason = reason;
+  clearTimeout(expiryTimer);
+  if (clearStorage) writeStored(null);
+  emit();
+  for (const listener of endListeners) listener(reason);
+}
+
+/** Load the stored token at startup (drops it if expired or malformed). */
+export function loadSession(): void {
+  const stored = readStored();
+  session = toSession(stored);
+  if (stored && !session) writeStored(null);
+  scheduleExpiry();
+}
+
+export function getSession(): Session | null {
+  return session;
+}
+
+export function getLastEndReason(): EndReason | null {
+  return lastEndReason;
+}
+
+/** Store a token from /api/login/. Throws if the token is unusable. */
+export function signIn(token: string): Session {
+  const next = toSession(token);
+  if (!next) throw new Error('Received an invalid or expired token');
+  session = next;
+  lastEndReason = null;
+  writeStored(token);
+  scheduleExpiry();
+  emit();
+  return next;
+}
+
+export function signOut(reason: EndReason = 'manual'): void {
+  end(reason, { clearStorage: true });
+}
+
+/** Called by the API client when a request carrying `token` got a 401. */
+export function handleUnauthorized(token: string): void {
+  if (session?.token === token) signOut('unauthorized');
+}
+
+export function checkExpiry(): void {
+  if (session && isExpired(session.claims)) signOut('expired');
+  else scheduleExpiry();
+}
+
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Fires once per ended session, with the reason. */
+export function subscribeSessionEnded(listener: (reason: EndReason) => void): () => void {
+  endListeners.add(listener);
+  return () => endListeners.delete(listener);
+}
+
+export function useSession(): Session | null {
+  return useSyncExternalStore(subscribeSession, getSession);
+}
+
+/** Expiry re-checks and cross-tab sync. Returns a cleanup function. */
+export function startSessionSync(): () => void {
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') checkExpiry();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== SESSION_KEY && event.key !== null) return; // null = storage.clear()
+    const next = toSession(readStored());
+    if (!next) {
+      end('otherTab', { clearStorage: false });
+    } else if (next.token !== session?.token) {
+      session = next; // logged in (maybe as someone else) in another tab
+      lastEndReason = null;
+      scheduleExpiry();
+      emit();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', checkExpiry);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('focus', checkExpiry);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+/** Test helper. */
+export function resetSessionForTests(): void {
+  clearTimeout(expiryTimer);
+  session = null;
+  lastEndReason = null;
+  listeners.clear();
+  endListeners.clear();
+}

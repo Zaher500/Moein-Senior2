@@ -1,0 +1,42 @@
+import { QueryClient } from '@tanstack/react-query';
+import { isApiError } from './errors';
+
+const MAX_RETRIES = 2;
+
+/** Retry only failures that may pass on a second try: no response at all, or a 5xx. */
+export function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (failureCount >= MAX_RETRIES) return false;
+  if (!isApiError(error)) return false; // a bug in our code will not fix itself
+  if (error.code === 'aborted') return false; // the caller cancelled on purpose
+  if (error.status === 0) return true; // network error or timeout
+  return error.status >= 500;
+}
+
+/** 1 s, 2 s, ... capped at 8 s. */
+export function retryDelay(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 8000);
+}
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: shouldRetry, // 4xx means the request itself is wrong: retrying cannot help
+        retryDelay, // exponential backoff so a struggling service gets room to recover
+        refetchOnWindowFocus: false, // avoid surprise refetches (and quota use) on every tab switch
+        staleTime: 30_000, // data this fresh is reused across screens without a new request
+      },
+      mutations: {
+        retry: false, // writes are not idempotent (sign-up, send message): never repeat them silently
+      },
+    },
+  });
+}
+
+/** Query keys in one place so invalidation always matches. */
+export const queryKeys = {
+  auth: {
+    /** Current user; keyed by user id so another account never reuses the cache. */
+    me: (userId: string) => ['auth', 'me', userId] as const,
+  },
+};

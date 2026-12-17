@@ -1,0 +1,163 @@
+{
+  "app": {
+    "name": "Moein",
+    "tagline": "Your calm study desk"
+  },
+  "common": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "optional": "optional",
+    "dismiss": "Dismiss notification"
+  },
+  "appearance": {
+    "title": "Appearance",
+    "language": "Language",
+    "theme": "Theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "langAr": "العربية",
+    "langEn": "English"
+  },
+  "home": {
+    "welcome": "Welcome, {{username}}",
+    "placeholder": "The home page is under construction."
+  },
+  "ui": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "errors": {
+    "network": "Could not reach the server. Check your connection and try again.",
+    "timeout": "The request took too long. Try again.",
+    "badRequest": "The request could not be completed. Check your input and try again.",
+    "unauthorized": "Your session has ended. Please log in again.",
+    "forbidden": "You don't have permission to do that.",
+    "notFound": "We couldn't find what you were looking for.",
+    "conflict": "This conflicts with the current state. Refresh and try again.",
+    "tooLarge": "The file is larger than allowed.",
+    "tooManyRequests": "Too many requests in a short time. Wait a moment and try again.",
+    "server": "Something went wrong on the server. Try again later.",
+    "serviceUnavailable": "The service is unavailable right now. Try again shortly.",
+    "unknown": "Something unexpected went wrong.",
+    "required": "This field is required.",
+    "fieldInvalid": "This value is not valid.",
+    "tooLong": "Use at most {{max}} characters.",
+    "tooShort": "Use at least {{min}} characters.",
+    "emailInvalid": "Enter a valid email address.",
+    "phoneDigits": "Digits only, up to 10.",
+    "passwordsDontMatch": "The passwords don't match.",
+    "usernameTaken": "This username is already taken.",
+    "emailTaken": "This email is already registered.",
+    "invalidCredentials": "Incorrect username or password.",
+    "accountDeactivated": "This account is deactivated. Contact the administrator.",
+    "otpRequired": "Enter the 6-digit verification code.",
+    "otpExpired": "The code has expired. Request a new one.",
+    "otpTooManyAttempts": "Too many attempts. Request a new code.",
+    "otpInvalid": "That code is incorrect. Try again.",
+    "noPendingRegistration": "We couldn't find a sign-up for this email. Please sign up again.",
+    "otpResendTooSoon": "Please wait before requesting another code.",
+    "emailRequired": "Email is required.",
+    "otpSendFailed": "We couldn't send the verification code. Try again later."
+  },
+  "auth": {
+    "languageLegend": "Language",
+    "sessionExpired": "Your session has ended. Please log in again.",
+    "logout": "Log out",
+    "login": {
+      "title": "Log in",
+      "subtitle": "Welcome back to your study desk in Moein.",
+      "username": "Username",
+      "usernamePlaceholder": "Enter your username",
+      "password": "Password",
+      "passwordPlaceholder": "Enter your password",
+      "submit": "Log in",
+      "noAccount": "Don't have an account yet?",
+      "createAccount": "Create an account",
+      "verified": "Your email is confirmed. Log in to continue."
+    },
+    "signup": {
+      "title": "Create an account",
+      "subtitle": "Create your university account to organise your courses and review lectures with focus.",
+      "username": "Username",
+      "email": "Email",
+      "phone": "Phone",
+      "phoneHint": "Digits only, up to 10.",
+      "password": "Password",
+      "passwordHint": "At least 6 characters.",
+      "confirmPassword": "Confirm password",
+      "submit": "Create account",
+      "haveAccount": "Already have an account?",
+      "login": "Log in"
+    },
+    "verify": {
+      "title": "Confirm your email",
+      "subtitle": "Enter the 6-digit code we sent to",
+      "codeGroup": "Verification code",
+      "digit": "Digit {{n}} of 6",
+      "submit": "Confirm code",
+      "noCode": "Didn't get the code? Check your spam folder.",
+      "resendIn": "Resend in {{seconds}} s",
+      "resend": "Resend code",
+      "resent": "We sent a new code to your email.",
+      "changeEmail": "Use a different email",
+      "backToSignup": "Back to sign up",
+      "success": "Your email is confirmed.",
+      "signingIn": "Signing you in…",
+      "usernameTaken": "This username was taken before you finished. Go back and choose another one."
+    }
+  },
+  "boot": {
+    "loading": "Loading your account…",
+    "unavailableTitle": "We can't reach the service",
+    "unavailableBody": "You're still logged in. Try again in a moment."
+  },
+  "admin": {
+    "title": "Admin console",
+    "placeholder": "The admin console comes in a later card.",
+    "signedInAs": "Signed in as {{username}}"
+  },
+  "nav": {
+    "label": "Main menu",
+    "home": "Home",
+    "courses": "My courses",
+    "assistant": "AI assistant",
+    "quizzes": "Quizzes",
+    "progress": "My progress",
+    "studyPlans": "Study plans",
+    "transcription": "Audio transcription",
+    "settings": "Settings"
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "accountMenu": "Account menu",
+    "loadingPage": "Loading page…"
+  },
+  "comingSoon": {
+    "title": "This page is under construction",
+    "body": "We are building this section. It will be available soon.",
+    "backHome": "Back to home"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The link may have changed or the page was removed. Check the address or go back home.",
+    "backHome": "Back to home"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "body": "Sorry about that. Reload the page; if it happens again, try later.",
+    "reload": "Reload the page",
+    "home": "Go to home"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearanceHint": "Applied right away and saved on this device.",
+    "account": "Account",
+    "logoutHint": "You will need to log in again on this device."
+  }
+}
