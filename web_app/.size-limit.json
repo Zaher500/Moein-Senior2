@@ -1,0 +1,14 @@
+[
+  {
+    "name": "JS, all chunks (provisional; set to measured + ~10% in checkpoint C)",
+    "path": "dist/assets/*.js",
+    "gzip": true,
+    "limit": "150 kB"
+  },
+  {
+    "name": "CSS (provisional)",
+    "path": "dist/assets/*.css",
+    "gzip": true,
+    "limit": "15 kB"
+  }
+]

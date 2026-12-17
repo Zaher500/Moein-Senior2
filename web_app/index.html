@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- No-flash: apply saved theme/language before first paint. Keep in sync with src/theme/preferences.ts. -->
+    <script id="moein-prefs-boot">
+      (function () {
+        var d = document.documentElement;
+        try {
+          var p = JSON.parse(localStorage.getItem('moein.prefs') || '{}') || {};
+          var lang = p.lang === 'en' ? 'en' : 'ar';
+          var theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system';
+          var dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          d.lang = lang;
+          d.dir = lang === 'ar' ? 'rtl' : 'ltr';
+          d.setAttribute('data-theme', dark ? 'dark' : 'light');
+        } catch (e) {
+          /* keep the defaults on <html> */
+        }
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>معين | Moein</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

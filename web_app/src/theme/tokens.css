@@ -1,0 +1,93 @@
+/*
+ * Moein design tokens. Light = moein_design_system.md. Dark = approved starting palette.
+ * Tailwind maps these in src/styles/index.css (@theme inline), so utilities such as
+ * bg-surface switch with [data-theme]. Any subtree can set data-theme (used by the styleguide).
+ * Contrast rules are checked by src/theme/contrast.test.ts.
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --moein-background: #f6f3ec;
+  --moein-on-background: #1c1c18;
+  --moein-surface: #ffffff;
+  --moein-on-surface: #1c1c18;
+  --moein-on-surface-variant: #5f5e59;
+  --moein-surface-container-low: #faf8f4;
+  --moein-surface-container: #f3f0e9;
+  --moein-surface-container-high: #ebe6dc;
+  --moein-outline: #787771;
+  --moein-outline-variant: #e4ded2;
+  --moein-primary: #14322b;
+  --moein-on-primary: #ffffff;
+  --moein-primary-container: #e4efea;
+  --moein-on-primary-container: #14322b;
+  --moein-accent: #e0a22b;
+  --moein-on-accent: #281900;
+  --moein-accent-container: #ffeeda;
+  --moein-on-accent-container: #432c00;
+  --moein-success: #2f7d5b;
+  --moein-on-success: #ffffff;
+  --moein-success-container: #e5f2ec;
+  --moein-on-success-container: #164631;
+  --moein-warning: #c9822b;
+  --moein-on-warning: #281900;
+  --moein-warning-container: #fdf1e2;
+  --moein-on-warning-container: #5c3809;
+  --moein-error: #b4442f;
+  --moein-on-error: #ffffff;
+  --moein-error-container: #fcebe8;
+  --moein-on-error-container: #691e11;
+  --moein-focus-ring: #14322b;
+  --moein-shadow-overlay: 0 4px 16px rgb(20 50 43 / 0.08);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --moein-background: #121614;
+  --moein-on-background: #e9e5dc;
+  --moein-surface: #1a1f1c;
+  --moein-on-surface: #e9e5dc;
+  --moein-on-surface-variant: #b3aea3;
+  --moein-surface-container-low: #161b18;
+  --moein-surface-container: #1f2522;
+  --moein-surface-container-high: #283029;
+  --moein-outline: #8c887f;
+  --moein-outline-variant: #2f3631;
+  --moein-primary: #9fd3bf;
+  --moein-on-primary: #0b2a22;
+  --moein-primary-container: #1e3d35;
+  --moein-on-primary-container: #cdebdf;
+  --moein-accent: #e8b04a;
+  --moein-on-accent: #281900;
+  --moein-accent-container: #4a3510;
+  --moein-on-accent-container: #ffe0b0;
+  --moein-success: #6fc39b;
+  --moein-on-success: #0b2a1c;
+  --moein-success-container: #173a2b;
+  --moein-on-success-container: #bfe8d3;
+  --moein-warning: #e3a35a;
+  --moein-on-warning: #2a1800;
+  --moein-warning-container: #43300f;
+  --moein-on-warning-container: #fdddb5;
+  --moein-error: #f0907c;
+  --moein-on-error: #3d0e05;
+  --moein-error-container: #4a1d14;
+  --moein-on-error-container: #ffd9d1;
+  --moein-focus-ring: #9fd3bf;
+  --moein-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+/* Motion tokens (design system "Motion & Micro-interaction"). */
+:root {
+  --motion-state: 120ms;
+  --motion-enter: 220ms;
+  --motion-exit: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-state: 0ms;
+    --motion-enter: 0ms;
+    --motion-exit: 0ms;
+  }
+}
