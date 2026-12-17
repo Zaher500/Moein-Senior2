@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "size": "size-limit",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run size"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run size",
+    "e2e": "playwright test",
+    "lhci": "node scripts/lighthouse.mjs",
+    "check:all": "npm run check && npm run e2e && npm run lhci"
   },
   "dependencies": {
     "@fontsource-variable/readex-pro": "5.3.1",

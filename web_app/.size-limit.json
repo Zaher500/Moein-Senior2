@@ -1,14 +1,20 @@
 [
   {
-    "name": "JS, all chunks (provisional; set to measured + ~10% in checkpoint C)",
-    "path": "dist/assets/*.js",
+    "name": "Entry chunk (loads on every page; measured 144.7 kB at checkpoint C, +10%)",
+    "path": "dist/assets/index-*.js",
     "gzip": true,
-    "limit": "150 kB"
+    "limit": "160 kB"
   },
   {
-    "name": "CSS (provisional)",
+    "name": "All JS chunks (entry + lazy pages; measured 156.5 kB, +10%)",
+    "path": "dist/assets/*.js",
+    "gzip": true,
+    "limit": "172 kB"
+  },
+  {
+    "name": "CSS (measured 8.9 kB, +10%)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "15 kB"
+    "limit": "10 kB"
   }
 ]
