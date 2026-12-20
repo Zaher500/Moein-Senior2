@@ -131,3 +131,80 @@ class PendingRegistration(models.Model):
 
     def __str__(self):
         return self.email
+
+
+class AdminAuditLog(models.Model):
+
+    class Action(models.TextChoices):
+        CREATE_ADMIN = "CREATE_ADMIN", "Create Admin"
+        LIST_ADMINS = "LIST_ADMINS", "List Admins"
+        EDIT_ADMIN = "EDIT_ADMIN", "Edit Admin"
+        UPDATE_ADMIN_PERMISSIONS = (
+            "UPDATE_ADMIN_PERMISSIONS", "Update Admin Permissions"
+        )
+        DEACTIVATE_ADMIN = "DEACTIVATE_ADMIN", "Deactivate Admin"
+        REACTIVATE_ADMIN = "REACTIVATE_ADMIN", "Reactivate Admin"      
+        LIST_STUDENTS = "LIST_STUDENTS", "List Students"
+        VIEW_STUDENT_DETAILS = "VIEW_STUDENT_DETAILS", "View Student Details"
+        EDIT_STUDENT = "EDIT_STUDENT", "Edit Student"
+        DEACTIVATE_STUDENT = "DEACTIVATE_STUDENT", "Deactivate Student"
+        REACTIVATE_STUDENT = "REACTIVATE_STUDENT", "Reactivate Student"
+
+    class Status(models.TextChoices):
+        SUCCESS = "SUCCESS", "Success"
+        FAILED = "FAILED", "Failed"
+
+    class TargetType(models.TextChoices):
+        ADMIN = "ADMIN", "Admin"
+        STUDENT = "STUDENT", "Student"
+
+    action = models.CharField(
+        max_length=40,
+        choices=Action.choices,
+    )
+
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+    )
+
+    actor_id = models.UUIDField()
+    actor_username = models.CharField(max_length=150)
+
+    actor_role = models.CharField(
+        max_length=20,
+        choices=User.Role.choices,
+    )
+
+    target_type = models.CharField(
+        max_length=20,
+        choices=TargetType.choices,
+    )
+
+    target_id = models.UUIDField(
+        null=True,
+        blank=True,
+    )
+
+    target_username = models.CharField(
+        max_length=150,
+        null=True,
+        blank=True,
+    )
+
+    changes = models.JSONField(default=dict, blank=True)
+
+    reason = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.action} - {self.status}"
+
+    class Meta:
+        db_table = "AdminAuditLog"
+        ordering = ["-created_at", "-id"]

@@ -3,8 +3,7 @@ from unittest.mock import patch
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from account.models import User, AdminPermission
-
+from account.models import User, AdminPermission, AdminAuditLog
 
 @override_settings(GATEWAY_SECRET="test-gateway-secret")
 class CreateAdminTests(APITestCase):
@@ -57,6 +56,21 @@ class CreateAdminTests(APITestCase):
         self.assertTrue(admin.check_password(temporary_password))
         self.assertNotEqual(admin.password, temporary_password)
 
+        log = AdminAuditLog.objects.get()
+
+        self.assertEqual(log.action, AdminAuditLog.Action.CREATE_ADMIN)
+        self.assertEqual(log.status, AdminAuditLog.Status.SUCCESS)
+        self.assertEqual(log.actor_id, self.main_admin.user_id)
+        self.assertEqual(log.target_id, admin.user_id)
+
+        self.assertEqual(log.changes["username"], {
+            "before": None,
+            "after": "new_admin",
+        })
+
+        self.assertNotIn("password", log.changes)
+        self.assertNotIn("temporary_password", log.changes)
+
     @patch("account.authorization.get_user_from_token")
     def test_regular_admin_cannot_create_admin(self, mock_get_user):
         regular_admin = User(
@@ -86,6 +100,14 @@ class CreateAdminTests(APITestCase):
                 username="unauthorized_admin"
             ).exists()
         )
+
+        log = AdminAuditLog.objects.get()
+
+        self.assertEqual(log.action, AdminAuditLog.Action.CREATE_ADMIN)
+        self.assertEqual(log.status, AdminAuditLog.Status.FAILED)
+        self.assertEqual(log.actor_id, regular_admin.user_id)
+        self.assertEqual(log.actor_role, User.Role.ADMIN)
+        self.assertEqual(log.reason, "Main Admin access required")
 
     @patch("account.authorization.get_user_from_token")
     def test_student_cannot_create_admin(self, mock_get_user):

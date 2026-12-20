@@ -132,3 +132,56 @@ class DeleteAccountSerializer(serializers.Serializer):
             raise serializers.ValidationError("Incorrect password")
         return data
 
+#To allow an admin to edit a student account
+class EditStudentSerializer(serializers.Serializer):
+    username = serializers.CharField(
+        max_length=150,
+        required=False,
+    )
+    email = serializers.EmailField(
+        required=False,
+    )
+    phone = serializers.CharField(
+        max_length=10,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    def validate(self, attrs):
+        user = self.context["student"]
+
+        allowed_fields = {"username", "email", "phone"}
+        unexpected_fields = set(self.initial_data) - allowed_fields
+
+        if unexpected_fields:
+            raise serializers.ValidationError(
+                "Unsupported fields"
+            )
+
+        if not attrs:
+            raise serializers.ValidationError(
+                "At least one field is required"
+            )
+
+        users = User.objects.exclude(user_id=user.user_id)
+
+        if "username" in attrs:
+            if users.filter(
+                username__iexact=attrs["username"]
+            ).exists():
+                raise serializers.ValidationError({
+                    "username": "Username already exists"
+                })
+
+        if "email" in attrs:
+            attrs["email"] = attrs["email"].lower()
+
+            if users.filter(
+                email__iexact=attrs["email"]
+            ).exists():
+                raise serializers.ValidationError({
+                    "email": "Email already exists"
+                })
+
+        return attrs

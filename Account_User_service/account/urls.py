@@ -5,8 +5,11 @@ from .views import verify_otp  #A
 from .views import resend_otp
 from .internal_admin_views import authorize_admin_internal
 from .internal_token_views import validate_token_internal
-from .admin_views import (create_admin,list_admins,update_admin_permissions,edit_admin,deactivate_admin,
+from .admin_views import (create_admin,list_admins, reactivate_admin,update_admin_permissions,edit_admin,deactivate_admin,
 )
+from .student_management_views import (list_students,get_student_details,deactivate_student,reactivate_student,)
+from .audit_views import list_audit_logs
+
 urlpatterns = [
     # path('signup/', views.signup, name='signup'),
     path('login/', views.login, name='login'),
@@ -27,4 +30,10 @@ urlpatterns = [
     path("admin/<uuid:admin_id>/permissions/",update_admin_permissions,name="update-admin-permissions",),
     path("admin/<uuid:admin_id>/edit/",edit_admin,name="edit-admin",),
     path("admin/<uuid:admin_id>/deactivate/",deactivate_admin,name="deactivate-admin",),
+    path("admin/students/", list_students, name="list-students"),
+    path("admin/students/<uuid:student_id>/", get_student_details, name="student-details"),
+    path("admin/students/<uuid:student_id>/deactivate/",deactivate_student,name="deactivate-student",),
+    path("admin/students/<uuid:student_id>/reactivate/",reactivate_student,name="reactivate-student",),
+    path("admin/<uuid:admin_id>/reactivate/",reactivate_admin,name="reactivate-admin",),
+    path("admin/audit-logs/",list_audit_logs,name="list-audit-logs",),
 ]
