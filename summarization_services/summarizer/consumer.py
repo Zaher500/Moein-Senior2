@@ -4,29 +4,58 @@ import json
 
 
 from chunking import chunk_text
+# from stt_service.stt.consumer import safe_send_notification
 from summarization import summarize_text,summarize_final
-from db.mongo import save_summary
+from db.mongo import save_summary , is_summary_ready
+from notification_producer import send_notification
 
 
 
 RABBITMQ_HOST = "localhost"
 RABBITMQ_QUEUE = "lecture_texts"
 
+def safe_send_notification(user_id, message, notif_type):
+    try:
+        send_notification(
+            user_id,
+            message,
+            notif_type,
+        )
+
+    except Exception as e:
+        print(f"Notification failed: {e}")
 
 def callback(ch, method, properties, body):
+    user_id = None
+    summary_saved = False
     try:
         data = json.loads(body)
 
         lecture_id = data.get("lecture_id")
         text = data.get("text")
+        user_id = data.get("user_id")
 
         if not lecture_id or not text:
             print("Invalid message:", data)
             ch.basic_ack(delivery_tag=method.delivery_tag)
             return
+        # Avoid reprocessing an already completed redelivered job
+        if method.redelivered and is_summary_ready(lecture_id):
+            print(
+                f"Summary already exists for lecture {lecture_id}. "
+                "Skipping duplicate processing."
+            )
+
+            ch.basic_ack(delivery_tag=method.delivery_tag)
+            return
 
         print(f"Processing lecture {lecture_id}")
-
+        if user_id:
+            safe_send_notification(
+                user_id,
+                "The lecture is being summarized",
+                "summary",
+            )
         # Chunk the text
         chunks = chunk_text(text)
         print(f" {len(chunks)} chunks created")
@@ -49,6 +78,12 @@ def callback(ch, method, properties, body):
 
         if not chunk_summaries:
             print("No summaries generated")
+            if user_id:
+             safe_send_notification(
+                user_id,
+                "The lecture summarization failed",
+                "summary",
+            )
             ch.basic_ack(delivery_tag=method.delivery_tag)
             return
 
@@ -95,25 +130,65 @@ def callback(ch, method, properties, body):
 
         if not final_summary:
             print("Final summarization failed")
+            if user_id:
+                safe_send_notification(
+                    user_id,
+                    "The lecture summarization failed",
+                    "summary"
+                )
+            ch.basic_ack(delivery_tag=method.delivery_tag)
+
             return
 
         # Save to MongoDB
         save_summary(lecture_id, final_summary)
+        summary_saved = True
 
         print(f"Summary saved for lecture {lecture_id}")
+        # Send completed notification
+        if user_id:
+            safe_send_notification(
+                user_id,
+                "The lecture summary is ready",
+                "summary",
+            )
 
         # Acknowledge message
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
+    except pika.exceptions.AMQPError as e:
+        print("RabbitMQ connection error:", str(e))
+        raise
+
     except Exception as e:
         print("Consumer error:", str(e))
-        # Do NOT ack → RabbitMQ will retry
 
+        if summary_saved:
+            raise
+
+        if user_id:
+            safe_send_notification(
+                user_id,
+                "The lecture summarization failed",
+                "summary",
+            )
+
+        if ch.is_open:
+            ch.basic_nack(
+                delivery_tag=method.delivery_tag,
+                requeue=False,
+            )
+        else:
+            raise
 
 def start_consumer():
     connection = pika.BlockingConnection(
-        pika.ConnectionParameters(host=RABBITMQ_HOST)
+    pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        heartbeat=600,
+        blocked_connection_timeout=300,
     )
+)
     channel = connection.channel()
 
     channel.queue_declare(queue=RABBITMQ_QUEUE, durable=True)

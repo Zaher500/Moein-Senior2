@@ -1,7 +1,7 @@
 import pika
 import json
 
-AMQP_URL = "amqps://sehjexip:suVDDD2vRqF_Ki9NL4ommVtLGgSI5LSe@cow.rmq2.cloudamqp.com/sehjexip"
+AMQP_URL = "amqps://gygvdjwk:ctzTqHNybTJRK7GjLKy6feLNg50RI5Ti@cow.rmq2.cloudamqp.com/gygvdjwk"
 QUEUE_NAME = "notifications_queue"
 
 

@@ -1,10 +1,10 @@
-
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timezone,timedelta
 from pymongo import MongoClient,ReturnDocument
 from django.conf import settings
 from copy import deepcopy
 from uuid import uuid4
+from pymongo.errors import DuplicateKeyError
 
 
 # MongoDB connection
@@ -190,7 +190,8 @@ def serialize_study_plan(document):
 def save_study_plan(
     student_id: str,
     schedule: dict,
-    generation_parameters: dict
+    generation_parameters: dict,
+    generation_job_id: str | None = None
 ):
     """
     Save a generated study plan in MongoDB.
@@ -241,10 +242,45 @@ def save_study_plan(
         "created_at": now,
         "updated_at": now
     }
+    # Preserve the existing synchronous behavior.
+    if generation_job_id is None:
+        study_plans_collection.insert_one(document)
+        return serialize_study_plan(document)
 
-    study_plans_collection.insert_one(document)
+    generation_job_id = str(generation_job_id).strip()
 
-    return serialize_study_plan(document)
+    if not generation_job_id:
+        raise ValueError("Generation Job ID is required")
+
+    # Link this plan to the generation job.
+    document["generation_job_id"] = generation_job_id
+
+    try:
+        saved_document = study_plans_collection.find_one_and_update(
+            {
+                "generation_job_id": generation_job_id
+            },
+            {
+                "$setOnInsert": document
+            },
+            upsert=True,
+            return_document=ReturnDocument.AFTER
+        )
+
+    except DuplicateKeyError:
+        # Another worker may have saved the same job.
+        saved_document = study_plans_collection.find_one({
+            "generation_job_id": generation_job_id
+        })
+
+    if (
+        saved_document is None
+        or str(saved_document.get("student_id")) != str(student_id)
+    ):
+        raise ValueError("Generation job ownership mismatch")
+
+    return serialize_study_plan(saved_document)
+
 
 
 
@@ -625,3 +661,465 @@ def save_replanned_study_plan(
     )
 
     return saved_plan
+
+
+# ==========================================
+# Study Plan Generation Jobs
+# ==========================================
+
+study_plan_jobs_collection = study_plan_db[
+    "study_plan_jobs"
+]
+
+
+def serialize_study_plan_job(document):
+    """
+    Convert MongoDB job dates into JSON-compatible strings.
+    """
+
+    if document is None:
+        return None
+
+    result = dict(document)
+    result.pop("_id", None)
+
+    for field in ("created_at", "updated_at"):
+        value = result.get(field)
+
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+
+            result[field] = value.isoformat().replace(
+                "+00:00", "Z"
+            )
+
+    return result
+
+
+def create_study_plan_job(
+    student_id: str,
+    generation_parameters: dict
+):
+    """
+    Create a job before publishing it to RabbitMQ.
+    """
+
+    if not student_id:
+        raise ValueError("Student ID is required")
+
+    if not isinstance(generation_parameters, dict):
+        raise ValueError("Invalid generation parameters")
+
+    now = datetime.now(timezone.utc)
+
+    document = {
+        "job_id": str(uuid4()),
+        "student_id": str(student_id),
+        "status": "pending_publish",
+        "generation_parameters": deepcopy(
+            generation_parameters
+        ),
+        "plan_id": None,
+        "error": None,
+        "created_at": now,
+        "updated_at": now
+    }
+
+    study_plan_jobs_collection.insert_one(document)
+
+    return serialize_study_plan_job(document)
+
+
+def get_study_plan_job(
+    job_id: str,
+    student_id: str
+):
+    """
+    Retrieve a job belonging to a specific student.
+    """
+
+    if not job_id or not student_id:
+        raise ValueError(
+            "Job ID and Student ID are required"
+        )
+
+    document = study_plan_jobs_collection.find_one(
+        {
+            "job_id": str(job_id),
+            "student_id": str(student_id)
+        },
+        {
+            "_id": 0
+        }
+    )
+
+    return serialize_study_plan_job(document)
+
+
+
+def mark_study_plan_job_queued(
+    job_id: str,
+    student_id: str
+):
+    """
+    Mark a job as queued after RabbitMQ
+    confirms successful publication.
+
+    Supports initial publication and retries.
+    """
+
+    if not job_id or not student_id:
+        raise ValueError(
+            "Job ID and Student ID are required"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "student_id": str(student_id),
+            "status": {
+                "$in": [
+                    "pending_publish",
+                    "retry_pending"
+                ]
+            }
+        },
+        {
+            "$set": {
+                "status": "queued",
+                "error": None,
+                "updated_at": now
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)
+
+
+
+
+def claim_study_plan_job(
+    job_id: str,
+    lease_minutes: int = 30
+):
+    """
+    Atomically claim a queued job.
+
+    Assign a unique claim token and lease
+    expiration time to the consumer.
+    """
+
+    if not job_id:
+        raise ValueError("Job ID is required")
+
+    if (
+        type(lease_minutes) is not int
+        or not 1 <= lease_minutes <= 1440
+    ):
+        raise ValueError("Invalid lease duration")
+
+    now = datetime.now(timezone.utc)
+
+    claim_token = str(uuid4())
+
+    lease_expires_at = now + timedelta(
+        minutes=lease_minutes
+    )
+
+    document = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "status": {
+            "$in": [
+            "pending_publish",
+            "queued",
+            "retry_pending"
+        ]
+    }
+        },
+        {
+            "$set": {
+                "status": "processing",
+                "claim_token": claim_token,
+                "lease_expires_at": lease_expires_at,
+                "updated_at": now
+            },
+            "$inc": {
+                "attempts": 1
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(document)
+
+
+def renew_study_plan_job_lease(
+    job_id: str,
+    claim_token: str,
+    lease_minutes: int = 30
+):
+    """
+    Renew a processing job's lease only if
+    the consumer owns the current active lease.
+    """
+
+    if not job_id or not claim_token:
+        raise ValueError(
+            "Job ID and Claim Token are required"
+        )
+
+    if (
+        type(lease_minutes) is not int
+        or not 1 <= lease_minutes <= 1440
+    ):
+        raise ValueError("Invalid lease duration")
+
+    now = datetime.now(timezone.utc)
+
+    new_expiration = now + timedelta(
+        minutes=lease_minutes
+    )
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "status": "processing",
+            "claim_token": str(claim_token),
+            "lease_expires_at": {"$gt": now}
+        },
+        {
+            "$set": {
+                "lease_expires_at": new_expiration,
+                "updated_at": now
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)
+
+
+def recover_expired_study_plan_job(
+    job_id: str,
+    max_attempts: int = 3
+):
+    """
+    Recover an expired processing job.
+
+    Retryable jobs become retry_pending.
+    Jobs that reached max attempts become failed.
+    """
+
+    if not job_id:
+        raise ValueError("Job ID is required")
+
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("Invalid max attempts")
+
+    now = datetime.now(timezone.utc)
+
+    job = study_plan_jobs_collection.find_one(
+        {
+            "job_id": str(job_id),
+            "status": "processing",
+            "lease_expires_at": {"$lte": now}
+        }
+    )
+
+    if job is None:
+        return None
+
+    attempts = job.get("attempts", 0)
+    claim_token = job.get("claim_token")
+
+    if not claim_token:
+        return None
+
+    if attempts >= max_attempts:
+        new_status = "failed"
+        error_code = "max_attempts_exceeded"
+    else:
+        new_status = "retry_pending"
+        error_code = None
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "status": "processing",
+            "claim_token": claim_token,
+            "lease_expires_at": {"$lte": now}
+        },
+        {
+            "$set": {
+                "status": new_status,
+                "error": error_code,
+                "updated_at": now
+            },
+            "$unset": {
+                "claim_token": "",
+                "lease_expires_at": ""
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)
+
+
+def mark_study_plan_job_failed(
+    job_id: str,
+    error_code: str,
+    claim_token: str
+):
+    """
+    Mark a job as failed only if the consumer
+    owns the current active lease.
+    """
+
+    if not job_id or not error_code or not claim_token:
+        raise ValueError(
+            "Job ID, error code and claim token are required"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "status": "processing",
+            "claim_token": str(claim_token),
+            "lease_expires_at": {"$gt": now}
+        },
+        {
+            "$set": {
+                "status": "failed",
+                "error": str(error_code),
+                "updated_at": now
+            },
+            "$unset": {
+                "claim_token": "",
+                "lease_expires_at": ""
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)
+
+
+
+def mark_study_plan_job_insufficient_time(
+    job_id: str,
+    claim_token: str,
+    deadline_checks: list
+):
+    """
+    Mark a job as insufficient_time when
+    the available study time is not enough.
+
+    Only the consumer owning the active
+    lease can update the job.
+    """
+
+    if not job_id or not claim_token:
+        raise ValueError(
+            "Job ID and Claim Token are required"
+        )
+
+    if not isinstance(deadline_checks, list):
+        raise ValueError(
+            "Invalid deadline checks"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "status": "processing",
+            "claim_token": str(claim_token),
+            "lease_expires_at": {"$gt": now}
+        },
+        {
+            "$set": {
+                "status": "insufficient_time",
+                "plan_id": None,
+                "deadline_checks": deepcopy(deadline_checks),
+                "error": None,
+                "updated_at": now
+            },
+            "$unset": {
+                "claim_token": "",
+                "lease_expires_at": ""
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)
+
+
+
+def mark_study_plan_job_completed(
+    job_id: str,
+    student_id: str,
+    plan_id: str,
+    claim_token: str
+):
+    """
+    Mark a job as completed only when:
+    - The plan belongs to the student.
+    - The plan was generated by this job.
+    - The consumer owns the active lease.
+    """
+
+    if not all([job_id, student_id, plan_id, claim_token]):
+        raise ValueError(
+            "Job ID, Student ID, Plan ID and Claim Token are required"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    saved_plan = study_plans_collection.find_one(
+        {
+            "plan_id": str(plan_id),
+            "student_id": str(student_id),
+            "generation_job_id": str(job_id)
+        },
+        {"_id": 1}
+    )
+
+    if saved_plan is None:
+        raise ValueError(
+            "Saved study plan not found for this job"
+        )
+
+    updated_job = study_plan_jobs_collection.find_one_and_update(
+        {
+            "job_id": str(job_id),
+            "student_id": str(student_id),
+            "status": "processing",
+            "claim_token": str(claim_token),
+            "lease_expires_at": {"$gt": now}
+        },
+        {
+            "$set": {
+                "status": "completed",
+                "plan_id": str(plan_id),
+                "error": None,
+                "updated_at": now
+            },
+            "$unset": {
+                "claim_token": "",
+                "lease_expires_at": ""
+            }
+        },
+        return_document=ReturnDocument.AFTER
+    )
+
+    return serialize_study_plan_job(updated_job)

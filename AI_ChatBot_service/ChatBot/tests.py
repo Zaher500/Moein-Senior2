@@ -452,3 +452,174 @@ class LLMServiceSecurityTests(SimpleTestCase):
             "provider API key or internal details",
             str(context.exception),
         )
+
+
+# ---------------------------------------------------------------------------
+# RRF Top-8 regression coverage
+# ---------------------------------------------------------------------------
+
+
+@override_settings(
+    RAG_SERVICE_URL="http://rag-service:8005",
+    RAG_INTERNAL_API_KEY="test-key",
+    RAG_RETRIEVAL_TIMEOUT=15,
+)
+class RAGClientTopKTests(SimpleTestCase):
+    def _mock_response(self, mock_post):
+        response = MagicMock()
+        response.json.return_value = {
+            "chunks": [],
+            "context_text": "",
+            "sources": [],
+        }
+        mock_post.return_value = response
+
+    @patch("ChatBot.services.rag_client.requests.post")
+    def test_omitted_top_k_is_not_sent(self, mock_post):
+        self._mock_response(mock_post)
+
+        retrieve_context(
+            student_id="student-1",
+            query="What is RAG?",
+        )
+
+        payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(
+            payload,
+            {
+                "student_id": "student-1",
+                "query": "What is RAG?",
+            },
+        )
+        self.assertNotIn("top_k", payload)
+
+    @patch("ChatBot.services.rag_client.requests.post")
+    def test_explicit_none_top_k_is_not_sent(self, mock_post):
+        self._mock_response(mock_post)
+
+        retrieve_context(
+            student_id="student-1",
+            query="What is RAG?",
+            top_k=None,
+        )
+
+        self.assertNotIn("top_k", mock_post.call_args.kwargs["json"])
+
+    @patch("ChatBot.services.rag_client.requests.post")
+    def test_explicit_top_k_is_preserved(self, mock_post):
+        self._mock_response(mock_post)
+
+        for explicit_top_k in (1, 5, 8, 20):
+            with self.subTest(top_k=explicit_top_k):
+                mock_post.reset_mock()
+
+                retrieve_context(
+                    student_id="student-1",
+                    query="What is RAG?",
+                    top_k=explicit_top_k,
+                )
+
+                self.assertEqual(
+                    mock_post.call_args.kwargs["json"]["top_k"],
+                    explicit_top_k,
+                )
+
+
+class ContextAssemblyTopKTests(SimpleTestCase):
+    @patch("ChatBot.services.chat_orchestrator.LLMService")
+    @patch("ChatBot.services.chat_orchestrator.get_llm_ready_history")
+    @patch("ChatBot.services.chat_orchestrator.retrieve_context")
+    @patch(
+        "ChatBot.services.chat_orchestrator."
+        "ChatMessageService.create_assistant_message"
+    )
+    @patch(
+        "ChatBot.services.chat_orchestrator."
+        "ChatMessageService.create_user_message"
+    )
+    @patch(
+        "ChatBot.services.chat_orchestrator."
+        "get_student_session_or_404"
+    )
+    def test_eight_chunks_reach_prompt_in_rrf_order(
+        self,
+        mock_get_session,
+        mock_create_user_message,
+        mock_create_assistant_message,
+        mock_retrieve_context,
+        mock_get_history,
+        mock_llm_service_class,
+    ):
+        mock_get_session.return_value = MagicMock()
+        mock_get_history.return_value = []
+
+        ranked_order = [3, 0, 7, 1, 5, 2, 6, 4]
+        mock_retrieve_context.return_value = {
+            "chunks": [
+                {
+                    "chunk_id": f"chunk-{index}",
+                    "chunk_text": f"Chunk text {index}",
+                }
+                for index in ranked_order
+            ],
+            "context_text": "",
+            "sources": [],
+        }
+
+        llm_service = mock_llm_service_class.return_value
+        llm_service.generate_response.return_value = "Response"
+
+        ChatOrchestrator.send_message(
+            student_id="student-1",
+            session_id="session-1",
+            message_text="What is RAG?",
+        )
+
+        # The orchestrator relies on the RAG service default Top-K.
+        mock_retrieve_context.assert_called_once_with(
+            student_id="student-1",
+            query="What is RAG?",
+        )
+
+        messages = llm_service.generate_response.call_args.kwargs["messages"]
+        context_message = messages[1]["content"]
+
+        self.assertEqual(messages[1]["role"], "system")
+        self.assertTrue(
+            context_message.endswith(
+                "RETRIEVED COURSE CONTENT:\n"
+                + "\n\n".join(
+                    f"Chunk text {index}" for index in ranked_order
+                )
+            )
+        )
+        self.assertEqual(messages[-1], {"role": "user", "content": "What is RAG?"})
+
+    def test_prompt_builder_keeps_all_retrieved_chunks_untruncated(self):
+        from ChatBot.services.prompt_builder import PromptBuilder
+
+        long_chunks = [
+            " ".join([f"word{index}"] * 500) for index in range(8)
+        ]
+
+        messages = PromptBuilder().build_messages(
+            user_message="Question",
+            retrieved_context=long_chunks,
+        )
+
+        context_message = messages[1]["content"]
+        for chunk in long_chunks:
+            self.assertIn(chunk, context_message)
+
+    def test_prompt_builder_without_context_keeps_fallback_message(self):
+        from ChatBot.services.prompt_builder import PromptBuilder
+
+        messages = PromptBuilder().build_messages(
+            user_message="Question",
+            retrieved_context=[],
+        )
+
+        self.assertIn(
+            "No relevant course content was retrieved",
+            messages[1]["content"],
+        )

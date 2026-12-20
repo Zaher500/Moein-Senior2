@@ -1,3 +1,5 @@
+import math
+from collections import Counter
 from threading import Lock
 
 from django.conf import settings
@@ -13,6 +15,21 @@ from pymilvus import (
     connections,
     utility,
 )
+
+
+# Cosine similarity of the query and a chunk embedding, or None when the
+# chunk's vector is missing or empty. The hybrid "score" is an RRF score that
+# depends only on rank; this one says how similar the chunk really is.
+def cosine_similarity(query_embedding, chunk_embedding) -> float | None:
+    if not chunk_embedding:
+        return None
+    dot = sum(a * b for a, b in zip(query_embedding, chunk_embedding))
+    norms = math.sqrt(sum(a * a for a in query_embedding)) * math.sqrt(
+        sum(b * b for b in chunk_embedding)
+    )
+    if not norms:
+        return None
+    return dot / norms
 
 
 class VectorStoreService:
@@ -305,6 +322,8 @@ class VectorStoreService:
             ],
             rerank=RRFRanker(),
             limit=limit,
+            # The embedding is read only to compute dense_score; it is
+            # never returned to callers.
             output_fields=[
                 "chunk_text",
                 "lecture_id",
@@ -312,6 +331,7 @@ class VectorStoreService:
                 "chunk_index",
                 "source_type",
                 "student_id",
+                "embedding",
             ],
         )
 
@@ -337,10 +357,59 @@ class VectorStoreService:
                         "source_type": hit.entity.get("source_type"),
                         "student_id": hit.entity.get("student_id"),
                         "score": hit.distance,
+                        "dense_score": cosine_similarity(
+                            query_embedding,
+                            hit.entity.get("embedding"),
+                        ),
                     }
                 )
 
         return normalized_results
+
+    @staticmethod
+    def build_lecture_filter(student_id: str, lecture_ids: list[str]) -> str:
+        # Callers pass validated UUID strings only, so quoting is safe.
+        quoted_ids = ", ".join(f'"{lecture_id}"' for lecture_id in lecture_ids)
+        return f'student_id == "{student_id}" and lecture_id in [{quoted_ids}]'
+
+    @classmethod
+    def delete_lecture_chunks(
+        cls,
+        student_id: str,
+        lecture_ids: list[str],
+    ) -> int:
+        collection = cls.get_collection()
+        expr = cls.build_lecture_filter(student_id, lecture_ids)
+        # timeout: fail fast (503) instead of retrying after the caller gave up.
+        result = collection.delete(expr=expr, timeout=settings.MILVUS_TIMEOUT)
+        return result.delete_count
+
+    @classmethod
+    def list_lectures(cls) -> list[dict]:
+        collection = cls.get_collection()
+        iterator = collection.query_iterator(
+            batch_size=1000,
+            expr='chunk_id != ""',
+            output_fields=["student_id", "lecture_id"],
+            # Bounds each batch query. pymilvus does not apply it to the
+            # iterator's setup call, so a down Milvus can still hang here.
+            timeout=settings.MILVUS_TIMEOUT,
+        )
+        counts = Counter()
+
+        try:
+            batch = iterator.next()
+            while batch:
+                for row in batch:
+                    counts[(row["student_id"], row["lecture_id"])] += 1
+                batch = iterator.next()
+        finally:
+            iterator.close()
+
+        return [
+            {"student_id": student_id, "lecture_id": lecture_id, "chunk_count": count}
+            for (student_id, lecture_id), count in sorted(counts.items())
+        ]
 
     @classmethod
     def insert_chunks(cls, chunks: list[dict]) -> None:

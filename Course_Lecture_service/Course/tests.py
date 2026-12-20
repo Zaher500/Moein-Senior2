@@ -96,6 +96,8 @@ class RAGClientTests(SimpleTestCase):
 
 class UploadLectureRAGRegressionTests(SimpleTestCase):
 
+    # The lecture still exists before and after RAG ingestion (no DB here).
+    @patch("Course.views._lecture_exists", return_value=True)
     @patch("Course.views.LectureSerializer")
     @patch("Course.views.send_for_summarization")
     @patch("Course.views.send_for_rag_ingestion")
@@ -112,6 +114,7 @@ class UploadLectureRAGRegressionTests(SimpleTestCase):
         mock_send_for_rag_ingestion,
         mock_send_for_summarization,
         mock_lecture_serializer,
+        mock_lecture_exists,
     ):
         factory = APIRequestFactory()
 

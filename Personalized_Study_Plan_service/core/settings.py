@@ -133,3 +133,9 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+RABBITMQ_URL = os.environ.get(
+    "RABBITMQ_URL",
+    "amqp://guest:guest@127.0.0.1:5672/%2F"
+)
+STUDY_PLAN_ASYNC_ENABLED = True
