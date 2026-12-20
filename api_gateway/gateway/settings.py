@@ -47,6 +47,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     
     'gateway.middleware.jwt_auth.JWTAuthMiddleware',
+    'gateway.middleware.student_upload_audit.StudentUploadAuditMiddleware',
     'gateway.middleware.request_router.RequestRouterMiddleware',
 ]
 

@@ -208,3 +208,48 @@ class AdminAuditLog(models.Model):
     class Meta:
         db_table = "AdminAuditLog"
         ordering = ["-created_at", "-id"]
+
+
+class StudentUploadAuditLog(models.Model):
+
+    class Service(models.TextChoices):
+        COURSE = "COURSE", "Course"
+        CHATBOT = "CHATBOT", "Chatbot"
+        STT = "STT", "Speech to Text"
+        QUIZ = "QUIZ", "Quiz"
+
+    class Status(models.TextChoices):
+        SUCCESS = "SUCCESS", "Success"
+        FAILED = "FAILED", "Failed"
+
+    user_id = models.UUIDField()
+    student_id = models.UUIDField()
+
+    service = models.CharField(
+        max_length=20,
+        choices=Service.choices,
+    )
+
+    files = models.JSONField(default=list, blank=True)
+
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+    )
+
+    status_code = models.PositiveSmallIntegerField()
+
+    reason = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.service} - {self.status}"
+
+    class Meta:
+        db_table = "StudentUploadAuditLog"
+        ordering = ["-created_at", "-id"]

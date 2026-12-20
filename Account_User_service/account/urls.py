@@ -9,6 +9,7 @@ from .admin_views import (create_admin,list_admins, reactivate_admin,update_admi
 )
 from .student_management_views import (list_students,get_student_details,deactivate_student,reactivate_student,)
 from .audit_views import list_audit_logs
+from .student_upload_audit_views import (create_student_upload_audit_log,list_student_upload_audit_logs,)
 
 urlpatterns = [
     # path('signup/', views.signup, name='signup'),
@@ -36,4 +37,6 @@ urlpatterns = [
     path("admin/students/<uuid:student_id>/reactivate/",reactivate_student,name="reactivate-student",),
     path("admin/<uuid:admin_id>/reactivate/",reactivate_admin,name="reactivate-admin",),
     path("admin/audit-logs/",list_audit_logs,name="list-audit-logs",),
+    path("internal/student-upload-audit-logs/", create_student_upload_audit_log, name="create-student-upload-audit-log"),
+    path("admin/student-upload-audit-logs/", list_student_upload_audit_logs, name="list-student-upload-audit-logs"),
 ]
