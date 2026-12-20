@@ -4,8 +4,7 @@ from unittest.mock import patch
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from account.models import User, AdminPermission
-
+from account.models import User, AdminPermission, AdminAuditLog
 
 @override_settings(GATEWAY_SECRET="test-gateway-secret")
 class UpdateAdminPermissionsTests(APITestCase):
@@ -69,6 +68,23 @@ class UpdateAdminPermissionsTests(APITestCase):
             set(response.data["permissions"]),
             set(new_permissions),
         )
+
+        log = AdminAuditLog.objects.get()
+
+        self.assertEqual(
+            log.action,
+            AdminAuditLog.Action.UPDATE_ADMIN_PERMISSIONS,
+        )
+        self.assertEqual(log.status, AdminAuditLog.Status.SUCCESS)
+        self.assertEqual(log.actor_id, self.main_admin.user_id)
+        self.assertEqual(log.target_id, self.admin.user_id)
+
+        self.assertEqual(log.changes, {
+            "permissions": {
+                "before": [AdminPermission.Code.VIEW_STUDENTS],
+                "after": sorted(new_permissions),
+            }
+        })
 
 
     @patch("account.authorization.get_user_from_token")
