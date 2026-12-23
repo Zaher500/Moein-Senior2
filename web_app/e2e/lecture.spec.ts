@@ -364,6 +364,32 @@ test('the PDF and pdf.js are requested only after the title has painted, the sum
   }
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+  test(`the thumbnail appears without a layout shift (${viewport.width} px)`, async ({ page, browser }) => {
+    const pdf = await makeLecturePdf(browser);
+    const name = 'مقدمة في هندسة المتطلبات';
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      // Shifts whose source is inside the file card (the summary's own font swap is not this test's).
+      const w = window as unknown as { __shifts: Array<{ value: number; nodes: string[] }> };
+      w.__shifts = [];
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; sources?: Array<{ node?: Node | null }> }>) {
+          const inCard = (entry.sources ?? []).map((s) => s.node).filter((node): node is Node => !!node)
+            .filter((node) => (node instanceof Element ? node : node.parentElement)?.closest('section[aria-labelledby="lecture-file-title"]'));
+          if (inCard.length) w.__shifts.push({ value: entry.value, nodes: inCard.map((node) => node.nodeName) });
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    const { course } = await setup(page, 'ar', (courseId) => [lecture(courseId, 1, { lecture_name: name, file: { ext: 'pdf', body: pdf }, summary: sampleSummary('ar') })]);
+    await page.goto(urlOf(lecture(course.course_id, 1, {})));
+    await expect.poll(() => inkedPixels(page, fill(locales.ar.lecture.file.thumbnail, { name }))).toBeGreaterThan(500);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const shifts = await page.evaluate(() => (window as unknown as { __shifts: Array<{ value: number; nodes: string[] }> }).__shifts);
+    expect(shifts).toEqual([]);
+  });
+}
+
 test('"Open" before the page has settled starts the PDF at once', async ({ page, browser }) => {
   const en = locales.en;
   const pdf = await makeLecturePdf(browser);

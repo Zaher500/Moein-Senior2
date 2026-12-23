@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/Button';
 import type { PdfDocument } from './pdfDocument';
@@ -12,23 +12,42 @@ interface PdfPageCanvasProps {
   maxHeight?: number;
   label: string;
   className?: string;
+  /**
+   * Keeps the canvas out of the layout (`hidden`). The thumbnail uses it until the first draw: a
+   * canvas starts at the browser's default 300 × 150 and only gets its real size from pdf.js, so a
+   * visible one would jump inside its box (a layout shift).
+   */
+  hidden?: boolean;
+  /** The page has been drawn (not called for a render that was cancelled). */
+  onDrawn?: () => void;
+  /** The page could not be drawn (not called for a render that was cancelled). */
+  onFailed?: () => void;
 }
 
 /** One page drawn by pdf.js. A new page or width cancels the render in progress. */
-export function PdfPageCanvas({ doc, pageNumber, width, maxHeight, label, className }: PdfPageCanvasProps) {
+export function PdfPageCanvas({ doc, pageNumber, width, maxHeight, label, className, hidden, onDrawn, onFailed }: PdfPageCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const drawn = useEffectEvent(() => onDrawn?.());
+  const failed = useEffectEvent(() => onFailed?.());
 
   useEffect(() => {
     if (!canvas.current || width <= 0) return;
+    let current = true;
     const render = doc.renderPage(pageNumber, canvas.current, { width, height: maxHeight });
-    // A cancelled render rejects; a page that fails to draw stays blank (download still works).
-    render.promise.catch(() => {});
-    return render.cancel;
+    // A cancelled render rejects too: only the render still in use reports back.
+    render.promise.then(
+      () => current && drawn(),
+      () => current && failed(),
+    );
+    return () => {
+      current = false;
+      render.cancel();
+    };
   }, [doc, pageNumber, width, maxHeight]);
 
   // pdf.js places glyphs with fillText, which follows the canvas's CSS direction: an inherited
   // `rtl` (Arabic UI) shifts every text run. The canvas is always LTR; the controls around it are not.
-  return <canvas ref={canvas} dir="ltr" role="img" aria-label={label} className={className} />;
+  return <canvas ref={canvas} dir="ltr" role="img" aria-label={label} className={className} hidden={hidden} />;
 }
 
 // Desktop = the app's sidebar breakpoint. Phones and tablets always fit the page to the width.

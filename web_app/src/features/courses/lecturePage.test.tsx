@@ -20,6 +20,9 @@ const pdf = vi.hoisted(() => ({
   rendered: [] as Array<{ page: number; width: number; height?: number }>,
   fail: false,
   numPages: 3,
+  /** How the thumbnail's page draw (120 px wide) ends: at once, never (until released), or failed. */
+  thumbnailDraw: 'ok' as 'ok' | 'held' | 'fail',
+  releaseThumbnail: () => {},
 }));
 vi.mock('./pdfDocument', () => ({
   openPdf: () => {
@@ -31,7 +34,9 @@ vi.mock('./pdfDocument', () => ({
             numPages: pdf.numPages,
             renderPage: (page: number, _canvas: HTMLCanvasElement, box: { width: number; height?: number }) => {
               pdf.rendered.push({ page, ...box });
-              return { promise: Promise.resolve(), cancel: () => {} };
+              if (box.width !== 120 || pdf.thumbnailDraw === 'ok') return { promise: Promise.resolve(), cancel: () => {} };
+              if (pdf.thumbnailDraw === 'fail') return { promise: Promise.reject(new Error('Bad XRef entry')), cancel: () => {} };
+              return { promise: new Promise<void>((resolve) => (pdf.releaseThumbnail = resolve)), cancel: () => {} };
             },
           }),
       destroy: async () => {
@@ -50,7 +55,7 @@ let urlCount = 0;
 
 beforeEach(() => {
   setPreferences({ lang: 'en' });
-  Object.assign(pdf, { opened: 0, destroyed: 0, rendered: [], fail: false, numPages: 3 });
+  Object.assign(pdf, { opened: 0, destroyed: 0, rendered: [], fail: false, numPages: 3, thumbnailDraw: 'ok', releaseThumbnail: () => {} });
   saved.length = 0;
   revoked.length = 0;
   Object.assign(URL, {
@@ -327,6 +332,41 @@ describe('Lecture page: summary', () => {
 });
 
 describe('Lecture page: file', () => {
+  it('the thumbnail canvas stays hidden, the spinner holding its box, until the page has been drawn', async () => {
+    pdf.thumbnailDraw = 'held';
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    const { container } = await open(pageUrl(lectures[0]));
+    await waitFor(() => expect(pdf.rendered).toContainEqual({ page: 1, width: 120, height: 170 }));
+    // Drawing: the canvas is out of the layout (it would jump from the default 300 × 150).
+    const canvas = container.querySelector('canvas')!;
+    expect(canvas).toHaveAttribute('hidden');
+    expect(screen.queryByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).not.toBeInTheDocument();
+    expect(screen.getByText(t('lecture.file.preparing'))).toBeInTheDocument();
+    // The reserved box keeps its size whatever is inside.
+    expect(canvas.parentElement).toHaveClass('h-[170px]', 'w-[120px]');
+
+    await act(async () => pdf.releaseThumbnail());
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).not.toHaveAttribute('hidden');
+    expect(screen.queryByText(t('lecture.file.preparing'))).not.toBeInTheDocument();
+  });
+
+  it('a first page that fails to draw shows the file icon; "Open" and "Download original" still work', async () => {
+    pdf.thumbnailDraw = 'fail';
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    const { container } = await open(pageUrl(lectures[0]));
+    await waitFor(() => expect(pdf.rendered).toContainEqual({ page: 1, width: 120, height: 170 }));
+    await waitFor(() => expect(container.querySelector('canvas')).toBeNull());
+    expect(screen.queryByText(t('lecture.file.preparing'))).not.toBeInTheDocument();
+    const box = container.querySelector('.h-\\[170px\\]')!;
+    expect(box.querySelector('svg')).not.toBeNull(); // the PDF icon
+
+    await userEvent.click(screen.getByRole('button', { name: t('lecture.file.download') }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: t('lecture.file.open') }));
+    const viewer = screen.getByRole('region', { name: t('lecture.viewer.label', { name: 'Joins' }) });
+    expect(within(viewer).getByRole('img', { name: t('lecture.viewer.pageImage', { page: 1, total: 3, name: 'Joins' }) })).toBeInTheDocument();
+  });
+
   it('PDF: fetches the file from our own API base (never the list\'s host), shows a thumbnail and opens the viewer', async () => {
     const { lectures } = seed([{ lecture_name: 'Joins' }]);
     const urls: string[] = [];

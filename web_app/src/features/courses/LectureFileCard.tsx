@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../../shared/ui/Icon';
 import { Spinner } from '../../shared/ui/Spinner';
 import { fetchLectureFile, type CourseLecture } from './api';
 import { downloadName, fileExtension, fileKind, mediaPath, PREVIEW_MAX_BYTES, saveBlob, type FileKind } from './lectureFiles';
+import type { PdfDocument } from './pdfDocument';
 import { PdfPageCanvas, PdfViewer } from './PdfViewer';
 import { usePdfDocument } from './usePdfDocument';
 import { useStartWhenSettled } from './useStartWhenSettled';
@@ -65,6 +66,10 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
   const card = useRef<HTMLDivElement>(null);
   const download = useDownload(path, downloadName(name, fileExtension(lecture.filename)), pdf.blob);
   const state = pdf.state;
+  // How the thumbnail's first draw went, for the document it was drawn from (a reload after "Retry"
+  // starts again from "drawing"). Until "drawn" the canvas stays hidden and the spinner holds the box.
+  const [thumbnail, setThumbnail] = useState<{ doc: PdfDocument; status: 'drawn' | 'failed' } | null>(null);
+  const thumbnailStatus = state.kind === 'ready' && thumbnail?.doc === state.doc ? thumbnail.status : 'drawing';
 
   // The thumbnail, once the summary has settled (thumbnailAllowed, from the page) and then the page
   // (see above). Skipped if "Open" or "Download original" already started it.
@@ -90,20 +95,23 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         {kind === 'pdf' ? (
           <div className="flex h-[170px] w-[120px] shrink-0 items-center justify-center">
-            {state.kind === 'ready' ? (
-              <PdfPageCanvas
-                doc={state.doc}
-                pageNumber={1}
-                width={THUMBNAIL_WIDTH}
-                maxHeight={THUMBNAIL_HEIGHT}
-                label={t('lecture.file.thumbnail', { name })}
-                className="rounded-sm border border-outline-variant bg-white"
-              />
+            {state.kind === 'ready' && thumbnailStatus !== 'failed' ? (
+              <>
+                <PdfPageCanvas
+                  doc={state.doc}
+                  pageNumber={1}
+                  width={THUMBNAIL_WIDTH}
+                  maxHeight={THUMBNAIL_HEIGHT}
+                  label={t('lecture.file.thumbnail', { name })}
+                  className="rounded-sm border border-outline-variant bg-white"
+                  hidden={thumbnailStatus !== 'drawn'}
+                  onDrawn={() => setThumbnail({ doc: state.doc, status: 'drawn' })}
+                  onFailed={() => setThumbnail({ doc: state.doc, status: 'failed' })}
+                />
+                {thumbnailStatus === 'drawing' && <ThumbnailPlaceholder label={t('lecture.file.preparing')} />}
+              </>
             ) : state.kind === 'idle' || state.kind === 'loading' ? (
-              <div className="flex size-full items-center justify-center rounded-sm border border-outline-variant bg-surface-container-low text-on-surface-variant">
-                <Spinner />
-                <span className="sr-only">{t('lecture.file.preparing')}</span>
-              </div>
+              <ThumbnailPlaceholder label={t('lecture.file.preparing')} />
             ) : (
               <FileIcon name={KIND_ICON.pdf} />
             )}
@@ -213,4 +221,14 @@ function useDownload(path: string, fileName: string, cached: { current: Blob | n
   };
 
   return { pending, error, start: () => void start() };
+}
+
+/** Holds the reserved thumbnail box while the PDF loads and its first page is drawn. */
+function ThumbnailPlaceholder({ label }: { label: string }) {
+  return (
+    <div className="flex size-full items-center justify-center rounded-sm border border-outline-variant bg-surface-container-low text-on-surface-variant">
+      <Spinner />
+      <span className="sr-only">{label}</span>
+    </div>
+  );
 }
