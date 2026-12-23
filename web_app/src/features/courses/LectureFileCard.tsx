@@ -10,16 +10,26 @@ import { fetchLectureFile, type CourseLecture } from './api';
 import { downloadName, fileExtension, fileKind, mediaPath, PREVIEW_MAX_BYTES, saveBlob, type FileKind } from './lectureFiles';
 import { PdfPageCanvas, PdfViewer } from './PdfViewer';
 import { usePdfDocument } from './usePdfDocument';
+import { useStartWhenSettled } from './useStartWhenSettled';
 
 const KIND_ICON: Record<FileKind, IconName> = { pdf: 'pictureAsPdf', docx: 'description', pptx: 'slideshow', other: 'description' };
+// The thumbnail box is reserved from the first paint (an A4 page at 120 px wide), so nothing
+// below it moves when the page arrives; any page shape is fitted inside it.
 const THUMBNAIL_WIDTH = 120;
+const THUMBNAIL_HEIGHT = 170;
 
 /**
  * The lecture's file: "Download original" for every type. PDFs also get a first-page thumbnail
- * (files up to PREVIEW_MAX_BYTES, fetched automatically) and an inline viewer behind "Open".
- * Word and PowerPoint files show their icon only and are fetched only when downloaded.
+ * and an inline viewer behind "Open". Word and PowerPoint files show their icon only and are
+ * fetched only when downloaded.
+ *
+ * The thumbnail is optional: its download (files up to PREVIEW_MAX_BYTES) and pdf.js start only
+ * after the summary has rendered (or there is none, or SUMMARY_WAIT_MS passed: `thumbnailAllowed`),
+ * the page's fonts have loaded, the page has painted, the browser is idle and the card is near
+ * the viewport (useStartWhenSettled), so they never compete with the lecture's title and summary.
+ * "Open" and "Download original" do not wait.
  */
-export function LectureFileCard({ lecture }: { lecture: CourseLecture }) {
+export function LectureFileCard({ lecture, thumbnailAllowed = true }: { lecture: CourseLecture; thumbnailAllowed?: boolean }) {
   const { t } = useTranslation();
   const path = mediaPath(lecture.file_url);
   const missing = !lecture.has_file || !lecture.file_exists || !path;
@@ -38,57 +48,71 @@ export function LectureFileCard({ lecture }: { lecture: CourseLecture }) {
           </div>
         </div>
       ) : (
-        <FileContent lecture={lecture} path={path} />
+        <FileContent lecture={lecture} path={path} thumbnailAllowed={thumbnailAllowed} />
       )}
     </section>
   );
 }
 
-function FileContent({ lecture, path }: { lecture: CourseLecture; path: string }) {
+function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLecture; path: string; thumbnailAllowed: boolean }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const kind = fileKind(lecture.filename);
   const name = lecture.lecture_name;
-  const pdf = usePdfDocument(kind === 'pdf' ? path : null, { auto: kind === 'pdf' });
+  const pdf = usePdfDocument(kind === 'pdf' ? path : null);
   const [viewerOpen, setViewerOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const download = useDownload(path, downloadName(name, fileExtension(lecture.filename)), pdf.blob);
   const state = pdf.state;
 
+  // The thumbnail, once the summary has settled (thumbnailAllowed, from the page) and then the page
+  // (see above). Skipped if "Open" or "Download original" already started it.
+  useStartWhenSettled(card, thumbnailAllowed && kind === 'pdf' && state.kind === 'idle', () => {
+    if (pdf.state.kind === 'idle') pdf.load(PREVIEW_MAX_BYTES);
+  });
+
   const open = () => {
     setViewerOpen(true);
-    // A big file was not downloaded for the thumbnail: download it now, without the limit.
-    if (state.kind === 'tooLarge' || state.kind === 'idle') void pdf.load();
+    // Not loaded yet, still loading the size-limited thumbnail, or too big for it: (re)start now,
+    // without the limit.
+    if (state.kind !== 'ready') pdf.load();
   };
   const closeViewer = () => {
     setViewerOpen(false);
     requestAnimationFrame(() => openButton.current?.focus());
   };
 
-  const canOpen = kind === 'pdf' && (state.kind === 'ready' || state.kind === 'tooLarge');
-  const showThumbnail = state.kind === 'ready';
+  const canOpen = kind === 'pdf' && state.kind !== 'unreadable' && state.kind !== 'failed';
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={card} className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <div className="flex w-[120px] shrink-0 justify-center">
-          {showThumbnail ? (
-            <PdfPageCanvas
-              doc={state.doc}
-              pageNumber={1}
-              width={THUMBNAIL_WIDTH}
-              label={t('lecture.file.thumbnail', { name })}
-              className="rounded-sm border border-outline-variant bg-white"
-            />
-          ) : kind === 'pdf' && state.kind === 'loading' && !viewerOpen ? (
-            <div className="flex h-[155px] w-[120px] items-center justify-center rounded-sm border border-outline-variant bg-surface-container-low text-on-surface-variant">
-              <Spinner />
-              <span className="sr-only">{t('lecture.file.preparing')}</span>
-            </div>
-          ) : (
+        {kind === 'pdf' ? (
+          <div className="flex h-[170px] w-[120px] shrink-0 items-center justify-center">
+            {state.kind === 'ready' ? (
+              <PdfPageCanvas
+                doc={state.doc}
+                pageNumber={1}
+                width={THUMBNAIL_WIDTH}
+                maxHeight={THUMBNAIL_HEIGHT}
+                label={t('lecture.file.thumbnail', { name })}
+                className="rounded-sm border border-outline-variant bg-white"
+              />
+            ) : state.kind === 'idle' || state.kind === 'loading' ? (
+              <div className="flex size-full items-center justify-center rounded-sm border border-outline-variant bg-surface-container-low text-on-surface-variant">
+                <Spinner />
+                <span className="sr-only">{t('lecture.file.preparing')}</span>
+              </div>
+            ) : (
+              <FileIcon name={KIND_ICON.pdf} />
+            )}
+          </div>
+        ) : (
+          <div className="flex w-[120px] shrink-0 justify-center">
             <FileIcon name={KIND_ICON[kind]} />
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className="text-body-lg font-medium text-on-surface">{t(`lecture.file.type.${kind}`)}</p>
@@ -175,6 +199,8 @@ function useDownload(path: string, fileName: string, cached: { current: Blob | n
       setPending(true);
       try {
         blob = await fetchLectureFile(path, { signal: current.signal });
+        // The thumbnail and the viewer reuse it instead of downloading the file again.
+        cached.current ??= blob;
       } catch (caught) {
         if (!current.signal.aborted) setError(caught);
         return;

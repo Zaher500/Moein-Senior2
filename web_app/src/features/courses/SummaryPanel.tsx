@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
@@ -23,7 +23,16 @@ interface SummaryPanelProps {
   lectureId: string;
   lectureName: string;
   status: RowStatus;
+  /**
+   * Called once the summary area has settled: the summary has rendered, or there is none to wait
+   * for (not READY, empty, error), or SUMMARY_WAIT_MS has passed. The PDF thumbnail waits for it,
+   * so it never competes with the summary. Called at most once per mount.
+   */
+  onSettled?: () => void;
 }
+
+/** The longest the thumbnail waits for the summary (a summary that hangs must not block it). */
+export const SUMMARY_WAIT_MS = 3_000;
 
 /**
  * How many times a 409 may send the lecture back to Processing on one page visit. A 409 means the
@@ -34,10 +43,28 @@ interface SummaryPanelProps {
 const MAX_STATUS_RESETS = 1;
 
 /** The summary: requested only while the lecture is READY; other statuses explain why there is none. */
-export function SummaryPanel({ courseId, lectureId, lectureName, status }: SummaryPanelProps) {
+export function SummaryPanel({ courseId, lectureId, lectureName, status, onSettled }: SummaryPanelProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const ready = status === 'READY';
+  const settledOnce = useRef(false);
+  /** Reports "settled" once per mount, whoever calls it first. Called from effects only. */
+  const settle = () => {
+    if (settledOnce.current) return;
+    settledOnce.current = true;
+    onSettled?.();
+  };
+  const settleFromEffect = useEffectEvent(settle);
+
+  // Nothing to wait for when there is no summary to show.
+  useEffect(() => {
+    if (!ready) settleFromEffect();
+  }, [ready]);
+  // A summary that takes too long (or hangs) must not hold the thumbnail back for ever.
+  useEffect(() => {
+    const timer = setTimeout(() => settleFromEffect(), SUMMARY_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   // The panel stays mounted for the whole visit (the page is keyed by lecture), so this counts per visit.
   const statusResets = useRef(0);
   const [unavailable, setUnavailable] = useState(false);
@@ -59,7 +86,7 @@ export function SummaryPanel({ courseId, lectureId, lectureName, status }: Summa
       </h3>
       {ready && <SummaryExports lectureId={lectureId} lectureName={lectureName} />}
       {ready ? (
-        <SummaryBody lectureId={lectureId} unavailable={unavailable} onConflict={onConflict} />
+        <SummaryBody lectureId={lectureId} unavailable={unavailable} onConflict={onConflict} onSettled={settle} />
       ) : (
         <p className="text-body-lg text-on-surface-variant">{t(notReadyKey(status))}</p>
       )}
@@ -87,9 +114,10 @@ interface SummaryBodyProps {
   /** 409 again after the status was already reset once on this visit. */
   unavailable: boolean;
   onConflict: (reportedStatus: unknown) => void;
+  onSettled: () => void;
 }
 
-function SummaryBody({ lectureId, unavailable, onConflict }: SummaryBodyProps) {
+function SummaryBody({ lectureId, unavailable, onConflict, onSettled }: SummaryBodyProps) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const query = useQuery({
@@ -104,6 +132,13 @@ function SummaryBody({ lectureId, unavailable, onConflict }: SummaryBodyProps) {
       }
     },
   });
+
+  const markdown = query.data?.summary?.trim();
+  // Settled without a summary to render: an error, or an empty summary.
+  const nothingToRender = query.isError || (query.data !== undefined && !markdown);
+  useEffect(() => {
+    if (nothingToRender) onSettled();
+  }, [nothingToRender, onSettled]);
 
   const conflict = isApiError(query.error) && query.error.status === 409;
   if (conflict && !unavailable) return <p className="text-body-lg text-on-surface-variant">{t('lecture.summary.processing')}</p>;
@@ -141,11 +176,10 @@ function SummaryBody({ lectureId, unavailable, onConflict }: SummaryBodyProps) {
     );
   }
   if (!query.data) return loading;
-  const markdown = query.data.summary?.trim();
   if (!markdown) return <p className="text-body-lg text-on-surface-variant">{t('lecture.summary.empty')}</p>;
   return (
     <Suspense fallback={loading}>
-      <SummaryMarkdown markdown={markdown} />
+      <SummaryMarkdown markdown={markdown} onRendered={onSettled} />
     </Suspense>
   );
 }

@@ -47,6 +47,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const removeLecture = useLectureDelete();
   const [renaming, setRenaming] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  // The PDF thumbnail waits for the summary (SummaryPanel says when it has settled).
+  const [summarySettled, setSummarySettled] = useState(false);
 
   const lecture = query.data?.lectures.find((l) => l.lecture_id === lectureId);
   const deleting = hidden.get(lectureId);
@@ -173,8 +175,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
         </div>
       </section>
 
-      <LectureFileCard lecture={lecture} />
-      <SummaryPanel courseId={courseId} lectureId={lectureId} lectureName={name} status={status} />
+      <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} />
+      <SummaryPanel courseId={courseId} lectureId={lectureId} lectureName={name} status={status} onSettled={() => setSummarySettled(true)} />
 
       {/* READY / FAILED found by polling. */}
       <p className="sr-only" aria-live="polite">

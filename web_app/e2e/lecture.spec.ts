@@ -318,3 +318,68 @@ test('pdf.js draws the same pixels in Arabic and English (the page direction mus
     expect(differing, `${key}: pixels that differ between AR and EN`).toBe(0);
   }
 });
+
+// The thumbnail is optional work: it must not compete with the lecture's own content.
+test('the PDF and pdf.js are requested only after the title has painted, the summary has rendered and the LCP', async ({ page, browser }) => {
+  const pdf = await makeLecturePdf(browser);
+  const name = 'مقدمة في هندسة المتطلبات';
+  // When the title is inserted, wait two frames: then that frame has been painted. Also record when
+  // the summary's first heading appears, and the browser's own LCP timestamp.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __titlePainted?: number; __summaryRendered?: number; __lcp?: number };
+    new MutationObserver(() => {
+      if (w.__titlePainted === undefined && document.getElementById('lecture-title')) {
+        w.__titlePainted = -1;
+        requestAnimationFrame(() => requestAnimationFrame(() => (w.__titlePainted = performance.now())));
+      }
+      if (w.__summaryRendered === undefined && document.querySelector('section[aria-labelledby="lecture-summary-title"] h4')) w.__summaryRendered = performance.now();
+    }).observe(document, { childList: true, subtree: true });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) w.__lcp = entry.startTime;
+    }).observe({ type: 'largest-contentful-paint', buffered: true });
+  });
+  const { course } = await setup(page, 'ar', (courseId) => [lecture(courseId, 1, { lecture_name: name, file: { ext: 'pdf', body: pdf }, summary: sampleSummary('ar') })]);
+  await page.goto(urlOf(lecture(course.course_id, 1, {})));
+  await expect.poll(() => inkedPixels(page, fill(locales.ar.lecture.file.thumbnail, { name }))).toBeGreaterThan(500);
+  // Browser timestamps (resource timing), not the test's: a round trip would be slower than a frame.
+  const timing = await page.evaluate(() => {
+    const started = (pattern: RegExp) => performance.getEntriesByType('resource').find((entry) => pattern.test(entry.name))?.startTime ?? null;
+    const w = window as unknown as { __titlePainted?: number; __summaryRendered?: number; __lcp?: number };
+    return {
+      summaryRendered: w.__summaryRendered ?? null,
+      lcp: w.__lcp ?? null,
+      titlePainted: w.__titlePainted ?? null,
+      pdf: started(/\/api\/media\//),
+      pdfjs: started(/\/assets\/pdfDocument-[^/]+\.js$/),
+    };
+  });
+  expect(timing.titlePainted).toBeGreaterThan(0);
+  expect(timing.summaryRendered).not.toBeNull();
+  expect(timing.lcp).not.toBeNull();
+  for (const label of ['pdf', 'pdfjs'] as const) {
+    expect(timing[label], `${label} was requested`).not.toBeNull();
+    expect(timing[label]!, `${label} requested before the title was painted`).toBeGreaterThanOrEqual(timing.titlePainted!);
+    expect(timing[label]!, `${label} requested before the summary rendered`).toBeGreaterThanOrEqual(timing.summaryRendered!);
+    expect(timing[label]!, `${label} requested before the LCP`).toBeGreaterThanOrEqual(timing.lcp!);
+  }
+});
+
+test('"Open" before the page has settled starts the PDF at once', async ({ page, browser }) => {
+  const en = locales.en;
+  const pdf = await makeLecturePdf(browser);
+  // The browser is never idle: the automatic thumbnail never starts.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  const { course } = await setup(page, 'en', (courseId) => [lecture(courseId, 1, { lecture_name: 'Joins', file: { ext: 'pdf', body: pdf } })]);
+  const media: string[] = [];
+  page.on('request', (request) => request.url().includes('/api/media/') && media.push(request.url()));
+  await page.goto(urlOf(lecture(course.course_id, 1, {})));
+  await expect(page.getByRole('heading', { level: 2, name: 'Joins' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(media).toEqual([]);
+  await page.getByRole('button', { name: en.lecture.file.open }).click();
+  const page1 = fill(en.lecture.viewer.pageImage, { page: 1, total: 2, name: 'Joins' });
+  await expect.poll(() => inkedPixels(page, page1)).toBeGreaterThan(500);
+  expect(media).toHaveLength(1);
+});

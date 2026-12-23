@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError } from '../../shared/api/errors';
 import { fetchLectureFile } from './api';
-import { PREVIEW_MAX_BYTES } from './lectureFiles';
 import type { OpenedPdf, PdfDocument } from './pdfDocument';
 
 export type PdfState =
@@ -16,15 +15,17 @@ export type PdfState =
   | { kind: 'failed'; error: unknown };
 
 /**
- * A lecture PDF: downloaded (at most PREVIEW_MAX_BYTES when `auto`), then opened with pdf.js,
- * which is import()ed only here. One document per lecture page, shared by the thumbnail and the
- * viewer; the downloaded Blob is kept for "Download original".
+ * A lecture PDF: downloaded, then opened with pdf.js, which is import()ed only here. Nothing starts
+ * on its own: the caller calls `load` (the thumbnail with PREVIEW_MAX_BYTES once the page has
+ * settled, or "Open" without a limit). One document per lecture page, shared by the thumbnail and
+ * the viewer; the downloaded Blob is kept for "Download original" (and a Blob that "Download
+ * original" fetched first is reused here).
  *
  * On unmount (leaving the page, or switching lectures: the page is keyed by lecture) the download
  * is aborted and the pdf.js document is destroyed.
  */
-export function usePdfDocument(path: string | null, { auto }: { auto: boolean }) {
-  const [state, setState] = useState<PdfState>(auto && path ? { kind: 'loading' } : { kind: 'idle' });
+export function usePdfDocument(path: string | null) {
+  const [state, setState] = useState<PdfState>({ kind: 'idle' });
   const blob = useRef<Blob | null>(null);
   const controller = useRef<AbortController | null>(null);
   const opened = useRef<OpenedPdf | null>(null);
@@ -69,7 +70,7 @@ export function usePdfDocument(path: string | null, { auto }: { auto: boolean })
     [release],
   );
 
-  /** "Open" on a big file, or Retry. `maxBytes` undefined = no limit. */
+  /** The thumbnail (with PREVIEW_MAX_BYTES), "Open" or Retry. `maxBytes` undefined = no limit. */
   const load = useCallback(
     (maxBytes?: number) => {
       if (!path) return;
@@ -78,13 +79,6 @@ export function usePdfDocument(path: string | null, { auto }: { auto: boolean })
     },
     [fetchAndOpen, path],
   );
-
-  // The automatic thumbnail: small files only. Runs once per mounted lecture.
-  useEffect(() => {
-    if (!auto || !path) return;
-    void fetchAndOpen(path, PREVIEW_MAX_BYTES).then((next) => next && setState(next));
-    return release;
-  }, [auto, fetchAndOpen, path, release]);
 
   useEffect(() => release, [release]);
 

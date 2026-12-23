@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useEffectEvent, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -159,7 +159,10 @@ const components: Components = {
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
 };
 
-export default function SummaryMarkdown({ markdown }: { markdown: string }): ReactNode {
+export default function SummaryMarkdown({ markdown, onRendered }: { markdown: string; onRendered?: () => void }): ReactNode {
+  // After the first commit: the summary is in the DOM (the PDF thumbnail waits for this).
+  const rendered = useEffectEvent(() => onRendered?.());
+  useEffect(() => rendered(), []);
   return (
     <div className="text-body-lg text-on-surface [overflow-wrap:anywhere]">
       <Markdown remarkPlugins={[remarkGfm, shiftHeadings]} components={components} skipHtml>

@@ -11,6 +11,7 @@ import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import type { CourseLecture } from './api';
 import { pendingDeletes } from './pendingDeletes';
+import { SUMMARY_WAIT_MS } from './SummaryPanel';
 
 // pdf.js cannot run in jsdom: a fake document records what the page asks of it.
 const pdf = vi.hoisted(() => ({
@@ -338,7 +339,8 @@ describe('Lecture page: file', () => {
     expect(new URL(urls[0]).origin).toBe(window.location.origin);
     expect(new URL(urls[0]).pathname).toBe(new URL(lectures[0].file_url!).pathname);
     expect(pdf.opened).toBe(1);
-    expect(pdf.rendered).toContainEqual({ page: 1, width: 120 });
+    // The thumbnail fits a reserved 120 × 170 box.
+    expect(pdf.rendered).toContainEqual({ page: 1, width: 120, height: 170 });
 
     const openButton = screen.getByRole('button', { name: t('lecture.file.open') });
     await userEvent.click(openButton);
@@ -482,6 +484,129 @@ describe('Lecture page: cleanup', () => {
     expect(revoked).toEqual([saved[0].url]);
   });
 
+  it('the thumbnail waits until the page has painted, the browser is idle and the card is near the viewport', async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    let intersect: (visible: boolean) => void = () => {};
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+          intersect = (visible) => callback([{ isIntersecting: visible }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const seen = watchRequests();
+    await open(pageUrl(lectures[0]));
+    await screen.findByRole('heading', { level: 2, name: 'Joins' });
+    // The box is there from the start (no layout shift), with Open and Download already usable.
+    expect(screen.getByText(t('lecture.file.preparing'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('lecture.file.open') })).toBeInTheDocument();
+
+    // Far from the viewport: nothing.
+    act(() => intersect(false));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(idle).toHaveLength(0);
+    // Near it: after two frames, it waits for idle time …
+    act(() => intersect(true));
+    await waitFor(() => expect(idle).toHaveLength(1));
+    expect(mediaRequests(seen)).toEqual([]);
+    expect(pdf.opened).toBe(0);
+    // … and only then downloads and opens the file.
+    act(() => idle[0]());
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).toBeInTheDocument();
+    expect(mediaRequests(seen)).toHaveLength(1);
+  });
+
+  it('the thumbnail waits until the summary has rendered', async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    setStoredSummary(lectures[0].lecture_id, '## Overview\n\nInner and outer joins.');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get('*/api/lectures/:lectureId/summary/', async () => {
+        await gate;
+        return undefined;
+      }),
+    );
+    const seen = watchRequests();
+    await open(pageUrl(lectures[0]));
+    await screen.findByRole('heading', { level: 2, name: 'Joins' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(mediaRequests(seen)).toEqual([]);
+    release();
+    expect(await screen.findByRole('heading', { level: 4, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).toBeInTheDocument();
+    expect(mediaRequests(seen)).toHaveLength(1);
+  });
+
+  it(`a summary that hangs does not block the thumbnail: it starts after ${SUMMARY_WAIT_MS / 1000} s`, async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    server.use(
+      http.get('*/api/lectures/:lectureId/summary/', async () => {
+        await delay('infinite');
+        return undefined;
+      }),
+    );
+    const seen = watchRequests();
+    const started = Date.now();
+    await open(pageUrl(lectures[0]));
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) }, { timeout: SUMMARY_WAIT_MS + 2_000 })).toBeInTheDocument();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(SUMMARY_WAIT_MS - 100);
+    expect(mediaRequests(seen)).toHaveLength(1);
+    expect(screen.getByText(t('lecture.summary.loading'))).toBeInTheDocument(); // the summary is still loading
+  }, 10_000);
+
+  it.each([
+    ['PROCESSING (no summary yet)', { summary_status: 'PROCESSING' as const, created_at: new Date().toISOString() }, null],
+    ['READY with a summary error', {}, 503],
+  ])('%s: nothing to wait for, the thumbnail starts before the fallback', async (_label, overrides, summaryStatus) => {
+    const { lectures } = seed([{ lecture_name: 'Joins', ...overrides }]);
+    if (summaryStatus) server.use(http.get('*/api/lectures/:lectureId/summary/', () => HttpResponse.json({ error: 'down' }, { status: summaryStatus })));
+    server.use(
+      http.get('*/api/lectures/:lectureId/', async () => {
+        await delay('infinite');
+        return undefined;
+      }),
+    );
+    const started = Date.now();
+    await open(pageUrl(lectures[0]));
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).toBeInTheDocument();
+    expect(Date.now() - started).toBeLessThan(SUMMARY_WAIT_MS);
+  });
+
+  it('"Open" before the page has settled starts at once', async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    vi.stubGlobal('requestIdleCallback', () => 1); // never idle
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    const seen = watchRequests();
+    await open(pageUrl(lectures[0]));
+    await userEvent.click(await screen.findByRole('button', { name: t('lecture.file.open') }));
+    const viewer = await screen.findByRole('region', { name: t('lecture.viewer.label', { name: 'Joins' }) });
+    expect(within(viewer).getByRole('img', { name: t('lecture.viewer.pageImage', { page: 1, total: 3, name: 'Joins' }) })).toBeInTheDocument();
+    expect(mediaRequests(seen)).toHaveLength(1);
+  });
+
+  it('"Download original" before the page has settled starts at once; the thumbnail then reuses the file', async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }]);
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    const seen = watchRequests();
+    await open(pageUrl(lectures[0]));
+    await userEvent.click(await screen.findByRole('button', { name: t('lecture.file.download') }));
+    await waitFor(() => expect(saved.map((s) => s.name)).toEqual(['Joins.pdf']));
+    expect(mediaRequests(seen)).toHaveLength(1);
+    await waitFor(() => expect(idle.length).toBeGreaterThan(0));
+    act(() => idle.forEach((callback) => callback()));
+    expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Joins' }) })).toBeInTheDocument();
+    expect(mediaRequests(seen)).toHaveLength(1);
+  });
+
   it('switching to another lecture aborts the first file download and destroys its document', async () => {
     const { lectures } = seed([{ lecture_name: 'Slow' }, { lecture_name: 'Fast' }]);
     const aborted: string[] = [];
@@ -494,9 +619,10 @@ describe('Lecture page: cleanup', () => {
         return undefined;
       }),
     );
+    const seen = watchRequests();
     const { router } = await open(pageUrl(lectures[0]));
     await screen.findByRole('heading', { level: 2, name: 'Slow' });
-    await waitFor(() => expect(screen.getByText(t('lecture.file.preparing'))).toBeInTheDocument());
+    await waitFor(() => expect(mediaRequests(seen)).toHaveLength(1));
     await act(() => router.navigate(pageUrl(lectures[1])));
     expect(await screen.findByRole('img', { name: t('lecture.file.thumbnail', { name: 'Fast' }) })).toBeInTheDocument();
     await waitFor(() => expect(aborted).toEqual(['Slow']));
