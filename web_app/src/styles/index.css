@@ -96,6 +96,7 @@
   --color-error-container: var(--moein-error-container);
   --color-on-error-container: var(--moein-on-error-container);
   --color-focus: var(--moein-focus-ring);
+  --color-scrim: var(--moein-scrim);
   --shadow-overlay: var(--moein-shadow-overlay);
 }
 
@@ -116,6 +117,11 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+}
+
+/* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). */
+html:has(dialog:modal) {
+  overflow: hidden;
 }
 
 /* Same ring for controls whose real input is visually hidden (segmented control). */

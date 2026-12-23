@@ -49,7 +49,7 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
 
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
-      <div aria-hidden="true" className="drawer-scrim absolute inset-0 bg-on-surface/40" onClick={() => onClose(true)} />
+      <div aria-hidden="true" className="drawer-scrim absolute inset-0 bg-scrim" onClick={() => onClose(true)} />
       <div
         ref={panel}
         id={DRAWER_ID}

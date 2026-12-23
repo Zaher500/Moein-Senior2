@@ -4,7 +4,22 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { connectApiToSession, resetSessionForTests } from '../features/auth/session';
 import { clearPendingSignup } from '../features/auth/pendingSignup';
 import { resetPreferencesForTests } from '../theme/preferences';
+import { resetCourseDb } from './msw/courses';
 import { server } from './msw/server';
+
+// jsdom has <dialog> but not showModal()/close(). Enough of them for our Dialog: the open
+// attribute (which puts the dialog in the accessibility tree) and the "close" event.
+// Escape is simulated in tests by firing "cancel" on the dialog.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}
 
 // Any request without a handler fails the test, so nothing reaches a real backend.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -29,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup(); // Vitest globals are off, so RTL's auto-cleanup does not register itself.
   server.resetHandlers();
+  resetCourseDb();
   resetSessionForTests();
   clearPendingSignup();
   vi.useRealTimers();

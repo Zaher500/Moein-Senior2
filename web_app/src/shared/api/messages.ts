@@ -33,6 +33,11 @@ const EXACT: Record<string, ErrorKey> = {
   'token validation service unavailable': 'errors.serviceUnavailable',
   'token validation unavailable': 'errors.serviceUnavailable',
   'cannot connect to service': 'errors.serviceUnavailable',
+  // Course & Lecture
+  'course not found': 'errors.courseNotFound',
+  'course not found or access denied': 'errors.courseNotFound',
+  // 503 from a course or lecture delete: RAG could not remove the chunks, so nothing was deleted.
+  'could not remove lecture content from search. try again': 'errors.deleteSearchUnavailable',
 };
 
 // Django REST Framework's built-in field messages.

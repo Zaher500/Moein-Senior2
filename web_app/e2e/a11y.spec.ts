@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, locales, makeToken, mockApi, prepare, type Lang, type Theme } from './support';
+import { ADMIN, RAG_DOWN_503, fulfillJson, locales, makeToken, mockApi, mockCourses, prepare, sampleCourses, type Lang, type MockApi, type Theme } from './support';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -13,6 +13,8 @@ interface PageCase {
   viewport?: { width: number; height: number };
   /** Open something before scanning. */
   setup?: (page: Page, lang: Lang) => Promise<void>;
+  /** Extra API mocks, set before the page loads. */
+  mock?: (api: MockApi, lang: Lang) => void;
 }
 
 const CASES: PageCase[] = [
@@ -20,7 +22,34 @@ const CASES: PageCase[] = [
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/courses', session: 'student' },
+  { name: 'coming soon', path: '/quizzes', session: 'student' },
+  { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
+  { name: 'my courses (empty)', path: '/courses', session: 'student' },
+  {
+    name: 'my courses: create dialog with an error',
+    path: '/courses',
+    session: 'student',
+    mock: (api, lang) => mockCourses(api, sampleCourses(lang)),
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].courses.add, exact: true }).click();
+      await page.getByRole('button', { name: locales[lang].courses.form.createSubmit }).click();
+      await expect(page.getByText(locales[lang].errors.required)).toBeVisible();
+    },
+  },
+  {
+    name: 'my courses: delete dialog with the 503',
+    path: '/courses',
+    session: 'student',
+    mock: (api, lang) => {
+      mockCourses(api, sampleCourses(lang));
+      api.on('DELETE /api/courses/:id/delete/', (route) => fulfillJson(route, 503, RAG_DOWN_503));
+    },
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
+      await page.getByRole('button', { name: locales[lang].courses.delete.confirm }).click();
+      await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText(locales[lang].errors.deleteSearchUnavailable);
+    },
+  },
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -62,6 +91,7 @@ for (const lang of ['ar', 'en'] as const) {
 
 async function scan(page: Page, c: PageCase, lang: Lang, theme: Theme) {
   const api = await mockApi(page);
+  c.mock?.(api, lang);
   if (c.viewport) await page.setViewportSize(c.viewport);
   const token = c.session === 'admin' ? makeToken(ADMIN.username, 'ADMIN') : c.session ? makeToken('sara') : undefined;
   await prepare(page, { lang, theme, token, pendingEmail: c.pendingSignup ? 'sara@example.com' : undefined });

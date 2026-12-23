@@ -61,7 +61,9 @@
     "noPendingRegistration": "لم نجد طلب تسجيل لهذا البريد. ابدأ التسجيل من جديد.",
     "otpResendTooSoon": "انتظر قليلًا قبل طلب رمز جديد.",
     "emailRequired": "البريد الإلكتروني مطلوب.",
-    "otpSendFailed": "تعذّر إرسال رمز التحقق. حاول لاحقًا."
+    "otpSendFailed": "تعذّر إرسال رمز التحقق. حاول لاحقًا.",
+    "courseNotFound": "هذا المقرر لم يعد موجودًا، ربما حُذف.",
+    "deleteSearchUnavailable": "لم يُحذف شيء: خدمة البحث في المحاضرات لا تستجيب حاليًا. حاول بعد قليل."
   },
   "auth": {
     "languageLegend": "اللغة",
@@ -159,5 +161,56 @@
     "appearanceHint": "تُطبَّق فورًا وتُحفظ على هذا الجهاز.",
     "account": "الحساب",
     "logoutHint": "سيُطلب منك تسجيل الدخول من جديد على هذا الجهاز."
+  },
+  "courses": {
+    "add": "إضافة مقرر",
+    "loading": "جارٍ تحميل مقرراتك…",
+    "loadError": "تعذّر تحميل مقرراتك.",
+    "count_zero": "لا توجد مقررات",
+    "count_one": "مقرر واحد",
+    "count_two": "مقرران",
+    "count_few": "{{count}} مقررات",
+    "count_many": "{{count}} مقررًا",
+    "count_other": "{{count}} مقرر",
+    "lectureCount_zero": "لا محاضرات",
+    "lectureCount_one": "محاضرة واحدة",
+    "lectureCount_two": "محاضرتان",
+    "lectureCount_few": "{{count}} محاضرات",
+    "lectureCount_many": "{{count}} محاضرة",
+    "lectureCount_other": "{{count}} محاضرة",
+    "empty": {
+      "title": "لا توجد مقررات مضافة بعد",
+      "body": "أضف مقرراتك الدراسية لتنظيم المحاضرات، إنشاء الملخصات، والتدرب على الاختبارات.",
+      "action": "إضافة مقرر جديد"
+    },
+    "card": {
+      "lectures": "من محاضراته:",
+      "more": "و{{count}} غيرها",
+      "noLectures": "لا توجد محاضرات بعد. افتح المقرر لرفع محاضرة.",
+      "open": "فتح المقرر",
+      "openLabel": "فتح المقرر {{name}}",
+      "edit": "تعديل",
+      "delete": "حذف",
+      "editLabel": "تعديل {{name}}",
+      "deleteLabel": "حذف {{name}}"
+    },
+    "form": {
+      "createTitle": "إضافة مقرر جديد",
+      "editTitle": "تعديل بيانات المقرر",
+      "name": "اسم المقرر",
+      "namePlaceholder": "مثال: أمن المعلومات",
+      "teacher": "أستاذ المقرر",
+      "teacherPlaceholder": "مثال: د. فهد الحربي",
+      "createSubmit": "حفظ المقرر",
+      "editSubmit": "حفظ التعديلات",
+      "created": "أُضيف مقرر «{{name}}».",
+      "updated": "حُفظت تعديلات «{{name}}»."
+    },
+    "delete": {
+      "title": "حذف مقرر «{{name}}»؟",
+      "body": "سيؤدي حذف هذا المقرر إلى حذف جميع محاضراته وملفاتها نهائيًا، ولا يمكن التراجع عن ذلك.",
+      "confirm": "حذف المقرر نهائيًا",
+      "done": "حُذف مقرر «{{name}}»."
+    }
   }
 }

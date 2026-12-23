@@ -61,7 +61,9 @@
     "noPendingRegistration": "We couldn't find a sign-up for this email. Please sign up again.",
     "otpResendTooSoon": "Please wait before requesting another code.",
     "emailRequired": "Email is required.",
-    "otpSendFailed": "We couldn't send the verification code. Try again later."
+    "otpSendFailed": "We couldn't send the verification code. Try again later.",
+    "courseNotFound": "This course no longer exists. It may have been deleted.",
+    "deleteSearchUnavailable": "Nothing was deleted: the lecture search service isn't responding right now. Try again shortly."
   },
   "auth": {
     "languageLegend": "Language",
@@ -159,5 +161,56 @@
     "appearanceHint": "Applied right away and saved on this device.",
     "account": "Account",
     "logoutHint": "You will need to log in again on this device."
+  },
+  "courses": {
+    "add": "Add course",
+    "loading": "Loading your courses…",
+    "loadError": "We couldn't load your courses.",
+    "count_zero": "No courses",
+    "count_one": "1 course",
+    "count_two": "2 courses",
+    "count_few": "{{count}} courses",
+    "count_many": "{{count}} courses",
+    "count_other": "{{count}} courses",
+    "lectureCount_zero": "No lectures",
+    "lectureCount_one": "1 lecture",
+    "lectureCount_two": "2 lectures",
+    "lectureCount_few": "{{count}} lectures",
+    "lectureCount_many": "{{count}} lectures",
+    "lectureCount_other": "{{count}} lectures",
+    "empty": {
+      "title": "No courses yet",
+      "body": "Add your courses to organise your lectures, get summaries and practise with quizzes.",
+      "action": "Add a new course"
+    },
+    "card": {
+      "lectures": "Some of its lectures:",
+      "more": "and {{count}} more",
+      "noLectures": "No lectures yet. Open the course to upload one.",
+      "open": "Open course",
+      "openLabel": "Open course {{name}}",
+      "edit": "Edit",
+      "delete": "Delete",
+      "editLabel": "Edit {{name}}",
+      "deleteLabel": "Delete {{name}}"
+    },
+    "form": {
+      "createTitle": "Add a new course",
+      "editTitle": "Edit course details",
+      "name": "Course name",
+      "namePlaceholder": "e.g. Information security",
+      "teacher": "Teacher",
+      "teacherPlaceholder": "e.g. Dr. Fahad Alharbi",
+      "createSubmit": "Save course",
+      "editSubmit": "Save changes",
+      "created": "Course “{{name}}” added.",
+      "updated": "Changes to “{{name}}” saved."
+    },
+    "delete": {
+      "title": "Delete “{{name}}”?",
+      "body": "All its lectures and their files will be deleted permanently. This can't be undone.",
+      "confirm": "Delete course permanently",
+      "done": "Course “{{name}}” deleted."
+    }
   }
 }

@@ -12,7 +12,7 @@ export interface NavItem {
 /** Student navigation, in sidebar order. The router builds its shell routes from this list. */
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/', titleKey: 'nav.home', icon: 'home' },
-  { to: '/courses', titleKey: 'nav.courses', icon: 'libraryBooks', comingSoon: true },
+  { to: '/courses', titleKey: 'nav.courses', icon: 'libraryBooks' },
   { to: '/assistant', titleKey: 'nav.assistant', icon: 'forum', comingSoon: true },
   { to: '/quizzes', titleKey: 'nav.quizzes', icon: 'quiz', comingSoon: true },
   { to: '/progress', titleKey: 'nav.progress', icon: 'monitoring', comingSoon: true },

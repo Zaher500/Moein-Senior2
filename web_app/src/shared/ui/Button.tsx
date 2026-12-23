@@ -28,6 +28,23 @@ const sizes: Record<Size, string> = {
   sm: 'px-3 py-1.5 text-label-md',
 };
 
+/** The button look, for elements that must not be a <button> (a router Link that navigates). */
+export function buttonClass({
+  variant = 'primary',
+  size = 'md',
+  fullWidth,
+  className,
+}: { variant?: Variant; size?: Size; fullWidth?: boolean; className?: string } = {}) {
+  return cn(
+    'inline-flex items-center justify-center gap-2 rounded-md transition-[opacity,background-color] duration-(--motion-state) ease-state',
+    'disabled:cursor-not-allowed disabled:opacity-60',
+    variants[variant],
+    sizes[size],
+    fullWidth && 'w-full',
+    className,
+  );
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -45,14 +62,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md transition-[opacity,background-color] duration-(--motion-state) ease-state',
-        'disabled:cursor-not-allowed disabled:opacity-60',
-        variants[variant],
-        sizes[size],
-        fullWidth && 'w-full',
-        className,
-      )}
+      className={buttonClass({ variant, size, fullWidth, className })}
       {...rest}
     >
       {loading ? <Spinner /> : icon ? <Icon name={icon} size={18} /> : null}
