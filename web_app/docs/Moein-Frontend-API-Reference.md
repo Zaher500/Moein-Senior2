@@ -96,25 +96,26 @@ Models: Course `{course_id, student_id, course_name ≤200, course_teacher?, cre
 
 | Method & path | Input | Output |
 |---|---|---|
-| GET `/api/courses/` | — | `{count, courses:[{course_id,course_name,course_teacher,lecture_count,lectures:[first 3 {lecture_id,lecture_name,has_file,created_at}],created_at}]}` |
+| GET `/api/courses/` | — | `{count, courses:[{course_id,course_name,course_teacher,lecture_count,lectures:[3 {lecture_id,lecture_name,has_file,created_at}],created_at}]}` · **no `order_by`**: neither the courses nor the 3 lectures have a guaranteed order (sort on the client) |
 | POST `/api/courses/create/` | `{course_name, course_teacher?}` | 201 course object (lectures `[]`, lecture_count 0) |
 | GET `/api/courses/<course_id>/` | — | course object — **quirk: lectures `[]` and lecture_count 0 here** (serializer has no request); use the lectures endpoint |
-| PUT `/api/courses/<course_id>/edit/` | partial `{course_name?, course_teacher?}` | course object |
+| PUT `/api/courses/<course_id>/edit/` | partial `{course_name?, course_teacher?}` | course object — **same quirk as create: lectures `[]` and lecture_count 0** (serializer has no request); keep the counts you already have |
 | DELETE `/api/courses/<course_id>/delete/` | — | `{message,deleted_course,files_deleted,files_count,folder_deleted}`; **503 `{"error":"Could not remove lecture content from search. Try again."}` if RAG is down — nothing deleted** |
 | GET `/api/courses/<course_id>/lectures/` | — | `{course:{course_id,course_name,course_teacher,created_at,lecture_count}, lectures:[lecture + course_info, course_name, file_url (absolute, uses gateway ngrok URL), filename, has_file, file_exists, detail_url], count}` ordered by created_at |
-| POST `/api/courses/<course_id>/lectures/upload/` | multipart: `lecture_name`, `file` (.pdf/.docx/.pptx) | 201 `{message, lecture:{lecture_id,student_id,course_id,lecture_name,summary_status:"PROCESSING",course_info,created_at,updated_at}, file_saved_as}` · 400 "No file submitted" / "Only PDF, Word, and PowerPoint files are allowed" · 404 course |
-| PUT `/api/courses/<course_id>/lectures/<lecture_id>/update-name/` | `{lecture_name}` | `{message,old_name,new_name,lecture}` · 400 same name / duplicate name in course |
+| POST `/api/courses/<course_id>/lectures/upload/` | multipart: `lecture_name`, `file` (.pdf/.docx/.pptx) | 201 `{message, lecture:{lecture_id,student_id,course_id,lecture_name,summary_status:"PROCESSING",course_info,created_at,updated_at}, file_saved_as}` · 400 DRF field errors `{"lecture_name":["This field is required."]}` / `["Lecture name cannot exceed 200 characters."]` · 400 "No file submitted" / "Only PDF, Word, and PowerPoint files are allowed" · 401 · 404 course. **No size limit, and duplicate names are accepted** (rename refuses them). The file is stored as `<uuid>.<ext>`: the original file name is lost |
+| PUT `/api/courses/<course_id>/lectures/<lecture_id>/update-name/` | `{lecture_name}` | `{message,old_name,new_name,lecture}` · 400 `lecture_name field is required` / `New name is identical to current name` / `Lecture name "…" already exists in this course` (case-insensitive) · 404 · 500 `Failed to update lecture name: …`. **The name is not trimmed and its length is not checked here** (the model's 200 limit is not validated): trim and limit on the client |
 | DELETE `/api/courses/<course_id>/lectures/<lecture_id>/delete/` | — | `{message,deleted_lecture,course,file_deleted,folder_deleted,note}` · 503 like course delete |
-| GET `/api/lectures/<lecture_id>/` | — | lecture + `course:{course_id,course_name,course_teacher}`, `file_url` (relative `/api/media/…/`), `has_file`, `file_exists`. **This call is what flips PROCESSING→READY** (it asks Summarization) |
-| GET `/api/lectures/<lecture_id>/summary/` | — | 200 `{lecture_id, summary}` (Markdown) · **409 `{"error":"Summary is not ready yet","summary_status"}`** · 503 |
+| GET `/api/lectures/<lecture_id>/` | — | lecture + `course:{course_id,course_name,course_teacher}`, `file_url` (relative `/api/media/…/`), `has_file`, `file_exists`. **This call is what flips PROCESSING→READY**: while PROCESSING it asks the Summarizer at `SUMMARIZATION_SERVICE['base_url']`, a **hard-coded ngrok URL** (no env variable), with a 60 s timeout. A failed check is swallowed (still PROCESSING) — slow, so don't render a page from this call |
+| GET `/api/lectures/<lecture_id>/summary/` | — | 200 `{lecture_id, summary}` (Markdown; `summary` can be null or blank) · **409 `{"error":"Summary is not ready yet","summary_status":"PROCESSING"}`** when Course's status isn't READY · 503 `{"error":"Failed to fetch summary: …"}` when the Summarizer call fails |
 | GET `/api/lectures/names/?ids=a,b` | 1–50 UUIDs | `{lectures:[{lecture_id,lecture_name,course_id,course_name}]}` (unknown/others' ids left out) |
 | GET `/api/media/<student_id>/<course_id>/<file_name>/` | — | the file, `inline` (needs token → blob) |
 | GET `/api/lectures/<lecture_id>/file/` | — | the file (used by Quiz; **no ownership check**) |
 
 Notes for the UI:
 - Lecture processing status = `summary_status`; poll `GET /api/lectures/<id>/` (e.g. every 5–10 s) until READY/FAILED. The courses list never updates it on its own.
+- **FAILED comes only from Course itself**: text extraction failed (including a missing `HF_TOKEN`, which the vision step checks on every document), or the text could not be POSTed to the Summarizer. **A job that fails inside the Summarizer never reaches Course**: the lecture stays PROCESSING for ever. Treat a long PROCESSING as "may never finish" (the web app shows "Taking longer than usual" after 30 min).
 - There is **no separate "indexed for chat" flag**; RAG ingestion runs before summarization, so READY ≈ the chatbot can use the lecture. FAILED can mean extraction failed (then nothing indexed) or only summarization failed.
-- Uploads go through the 60 s gateway timeout (the response returns before processing, so only the transfer counts).
+- Gateway timeout: the gateway forwards with `requests` `timeout=60`, a **connect/read timeout** (time waiting for the service's answer), not a limit on the whole upload. A read timeout is not caught as a connection error: it comes back as **500 `{"error":"Gateway error: …"}`**, not 504. Upload answers return before processing starts, so they are not affected; the lecture detail call can hit it when the Summarizer status check hangs.
 - Dead route: `/api/generate/existing/` is mapped to Course but its view needs a lecture_id → error. Use Quiz's `/api/quiz/generate/existing/`.
 
 ---
@@ -166,8 +167,8 @@ Gaps for the frontend (not in the API today): no rename-session endpoint (title 
 Frontend normally uses Course's `/api/lectures/<id>/summary/` (ownership-checked). Direct routes (JWT required, **no ownership check**):
 - GET `/api/summarize/summary/status/<lecture_id>/` → `{lecture_id, ready}`
 - GET `/api/summarize/summary/<lecture_id>/` → `{lecture_id, summary}` · 404 `{"error":"Summary not ready"}`
-- GET `/api/summarize/summary/<lecture_id>/pdf/` → PDF download (`summary_<id>.pdf`)
-- GET `/api/summarize/summary/<lecture_id>/word/` → DOCX download (`summary_<id>.docx`)
+- GET `/api/summarize/summary/<lecture_id>/pdf/` → PDF download (`attachment; filename="summary_<id>.pdf"`) · 404 `{"error":"Summary not ready"}` / `{"error":"Summary is empty"}`
+- GET `/api/summarize/summary/<lecture_id>/word/` → DOCX download (`summary_<id>.docx`) · same 404s
 - POST `/api/summarize/lecture-text/` — internal (called by Course).
 Summary text is **Markdown** (headings, lists, tables) in the lecture's language (Arabic/English/bilingual) → render with a Markdown renderer supporting RTL and tables.
 
@@ -175,7 +176,7 @@ Summary text is **Markdown** (headings, lists, tables) in the lecture's language
 
 ## 7. Speech-to-Text (`/stt/...` — no `/api` prefix)
 
-- **POST `/stt/upload/`** multipart field `audio` (no type/size validation in code; gateway limit ~100 MB, 60 s transfer) → 202 `{message, job_id, user_id, student_id}`.
+- **POST `/stt/upload/`** multipart field `audio` (no type/size validation in code. The gateway's `DATA_UPLOAD_MAX_MEMORY_SIZE` = 100 MB does **not** apply to file uploads (Django excludes them), so there is no size limit anywhere; the 60 s timeout is a read timeout, see §4) → 202 `{message, job_id, user_id, student_id}`.
 - **GET `/stt/stt-status/<job_id>/`** → full job doc: `{job_id, student_id, user_id, original_file_name, local_file_path, status: queued|processing|completed|failed, raw_transcript, cleaned_transcript, error_message, summary, summary_status, summary_error_message, summary_updated_at, created_at, updated_at}`; 404.
 - **GET `/stt/summary/<job_id>/`** → `{job_id, summary_status: not_started|queued|processing|completed|failed, summary? (when completed), message?}`.
 Flow: upload → poll status until `completed` (show `cleaned_transcript`) → summary is queued automatically → poll summary. Notifications type `transcribe`. **No "list my jobs" endpoint** → store job_ids on the client. Not linked to courses/lectures.
@@ -251,7 +252,9 @@ Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
 
 - Ownership gaps: Quiz detail/status/by-lecture/delete, Summarizer direct routes, Course `/api/lectures/<id>/file/` — any logged-in user with an id can read others' data.
 - Stale gateway routes: `/api/register-initiate/` (public but Account has no such route — use `/api/signup/`), `/api/chat/lectures/ingest`, `/api/generate/existing` (Course, broken).
-- Course `file_url` in the lectures list is absolute with the ngrok gateway URL; in lecture detail it's relative → build URLs from the relative path.
+- Course `file_url` in the lectures list is absolute with the ngrok gateway URL; in lecture detail it's relative → build URLs from the `/api/media/…` path only.
+- Course asks the Summarizer for readiness and summaries at a hard-coded ngrok URL (`SUMMARIZATION_SERVICE['base_url']`); only the text POST follows `SUMMARIZER_SERVICE_URL`.
+- Summarizer failures never set FAILED in Course (lecture stays PROCESSING).
 - Hard-coded secrets and ngrok URLs in settings (security card pending).
 - Notifications in memory; no timestamps.
 - Student username change doesn't refresh the JWT `username` (X-Username stays old until re-login).

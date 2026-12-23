@@ -11,7 +11,9 @@ Card 1 ("Frontend Foundation") delivers:
 - Settings → Appearance
 - the quality gates
 
-The feature pages (courses, assistant, quizzes, progress, study plans, transcription) are placeholders for now.
+Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
+
+The other feature pages (assistant, quizzes, progress, study plans, transcription) are placeholders for now.
 
 ## Requirements
 
@@ -57,7 +59,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login` and `/`), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -78,6 +80,7 @@ web_app/
 │  │  └─ NotFoundPage.tsx
 │  ├─ features/           one folder per product area
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
+│  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
@@ -147,24 +150,29 @@ web_app/
 - **End-to-end** (`npm run e2e`): Playwright on the production build (`vite preview`, port 4174).
   - The API is mocked inside the browser (`e2e/support.ts`), and any call without a mock fails the test.
   - The preview proxy points at a closed port, so nothing reaches a real backend.
-  - Covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, the Arabic-only font preload, the Arabic OTP boxes (left to right on screen, with typing, arrows, Backspace and paste in that order), the shell layout at 1440 px and the direction of the back-to-home arrow.
+  - Courses (`courses.spec.ts`, `lecture.spec.ts`, `journey.spec.ts`): one full journey in Arabic and English (create a course, upload, Processing → Ready, open the lecture, read the summary, rename, delete with undo, delete for real); real pdf.js on a real Arabic PDF (thumbnail, viewer, fit modes, keyboard, download); the same page drawn in Arabic and English must give identical canvas pixels; list bullets, padding and quote borders on their own start side; truncated text tall enough for Arabic dots; which lazy chunks load where; rows at 320 px.
+  - Also covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, the Arabic-only font preload, the Arabic OTP boxes (left to right on screen, with typing, arrows, Backspace and paste in that order), the shell layout at 1440 px and the direction of the back-to-home arrow.
   - Playwright output goes to `test-results/e2e/` (emptied on every run); the rest of `test-results/` is left alone.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login` and `/` on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page and a lecture page (READY, real two-page PDF, Markdown summary) on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95.
-  - `/` is measured logged in, in Arabic: each run starts Chrome on a fresh profile that already holds a test token, and Lighthouse attaches to it. A local mock gateway answers `/api/me/`.
-  - The run fails if a page ends on another URL or any API call doesn't return 200, so a broken session can't produce a good score on the wrong page.
+  - The logged-in pages are measured in Arabic: each run starts Chrome on a fresh profile that already holds a test token, and Lighthouse attaches to it. A local mock gateway in the script answers `/api/me/`, the course and lecture lists, the summary and the PDF.
+  - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
-- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip, measured at the end of card 1 + about 10%):
+- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in card 2 where noted):
 
-  | Budget | Measured | Limit |
+  | Budget | Measured (card 2) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 144.7 kB | 160 kB |
-  | All JS chunks | 156.5 kB | 172 kB |
-  | CSS | 8.9 kB | 10 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 151.0 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below) | 177.2 kB | 185 kB |
+  | Markdown (`SummaryMarkdown-*.js`, lecture page with a summary only) | 48.8 kB | 55 kB |
+  | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
+  | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
+  | CSS | 9.8 kB | 12 kB |
 
   Raise them only on purpose, and say why in the PR.
+- **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
 
 ## Key decisions (card 1)
 
@@ -206,3 +214,27 @@ web_app/
 - **Drawer and menus.**
   - Below 1024 px the sidebar is a modal drawer: focus trap, Escape, focus returns to the toggle, page behind `inert`.
   - The account menu is a disclosure (links and buttons), not an ARIA `menu`, because it holds a link and a button rather than application commands.
+
+## Courses and lectures (card 2)
+
+- **Pages.** `/courses` (My courses), `/courses/:courseId` (lectures, upload, status), `/courses/:courseId/lectures/:lectureId` (file, summary). All three are one lazy chunk (`features/courses/pages.ts`).
+- **Data.**
+  - The lecture page renders from the course's lecture list (`GET /api/courses/<id>/lectures/`), never from `GET /api/lectures/<id>/`: that call asks the Summarizer and can wait up to 60 s. It is used only by the status poller.
+  - The list's `file_url` is absolute and points at the backend's own gateway URL (an ngrok host). The app keeps only its `/api/media/<student>/<course>/<file>/` path and calls it on its own API base, with the token.
+  - Status polling (`lecturePolling.ts`): one request at a time; young lectures are checked every 5 s, then 15 s, then 30 s; after 30 minutes a lecture still processing shows "Taking longer than usual" with "Check again"; three failed checks in a row stop the checks ("Couldn't check the status"). Nothing runs while the tab is hidden.
+  - A summary that answers 409 although the lecture said READY sends it back to Processing once per visit; a second 409 shows "The summary isn't available right now" with Retry, so the page can't loop.
+- **Uploads.** PDF, DOCX and PPTX up to 50 MB (checked in the browser; the backend has no size limit). Duplicate names in a course are refused in the browser (the backend allows them on upload). Progress comes from the XHR upload events; after the last byte the row says "File sent, waiting for the server".
+- **Delete with undo.** The lecture hides at once and the DELETE is sent when the 6 s undo toast closes. Leaving the page keeps the queue; closing or reloading the tab drops it (nothing is sent); ending the session cancels what isn't in flight. A 503 (RAG or Milvus down: nothing was deleted on the server) shows the lecture again with the error.
+- **Summary.** Markdown from the Summarizer, rendered by react-markdown + remark-gfm in a lazy chunk. Raw HTML is dropped, `javascript:`/`data:` links become plain text, other links open in a new tab with `noopener`, images show only their alt text, headings start at h4. Paragraphs, headings and cells use `dir="auto"`; lists, quotes and tables take the direction of their first strong letter (see `SummaryMarkdown.tsx`), so Arabic and English blocks each read their own way. Exports (PDF, Word) are named after the lecture.
+- **PDF preview.** pdf.js 6.5 in a lazy chunk with its worker. PDFs up to 20 MB load a thumbnail automatically, but only once the summary has rendered (or after 3 s, or at once when there is no summary to wait for), the card is near the viewport, fonts are ready and the browser is idle, so the PDF never competes with the title and the summary. "Open" and "Download" start at once. Bigger PDFs load on request. The viewer shows one page: on desktop the whole page fits in 85% of the window height, with a "Fit width" toggle; on smaller screens it fits the width. Keys: arrows (reading direction), Page Up/Down, Home/End. The canvas is always `dir="ltr"`: pdf.js draws text with `fillText`, and an inherited RTL direction garbled every line in the Arabic UI. DOCX and PPTX show an icon and the download only.
+- **Hosting the pdf.js files.** The build copies pdf.js's `cmaps/`, `standard_fonts/`, `wasm/` and `iccs/` from `node_modules/pdfjs-dist` into `dist/pdfjs/` (Vite plugin `pdfjsAssets` in `vite.config.ts`; the dev server serves the same files). pdf.js loads them from `/pdfjs/…` at run time, never from a CDN. The hosting server must:
+  - serve `*.mjs` as `text/javascript` (the worker is `assets/pdf.worker.min-<hash>.mjs`; browsers refuse a module worker served as `application/octet-stream`),
+  - serve `*.wasm` as `application/wasm`, `*.ttf` as `font/ttf`, `*.js` (the wasm fallbacks) as `text/javascript`, and `*.bcmap`, `*.pfb`, `*.icc` as binary (`application/octet-stream`),
+  - allow the worker from the same origin (with a CSP: `worker-src 'self'`).
+- **Known limitations.**
+  - The PDF viewer has no text layer: page text can't be selected, searched or read by a screen reader (each page has a label; the original can be downloaded).
+  - No preview for DOCX and PPTX.
+  - The original file name is not kept by the backend (files are stored as `<uuid>.<ext>`), so downloads are named after the lecture.
+  - A Summarizer job that fails never reaches Course: such a lecture stays Processing and shows "Taking longer than usual" after 30 minutes. FAILED comes only from Course itself (extraction failed, or the text couldn't be sent).
+  - Course checks summary readiness on a hard-coded ngrok URL, so status checks depend on that tunnel being up.
+  - Rename: the backend doesn't trim names or check their length; the app does both.
