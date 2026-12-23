@@ -2,12 +2,11 @@
 @import '../theme/tokens.css';
 
 /* Self-hosted fonts. unicode-range means the browser downloads only the subsets a page uses. */
+/* No IBM Plex 500 on purpose: text at 500 (labels) uses the 400 face and saves ~65 kB (see README, Fonts). */
 @import '@fontsource-variable/readex-pro/wght.css';
 @import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
-@import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
 @import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
 @import '@fontsource/ibm-plex-sans-arabic/latin-400.css';
-@import '@fontsource/ibm-plex-sans-arabic/latin-500.css';
 @import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));

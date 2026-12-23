@@ -194,6 +194,7 @@ web_app/
   - Auth pages, the student shell, Settings, admin and 404 are separate lazy chunks.
   - The styleguide and its strings are dev-only and never in a production build.
 - **Fonts.** Self-hosted from `@fontsource` (Readex Pro for headings, IBM Plex Sans Arabic for text), `font-display: swap`, split by `unicode-range` so each language downloads only its own subset. Their OFL-1.1 licenses ship in `public/licenses/fonts/` (a test keeps them identical to the packages').
+- **Labels render at weight 400 on purpose.** The `label-*` tokens and `font-medium` ask for 500, but only the 400 and 600 files of IBM Plex Sans Arabic are imported, so the browser uses the 400 face (no synthetic bold: Chrome synthesizes bold only from 600). The 500 files cost about 65 kB (45 kB Arabic + 20 kB Latin) before the first text on Arabic pages and kept the lecture page below 90 in Lighthouse; without them, labels look slightly lighter and nothing else changes. Don't add the 500 imports back without measuring.
 - **Font preload: Arabic only.**
   - Without a preload, the fonts are found only after the CSS has loaded, so the first text (the LCP element) paints late.
   - Measured with Lighthouse (mobile preset, 9 runs per variant, home logged in, Arabic):
