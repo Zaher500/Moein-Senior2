@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
+import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { setPreferences, usePreferences, type Language } from '../../theme/preferences';
 import { Logo } from '../../shared/ui/Logo';
 import { SegmentedControl } from '../../shared/ui/SegmentedControl';
@@ -9,8 +10,12 @@ import { SegmentedControl } from '../../shared/ui/SegmentedControl';
 export function AuthLayout() {
   const { t } = useTranslation();
   const { lang } = usePreferences();
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  usePageEnter(main, pathname);
   return (
-    <div className="flex min-h-dvh flex-col">
+    // overflow-clip: the page sliding in never makes the page wider or taller (no scrollbar flash).
+    <div className="flex min-h-dvh flex-col overflow-clip">
       <header className="flex items-center justify-between gap-4 px-6 py-5 md:px-10">
         <Logo name={t('app.name')} />
         <SegmentedControl<Language>
@@ -24,7 +29,7 @@ export function AuthLayout() {
           ]}
         />
       </header>
-      <main className="flex flex-1 items-start justify-center px-6 py-8 md:items-center">
+      <main ref={main} className="flex flex-1 items-start justify-center px-6 py-8 md:items-center">
         <Outlet />
       </main>
     </div>

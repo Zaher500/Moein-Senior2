@@ -8,6 +8,7 @@ import { queryKeys } from '../../shared/api/queryClient';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Skeleton } from '../../shared/ui/Skeleton';
+import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { exportSummary, getLectureSummary, type LectureStatus, type SummaryExportFormat } from './api';
 import { downloadName, saveBlob } from './lectureFiles';
 import type { RowStatus } from './LectureStatusChip';
@@ -134,6 +135,8 @@ function SummaryBody({ lectureId, unavailable, onConflict, onSettled }: SummaryB
   });
 
   const markdown = query.data?.summary?.trim();
+  // A summary that replaces the loading skeleton fades in (one from the cache does not).
+  const contentEnter = useContentEnter(query.data !== undefined);
   // Settled without a summary to render: an error, or an empty summary.
   const nothingToRender = query.isError || (query.data !== undefined && !markdown);
   useEffect(() => {
@@ -178,9 +181,11 @@ function SummaryBody({ lectureId, unavailable, onConflict, onSettled }: SummaryB
   if (!query.data) return loading;
   if (!markdown) return <p className="text-body-lg text-on-surface-variant">{t('lecture.summary.empty')}</p>;
   return (
-    <Suspense fallback={loading}>
-      <SummaryMarkdown markdown={markdown} onRendered={onSettled} />
-    </Suspense>
+    <div className={contentEnter}>
+      <Suspense fallback={loading}>
+        <SummaryMarkdown markdown={markdown} onRendered={onSettled} />
+      </Suspense>
+    </div>
   );
 }
 

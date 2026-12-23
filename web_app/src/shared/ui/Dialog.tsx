@@ -1,6 +1,7 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/cn';
+import { playExitGhost, playScrimExit } from '../lib/exitGhost';
 import { Icon } from './Icon';
 
 interface DialogProps {
@@ -24,6 +25,9 @@ interface DialogProps {
  * Open while mounted: render it conditionally ({open && <Dialog …/>}). Each opening then starts
  * with fresh form and request state. On unmount focus returns to the element that opened it.
  * Focus starts on the first element marked data-autofocus, else on the first focusable one.
+ *
+ * Motion: it fades and rises in (CSS, dialog[open]); on close a fading copy plays the exit, so
+ * closing, focus return and the next click never wait.
  */
 export function Dialog({ title, onClose, busy = false, alert = false, describedBy, children }: DialogProps) {
   const { t } = useTranslation();
@@ -36,6 +40,13 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     const dialog = ref.current;
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // The page behind stops scrolling (index.css), which takes its scrollbar away: the width of
+    // that scrollbar is kept as padding so nothing behind the dialog moves. Measured only when no
+    // other modal is open (with one open, the scrollbar is already gone).
+    if (!document.querySelector('dialog:modal')) {
+      const root = document.documentElement;
+      root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - root.clientWidth)}px`);
+    }
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 
@@ -47,8 +58,16 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     dialog.addEventListener('close', onNativeClose);
     return () => {
       dialog.removeEventListener('close', onNativeClose);
+      const rect = dialog.open ? dialog.getBoundingClientRect() : null;
       if (dialog.open) dialog.close();
       if (opener?.isConnected) opener.focus();
+      // After React's commit: only a dialog that really left the page plays the exit (in
+      // development, StrictMode runs this cleanup once at mount and the dialog is still there).
+      queueMicrotask(() => {
+        if (dialog.isConnected || !rect) return;
+        playExitGhost(dialog, rect);
+        playScrimExit();
+      });
     };
   }, []);
 

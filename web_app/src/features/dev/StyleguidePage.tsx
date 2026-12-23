@@ -16,6 +16,7 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { Spinner } from '../../shared/ui/Spinner';
 import { TextField } from '../../shared/ui/TextField';
 import { useToast } from '../../shared/ui/Toast';
+import { MotionPreview } from './MotionPreview';
 
 // Dev-only page (route exists only when import.meta.env.DEV). Each panel sets its own
 // data-theme, dir and lang, so all four combinations are visible at once.
@@ -225,6 +226,10 @@ function Showcase({ t, lang }: { t: TFunction; lang: Language }) {
             {t('styleguide.toastAction')}
           </Button>
         </div>
+      </Block>
+
+      <Block title={t('styleguide.motion')}>
+        <MotionPreview t={t} />
       </Block>
 
       <Block title={t('styleguide.loadingStates')}>

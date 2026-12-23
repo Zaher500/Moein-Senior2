@@ -3,10 +3,11 @@ import { isApiError } from '../../shared/api/errors';
 import { deleteLecture } from './api';
 
 // Lecture deletes with undo. A deleted lecture is hidden at once and the DELETE is sent only when
-// its undo toast closes (expired, dismissed or pushed out). The toast is the only timer.
+// its undo window ends (the toast's countdown runs out, or the toast is closed or pushed out).
+// The toast's countdown is the only timer (useLectureDelete.ts).
 //
-//   waiting  hidden, undo still possible (toast open)
-//   queued   toast closed, DELETE not sent yet (one DELETE at a time)
+//   waiting  hidden, undo still possible
+//   queued   window over, DELETE not sent yet (one DELETE at a time)
 //   sending  DELETE in flight
 //
 // The store lives at module level, so leaving the course page does not cancel anything. Closing
@@ -31,7 +32,7 @@ type State = 'waiting' | 'queued' | 'sending';
 interface Entry extends PendingDelete {
   state: State;
   callbacks?: DeleteCallbacks;
-  /** Closes the undo toast when the delete is cancelled by code (session end, course delete). */
+  /** Closes its toast when the delete is cancelled by code (session end, course delete). */
   closeToast?: () => void;
 }
 
@@ -129,7 +130,6 @@ export const pendingDeletes = {
     if (entry?.state !== 'waiting') return;
     entry.state = 'queued';
     entry.callbacks = callbacks;
-    entry.closeToast = undefined;
     emit(); // no longer undoable
     void pump();
   },

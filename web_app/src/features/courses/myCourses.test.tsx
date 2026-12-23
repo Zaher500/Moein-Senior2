@@ -156,6 +156,18 @@ describe('My courses: create', () => {
     server.events.removeAllListeners();
   });
 
+  it('only the new card fades in; the cards that were already there do not', async () => {
+    const user = userEvent.setup();
+    seedCourses([makeCourse({ course_name: 'Maths' })]);
+    await openCourses();
+    expect((await card('Maths')).parentElement).not.toHaveClass('item-enter');
+    await user.click(screen.getByRole('button', { name: t('courses.add') }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(t('courses.form.name')), 'Physics');
+    await user.click(screen.getByRole('button', { name: t('courses.form.createSubmit') }));
+    expect((await card('Physics')).parentElement).toHaveClass('item-enter');
+    expect((await card('Maths')).parentElement).not.toHaveClass('item-enter');
+  });
+
   it('shows a server field error inside the dialog and keeps it open', async () => {
     const user = userEvent.setup();
     server.use(
@@ -244,10 +256,10 @@ describe('My courses: delete', () => {
     await openCourses();
     await user.click(await screen.findByRole('button', { name: t('courses.card.deleteLabel', { name: 'Maths' }) }));
 
-    const dialog = screen.getByRole('alertdialog', { name: t('courses.delete.title', { name: 'Maths' }) });
+    const dialog = screen.getByRole('alertdialog', { name: t('common.deleteTitle', { name: 'Maths' }) });
     expect(dialog).toHaveAccessibleDescription(t('courses.delete.body'));
     expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', { name: t('courses.delete.confirm') }));
+    await user.click(within(dialog).getByRole('button', { name: t('common.delete') }));
 
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Maths' })).not.toBeInTheDocument());
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -261,7 +273,7 @@ describe('My courses: delete', () => {
     seedCourses([makeCourse({ course_name: 'Maths' })]);
     await openCourses();
     await user.click(await screen.findByRole('button', { name: t('courses.card.deleteLabel', { name: 'Maths' }) }));
-    await user.click(screen.getByRole('button', { name: t('courses.delete.confirm') }));
+    await user.click(screen.getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(screen.getByRole('button', { name: t('courses.empty.action') })).toHaveFocus());
     expect(screen.queryByRole('button', { name: t('courses.add') })).not.toBeInTheDocument();
   });
@@ -280,7 +292,7 @@ describe('My courses: delete', () => {
     await openCourses();
     await user.click(await screen.findByRole('button', { name: t('courses.card.deleteLabel', { name: 'Maths' }) }));
     const dialog = screen.getByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', { name: t('courses.delete.confirm') }));
+    await user.click(within(dialog).getByRole('button', { name: t('common.delete') }));
 
     // While the request runs the dialog cannot be dismissed.
     expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toBeDisabled();
@@ -306,7 +318,7 @@ describe('My courses: delete', () => {
     server.use(http.delete('*/api/courses/:id/delete/', () => HttpResponse.json({ error: 'Course not found' }, { status: 404 })));
     await openCourses();
     await user.click(await screen.findByRole('button', { name: t('courses.card.deleteLabel', { name: 'Maths' }) }));
-    await user.click(screen.getByRole('button', { name: t('courses.delete.confirm') }));
+    await user.click(screen.getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.getByText(t('courses.delete.done', { name: 'Maths' }))).toBeInTheDocument();
   });

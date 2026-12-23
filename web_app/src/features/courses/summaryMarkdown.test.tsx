@@ -35,8 +35,8 @@ describe('SummaryMarkdown', () => {
   it('gives lists and blockquotes the direction of their first letter, through nested blocks; items have none', () => {
     const view = renderMd(
       [
-        '- أولًا: **الفهرس**',
-        '- ثانيًا',
+        '- أولاً: **الفهرس**',
+        '- ثانياً',
         '  - nested English',
         '  - item',
         '',

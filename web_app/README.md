@@ -11,7 +11,7 @@ Card 1 ("Frontend Foundation") delivers:
 - Settings → Appearance
 - the quality gates
 
-Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
+Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with confirmation and undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
 
 The other feature pages (assistant, quizzes, progress, study plans, transcription) are placeholders for now.
 
@@ -136,6 +136,24 @@ web_app/
 - All query keys come from `queryKeys` in the same file, so invalidation always matches. Keys for user data include the user id.
 - The cache is cleared when a session ends.
 
+### Deleting
+- **Every delete asks first, with `ConfirmDeleteDialog`** (`shared/ui/ConfirmDeleteDialog.tsx`), on every page, now and in future cards: the item's name, one short sentence about what will be lost, and "Delete" / "Cancel" with Cancel focused. Say only what the backend really deletes (it keeps summaries).
+- A delete that offers Undo (lectures) shows its undo toast after the confirmation.
+
+### Messages
+- **No message announces success before the server confirms it.** Show "Deleting…", "Uploading…" or a busy button while a request runs, and "deleted", "saved" or "uploaded" only in the success handler. When the outcome is unknown, say so (see `lectures.upload.unknown`).
+- When one action has several states, keep one toast and change it with `toast.update()` (the lecture delete: waiting with Undo → sending → deleted, or failed with Retry).
+- **Texts are short, in everyday words, with no internal terms**: what happened and what to do, in one or two short sentences. No service, server or request names, no repeated information. Arabic texts use Arabic words; only file type names (PDF, Word, PowerPoint) stay in Latin letters.
+
+### User text
+- Names the student typed (courses, lectures, username, email) that are cut on one line use `NameText` (`shared/ui/NameText.tsx`): it takes its direction from the name, so an English name in the Arabic UI loses its end, not its beginning. When fixed words come before a name ("Back to …"), only the name is cut.
+
+### Motion
+- One small system, in the design tokens (120 ms state changes, 220 ms surfaces in, 150 ms out). Only opacity and transform.
+- Enter: CSS in `styles/index.css` (dialogs, toasts, the drawer, `item-enter` for list items added while the list is on screen, `content-enter` for content replacing a skeleton). Exit: a still copy of the removed element fades out (`shared/lib/exitGhost.ts`); the element itself is gone at once. Page changes: `usePageEnter` (deeper pages come from the inline end, going back from the inline start, mirrored in RTL; not on the first load).
+- Nothing waits for an animation: no click, no focus move and no content is delayed. With "reduce motion" in the OS every animation is off (the undo toast then shows the seconds left instead of a bar).
+- Preview every part on the dev styleguide page (`/dev/styleguide`, "Motion").
+
 ### Pages and routes
 - Routes are in `app/router.tsx`. Each page is a lazy chunk with a `handle: { titleKey }`. That key gives the document title and, in the shell, the header h1.
 - One h1 per page. Inside the shell the h1 is in the header, so page sections start at h2. After a navigation, focus moves to the h1.
@@ -225,7 +243,7 @@ web_app/
   - Status polling (`lecturePolling.ts`): one request at a time; young lectures are checked every 5 s, then 15 s, then 30 s; after 30 minutes a lecture still processing shows "Taking longer than usual" with "Check again"; three failed checks in a row stop the checks ("Couldn't check the status"). Nothing runs while the tab is hidden.
   - A summary that answers 409 although the lecture said READY sends it back to Processing once per visit; a second 409 shows "The summary isn't available right now" with Retry, so the page can't loop.
 - **Uploads.** PDF, DOCX and PPTX up to 50 MB (checked in the browser; the backend has no size limit). Duplicate names in a course are refused in the browser (the backend allows them on upload). Progress comes from the XHR upload events; after the last byte the row says "File sent, waiting for the server".
-- **Delete with undo.** The lecture hides at once and the DELETE is sent when the 6 s undo toast closes. Leaving the page keeps the queue; closing or reloading the tab drops it (nothing is sent); ending the session cancels what isn't in flight. A 503 (RAG or Milvus down: nothing was deleted on the server) shows the lecture again with the error.
+- **Delete: confirm, then undo.** After the confirmation the lecture hides at once and one toast follows the real state: "Deleting “X”…" with Undo and a 10 s countdown bar (hovering or focusing the toast pauses it; the time left then continues), then "Deleting “X”…" with a spinner while the DELETE runs, then "“X” deleted" only when the server confirms, or "We couldn't delete “X”" with Retry. Closing the toast during the countdown sends the DELETE at once. Leaving the page keeps the queue; closing or reloading the tab drops it (nothing is sent); ending the session cancels what isn't in flight. A 503 (RAG or Milvus down: nothing was deleted on the server) shows the lecture again with the error.
 - **Summary.** Markdown from the Summarizer, rendered by react-markdown + remark-gfm in a lazy chunk. Raw HTML is dropped, `javascript:`/`data:` links become plain text, other links open in a new tab with `noopener`, images show only their alt text, headings start at h4. Paragraphs, headings and cells use `dir="auto"`; lists, quotes and tables take the direction of their first strong letter (see `SummaryMarkdown.tsx`), so Arabic and English blocks each read their own way. Exports (PDF, Word) are named after the lecture.
 - **PDF preview.** pdf.js 6.5 in a lazy chunk with its worker. PDFs up to 20 MB load a thumbnail automatically, but only once the summary has rendered (or after 3 s, or at once when there is no summary to wait for), the card is near the viewport, fonts are ready and the browser is idle, so the PDF never competes with the title and the summary. "Open" and "Download" start at once. Bigger PDFs load on request. The viewer shows one page: on desktop the whole page fits in 85% of the window height, with a "Fit width" toggle; on smaller screens it fits the width. Keys: arrows (reading direction), Page Up/Down, Home/End. The canvas is always `dir="ltr"`: pdf.js draws text with `fillText`, and an inherited RTL direction garbled every line in the Arabic UI. DOCX and PPTX show an icon and the download only.
 - **Hosting the pdf.js files.** The build copies pdf.js's `cmaps/`, `standard_fonts/`, `wasm/` and `iccs/` from `node_modules/pdfjs-dist` into `dist/pdfjs/` (Vite plugin `pdfjsAssets` in `vite.config.ts`; the dev server serves the same files). pdf.js loads them from `/pdfjs/…` at run time, never from a CDN. The hosting server must:

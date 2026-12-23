@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -7,6 +7,11 @@ import { describeError } from '../../shared/api/messages';
 import { Banner } from '../../shared/ui/Banner';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { cn } from '../../shared/lib/cn';
+import { useAddedIds } from '../../shared/lib/useAddedIds';
+import { useContentEnter } from '../../shared/lib/usePageEnter';
+import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
+import { NameText } from '../../shared/ui/NameText';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import type { CourseLecture, LectureStatus } from './api';
@@ -28,6 +33,7 @@ type OpenDialog =
   | { kind: 'deleteCourse' }
   | { kind: 'upload' }
   | { kind: 'rename'; lecture: CourseLecture }
+  | { kind: 'deleteLecture'; lecture: CourseLecture }
   | null;
 
 /** /courses/:courseId. Keyed by the id, so moving to another course starts fresh (poller included). */
@@ -52,6 +58,10 @@ function CoursePageContent({ courseId }: { courseId: string }) {
 
   // Lectures waiting for their DELETE (undo window) are not shown.
   const lectures = useMemo(() => (query.data?.lectures ?? []).filter((l) => !hidden.has(l.lecture_id)), [query.data, hidden]);
+  // Rows added while the page is open (upload, undo) fade in; the first list does not.
+  const addedRows = useAddedIds(query.data ? lectures.map((l) => l.lecture_id) : undefined);
+  // Content that replaces the loading skeleton fades in (content from the cache does not).
+  const contentEnter = useContentEnter(!!query.data);
   const polling = useLecturePolling(courseId, lectures, (lecture, status: LectureStatus) =>
     setAnnouncement(t(status === 'READY' ? 'lectures.announce.ready' : 'lectures.announce.failed', { name: lecture.lectureName })),
   );
@@ -108,7 +118,13 @@ function CoursePageContent({ courseId }: { courseId: string }) {
     <div className={COURSE_PAGE_CLASS}>
       <BackLink />
 
-      <section aria-labelledby="course-title" className="flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6 sm:flex-row sm:items-start sm:justify-between">
+      <section
+        aria-labelledby="course-title"
+        className={cn(
+          'flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6 sm:flex-row sm:items-start sm:justify-between',
+          contentEnter,
+        )}
+      >
         <div className="min-w-0">
           <h2 id="course-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere]">
             {course.course_name}
@@ -132,7 +148,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
         </div>
       </section>
 
-      <section aria-labelledby="lectures-title" className="flex flex-col gap-4">
+      <section aria-labelledby="lectures-title" className={cn('flex flex-col gap-4', contentEnter)}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h3 id="lectures-title" ref={lecturesHeading} tabIndex={-1} className="font-headline text-headline-sm text-on-surface outline-none">
             {t('lectures.title')}
@@ -160,17 +176,14 @@ function CoursePageContent({ courseId }: { courseId: string }) {
             {lectures.map((lecture) => (
               <LectureRow
                 key={lecture.lecture_id}
+                className={addedRows.has(lecture.lecture_id) ? 'item-enter' : undefined}
                 courseId={courseId}
                 lecture={lecture}
                 status={rowStatusOf(lecture, polling)}
                 dateText={dateFormat.format(new Date(lecture.created_at))}
                 onCheckAgain={() => polling.checkAgain(lecture.lecture_id)}
                 onRename={() => setDialog({ kind: 'rename', lecture })}
-                onDelete={() => {
-                  removeLecture({ courseId, lectureId: lecture.lecture_id, lectureName: lecture.lecture_name });
-                  // The row (and its button) is gone: continue from the list heading.
-                  lecturesHeading.current?.focus();
-                }}
+                onDelete={() => setDialog({ kind: 'deleteLecture', lecture })}
               />
             ))}
           </ul>
@@ -214,6 +227,20 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           onCancelledAfterSend={(name) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name }) })}
         />
       )}
+      {dialog?.kind === 'deleteLecture' && (
+        <ConfirmDeleteDialog
+          name={dialog.lecture.lecture_name}
+          body={t('lectures.delete.confirmBody')}
+          onClose={close}
+          onConfirm={() => {
+            const { lecture_id: lectureId, lecture_name: lectureName } = dialog.lecture;
+            close();
+            removeLecture({ courseId, lectureId, lectureName });
+            // The row is gone with its Delete button: continue from the list's heading.
+            requestAnimationFrame(() => lecturesHeading.current?.focus());
+          }}
+        />
+      )}
       {dialog?.kind === 'rename' && (
         <RenameLectureDialog
           courseId={courseId}
@@ -232,16 +259,39 @@ function CoursePageContent({ courseId }: { courseId: string }) {
 
 function BackLink() {
   const { t } = useTranslation();
-  return <BackLinkTo to="/courses">{t('course.back')}</BackLinkTo>;
+  return <BackLinkTo to="/courses" label={t('course.back')} />;
+}
+
+interface BackLabelProps {
+  /** The words ("Back to my courses", or "Back to" when a name follows). */
+  label: string;
+  /** A name the student typed, cut at its own end (the words before it stay whole). */
+  name?: string;
 }
 
 /** The "back" link at the top of the course and lecture pages. */
-export function BackLinkTo({ to, children }: { to: string; children: ReactNode }) {
+export function BackLinkTo({ to, label, name, fullLabel }: BackLabelProps & { to: string; fullLabel?: string }) {
   return (
-    <Link to={to} className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3 max-w-full self-start' })}>
+    <Link
+      to={to}
+      aria-label={name === undefined ? undefined : fullLabel}
+      className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3 max-w-full self-start' })}
+    >
       <Icon name="arrowBack" size={18} />
-      <span className="min-w-0 truncate-text">{children}</span>
+      <BackLabel label={label} name={name} />
     </Link>
+  );
+}
+
+/** The words of a back link; with a name, only the name is cut when space runs out. */
+export function BackLabel({ label, name }: BackLabelProps) {
+  if (name === undefined) return <span className="min-w-0 truncate-text">{label}</span>;
+  return (
+    <>
+      <span className="shrink-0">{label}</span>
+      {/* A real space, so the text reads "Back to X" (assistive tech, copy); flex does not draw it. */}{' '}
+      <NameText className="-ms-1 min-w-0">{name}</NameText>
+    </>
   );
 }
 

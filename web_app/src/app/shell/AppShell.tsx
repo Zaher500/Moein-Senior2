@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
+import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
 import { usePageTitleKey } from '../routeMeta';
 import { AccountMenu } from './AccountMenu';
@@ -22,6 +23,9 @@ export function AppShell() {
   const titleKey = usePageTitleKey();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  usePageEnter(main, pathname);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -73,7 +77,9 @@ export function AppShell() {
         <SidebarContent onNavigate={() => closeDrawer(false)} />
       </NavDrawer>
 
-      <div className="flex min-w-0 flex-1 flex-col" inert={drawerOpen}>
+      {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
+          scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-clip" inert={drawerOpen}>
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -92,7 +98,7 @@ export function AppShell() {
           <AccountMenu />
         </header>
         {/* Same inline padding as the header, so page content starts under the h1. Pages keep their own max width. */}
-        <main id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
+        <main ref={main} id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>

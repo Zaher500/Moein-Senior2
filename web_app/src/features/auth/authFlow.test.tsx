@@ -148,7 +148,7 @@ describe('sign-up errors', () => {
   // The exact text users see for the live bodies, in both languages: never raw backend English,
   // never the generic message.
   it.each([
-    ['ar', 'username', 'user with this username already exists.', 'اسم المستخدم مسجّل مسبقًا.'],
+    ['ar', 'username', 'user with this username already exists.', 'اسم المستخدم مسجّل مسبقاً.'],
     ['ar', 'email', 'user with this email already exists.', 'البريد الإلكتروني مستخدم بالفعل.'],
     ['en', 'username', 'user with this username already exists.', 'This username is already taken.'],
     ['en', 'email', 'user with this email already exists.', 'This email is already registered.'],

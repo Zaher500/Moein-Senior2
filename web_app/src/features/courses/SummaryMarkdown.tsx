@@ -142,7 +142,7 @@ const components: Components = {
   p: (props) => <p {...withoutNode(props)} dir="auto" className="mt-3 first:mt-0" />,
   ul: (props) => <ul {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-disc')} />,
   ol: (props) => <ol {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-decimal')} />,
-  li: (props) => <li {...withoutNode(props)} className="[text-align:match-parent] [unicode-bidi:plaintext]" />,
+  li: (props) => <li {...withoutNode(props)} className="text-align-match-parent [unicode-bidi:plaintext]" />,
   input: TaskCheckbox,
   blockquote: (props) => (
     <blockquote {...withoutNode(props)} dir={blockDirection(props.node)} className="mt-3 border-s-4 border-outline-variant ps-4 text-on-surface-variant" />

@@ -10,7 +10,7 @@ const fill = (template: string, values: Record<string, string | number>) =>
 
 for (const lang of ['ar', 'en'] as const) {
   test(`journey (${lang}): course → upload → Ready → summary → rename → delete with undo → delete`, async ({ page, browser }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000); // two 10 s undo windows
     const t = locales[lang];
     const pdf = await makeLecturePdf(browser);
     const api = await mockApi(page);
@@ -67,17 +67,19 @@ for (const lang of ['ar', 'en'] as const) {
 
     // 6. Delete from the lecture page: back on the course page, Undo brings it back, nothing is sent.
     await page.getByRole('button', { name: t.courses.card.delete, exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
     await expect(page.getByRole('heading', { level: 2, name: courseName })).toBeVisible();
     await expect(page.getByRole('link', { name: renamed, exact: true })).toBeHidden();
     await page.getByRole('button', { name: t.lectures.delete.undo }).click();
     await expect(page.getByRole('link', { name: renamed, exact: true })).toBeVisible();
-    await page.waitForTimeout(7_000); // past the undo window
+    await page.waitForTimeout(11_000); // past the 10 s undo window
     expect(lectures.deletes).toEqual([]);
 
     // 7. Delete for real: the DELETE goes out when the toast closes, and stays deleted after reload.
     await page.getByRole('button', { name: fill(t.lectures.deleteLabel, { name: renamed }) }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
     await page.mouse.move(0, 0); // not over the toast (hover pauses it)
-    await expect(page.getByRole('button', { name: t.lectures.delete.undo })).toBeHidden({ timeout: 8_000 });
+    await expect(page.getByRole('button', { name: t.lectures.delete.undo })).toBeHidden({ timeout: 12_000 });
     await expect.poll(() => lectures.deletes).toEqual([stored.lecture_id]);
     await page.reload();
     await expect(page.getByRole('heading', { level: 2, name: courseName })).toBeVisible();

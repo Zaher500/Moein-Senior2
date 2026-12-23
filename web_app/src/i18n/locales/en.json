@@ -9,8 +9,11 @@
     "cancel": "Cancel",
     "close": "Close",
     "save": "Save",
+    "delete": "Delete",
+    "deleteTitle": "Delete “{{name}}”?",
     "optional": "optional",
-    "dismiss": "Dismiss notification"
+    "dismiss": "Dismiss notification",
+    "seconds": "{{seconds}} s"
   },
   "appearance": {
     "title": "Appearance",
@@ -31,18 +34,18 @@
     "hidePassword": "Hide password"
   },
   "errors": {
-    "network": "Could not reach the server. Check your connection and try again.",
-    "timeout": "The request took too long. Try again.",
-    "badRequest": "The request could not be completed. Check your input and try again.",
-    "unauthorized": "Your session has ended. Please log in again.",
+    "network": "We couldn't connect. Check your internet and try again.",
+    "timeout": "This is taking too long. Try again.",
+    "badRequest": "Check what you entered and try again.",
+    "unauthorized": "You've been logged out. Log in again.",
     "forbidden": "You don't have permission to do that.",
     "notFound": "We couldn't find what you were looking for.",
-    "conflict": "This conflicts with the current state. Refresh and try again.",
+    "conflict": "Something changed meanwhile. Refresh the page and try again.",
     "tooLarge": "The file is larger than allowed.",
-    "tooManyRequests": "Too many requests in a short time. Wait a moment and try again.",
-    "server": "Something went wrong on the server. Try again later.",
-    "serviceUnavailable": "The service is unavailable right now. Try again shortly.",
-    "unknown": "Something unexpected went wrong.",
+    "tooManyRequests": "Too many tries. Wait a moment and try again.",
+    "server": "Something went wrong on our side. Try again in a moment.",
+    "serviceUnavailable": "Moein isn't available right now. Try again in a moment.",
+    "unknown": "Something went wrong. Try again.",
     "required": "This field is required.",
     "fieldInvalid": "This value is not valid.",
     "tooLong": "Use at most {{max}} characters.",
@@ -62,8 +65,8 @@
     "otpResendTooSoon": "Please wait before requesting another code.",
     "emailRequired": "Email is required.",
     "otpSendFailed": "We couldn't send the verification code. Try again later.",
-    "courseNotFound": "This course no longer exists. It may have been deleted.",
-    "deleteSearchUnavailable": "Nothing was deleted: the lecture search service isn't responding right now. Try again shortly.",
+    "courseNotFound": "This course no longer exists.",
+    "deleteSearchUnavailable": "Nothing was deleted. Try again in a moment.",
     "lectureNotFound": "This lecture no longer exists.",
     "lectureNameTaken": "Another lecture in this course already has this name.",
     "lectureNameSame": "This is already the lecture's name.",
@@ -76,7 +79,7 @@
   },
   "auth": {
     "languageLegend": "Language",
-    "sessionExpired": "Your session has ended. Please log in again.",
+    "sessionExpired": "You've been logged out. Log in again.",
     "logout": "Log out",
     "login": {
       "title": "Log in",
@@ -118,17 +121,17 @@
       "backToSignup": "Back to sign up",
       "success": "Your email is confirmed.",
       "signingIn": "Signing you in…",
-      "usernameTaken": "This username was taken before you finished. Go back and choose another one."
+      "usernameTaken": "Someone took this username meanwhile. Go back and choose another."
     }
   },
   "boot": {
     "loading": "Loading your account…",
-    "unavailableTitle": "We can't reach the service",
+    "unavailableTitle": "We can't reach Moein",
     "unavailableBody": "You're still logged in. Try again in a moment."
   },
   "admin": {
     "title": "Admin console",
-    "placeholder": "The admin console comes in a later card.",
+    "placeholder": "The admin console is coming soon.",
     "signedInAs": "Signed in as {{username}}"
   },
   "nav": {
@@ -156,7 +159,7 @@
   },
   "notFound": {
     "title": "Page not found",
-    "body": "The link may have changed or the page was removed. Check the address or go back home.",
+    "body": "The link may have changed or the page was removed.",
     "backHome": "Back to home"
   },
   "errorPage": {
@@ -189,7 +192,7 @@
     "lectureCount_other": "{{count}} lectures",
     "empty": {
       "title": "No courses yet",
-      "body": "Add your courses to organise your lectures, get summaries and practise with quizzes.",
+      "body": "Add a course, then upload its lectures to get a summary of each.",
       "action": "Add a new course"
     },
     "card": {
@@ -216,9 +219,7 @@
       "updated": "Changes to “{{name}}” saved."
     },
     "delete": {
-      "title": "Delete “{{name}}”?",
-      "body": "All its lectures and their files will be deleted permanently. This can't be undone.",
-      "confirm": "Delete course permanently",
+      "body": "All its lectures and their files will be deleted. You can't get them back.",
       "done": "Course “{{name}}” deleted."
     }
   },
@@ -248,7 +249,7 @@
     "deleteLabel": "Delete {{name}}",
     "empty": {
       "title": "No lectures yet",
-      "body": "Upload a PDF, Word or PowerPoint file. We'll process it so you can read its summary and ask about it."
+      "body": "Upload a PDF, Word or PowerPoint file to get its summary."
     },
     "upload": {
       "action": "Upload lecture",
@@ -261,10 +262,10 @@
       "submit": "Upload",
       "progressLabel": "Uploading {{name}}",
       "sending": "Uploading…",
-      "saving": "File sent. The server is saving it…",
-      "done": "“{{name}}” uploaded. Processing has started.",
-      "unknown": "We couldn't confirm whether “{{name}}” was saved. The list has been refreshed: check it before uploading again.",
-      "cancelledAfterSend": "Upload of “{{name}}” cancelled. The server may still have saved it: check the list.",
+      "saving": "Sent. Saving…",
+      "done": "“{{name}}” uploaded. Its summary is being prepared.",
+      "unknown": "We couldn't confirm that “{{name}}” was saved. Check the list before uploading it again.",
+      "cancelledAfterSend": "Upload cancelled, but “{{name}}” may have been saved. Check the list.",
       "leaveWarning": "An upload is in progress. Leaving this page cancels it.",
       "stay": "Stay",
       "leave": "Leave"
@@ -277,9 +278,11 @@
       "done": "Renamed to “{{name}}”."
     },
     "delete": {
-      "done": "“{{name}}” deleted.",
+      "confirmBody": "The lecture and its file will be deleted.",
+      "pending": "Deleting “{{name}}”…",
+      "done": "“{{name}}” deleted",
       "undo": "Undo",
-      "failed": "Couldn't delete “{{name}}”. {{reason}}"
+      "failed": "We couldn't delete “{{name}}”. Try again in a moment."
     },
     "announce": {
       "ready": "“{{name}}” is ready.",
@@ -294,6 +297,7 @@
   },
   "lecture": {
     "back": "Back to {{name}}",
+    "backTo": "Back to",
     "loading": "Loading the lecture…",
     "loadError": "Couldn’t load this lecture.",
     "notFound": {
@@ -320,12 +324,12 @@
       "thumbnail": "First page of {{name}}",
       "preparing": "Preparing the preview…",
       "tooLarge": "This file is large, so it isn’t previewed automatically.",
-      "unreadable": "We can’t show this PDF. It may be damaged or password-protected. You can still download it.",
+      "unreadable": "We can’t show this file, but you can download it.",
       "previewFailed": "Couldn’t load the preview. {{reason}}",
       "noPreview": "There is no preview for this file type. Download it to open it.",
       "missing": {
         "title": "The file is missing",
-        "body": "The server can’t find this lecture’s file. Delete the lecture and upload it again."
+        "body": "We can’t find this lecture’s file. Delete it and upload it again."
       }
     },
     "viewer": {
@@ -342,10 +346,10 @@
     },
     "summary": {
       "title": "Summary",
-      "processing": "The summary is being prepared. This can take a few minutes. You can leave this page and come back later.",
-      "checkFailed": "We couldn’t check whether the summary is ready. Use “Check again” to try now.",
-      "failed": "We couldn’t process this file, so it has no summary. Delete the lecture and upload it again.",
-      "pending": "This lecture wasn’t processed, so it has no summary. Delete it and upload it again to get one.",
+      "processing": "The summary is being prepared and can take a few minutes. You can come back later.",
+      "checkFailed": "We couldn’t check the summary. Select “Check again”.",
+      "failed": "We couldn’t summarise this file. Delete the lecture and upload it again.",
+      "pending": "This lecture has no summary. Delete it and upload it again.",
       "loading": "Loading the summary…",
       "loadError": "Couldn’t load the summary.",
       "empty": "The summary is empty.",

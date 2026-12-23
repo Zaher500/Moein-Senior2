@@ -68,7 +68,11 @@ export function AccountMenu() {
           {initial}
         </span>
         {/* Name from content (visible username first, then a hidden label), so it matches what is seen. */}
-        <span className="hidden max-w-40 truncate-text text-label-lg sm:inline">{user.username}</span>{' '}
+        {/* Plain spans, not NameText: the shell chunk would share it with the pages and split it into
+            its own request (+150 ms LCP, measured). Same effect: cut at the name's own end, UI alignment. */}
+        <span dir="auto" className="hidden max-w-40 truncate-text text-label-lg text-align-match-parent sm:inline">
+          {user.username}
+        </span>{' '}
         <span className="sr-only">{t('shell.accountMenu')}</span>
         <Icon name="expandMore" size={18} className={open ? 'rotate-180' : undefined} />
       </button>
@@ -79,9 +83,11 @@ export function AccountMenu() {
           className="absolute end-0 top-full z-30 mt-2 flex w-60 flex-col gap-1 rounded-md border border-outline-variant bg-surface p-2 shadow-overlay"
         >
           <p className="px-3 pt-1.5 pb-2 text-label-lg text-on-surface">
-            <span className="block truncate-text">{user.username}</span>
-            <span className="block truncate-text text-body-sm text-on-surface-variant">
-              <bdi>{user.email}</bdi>
+            <span dir="auto" className="block truncate-text text-align-match-parent">
+              {user.username}
+            </span>
+            <span dir="ltr" className="block truncate-text text-body-sm text-on-surface-variant text-align-match-parent">
+              {user.email}
             </span>
           </p>
           <div className="border-t border-outline-variant" />

@@ -163,8 +163,9 @@ describe('Course page: edit and delete the course', () => {
     const { course } = seed([{ lecture_name: 'Indexing' }]);
     const { router } = await openCourse(course.course_id);
     await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name: 'Indexing' }) }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
     await user.click(screen.getByRole('button', { name: t('courses.card.deleteLabel', { name: 'Databases' }) }));
-    await user.click(screen.getByRole('button', { name: t('courses.delete.confirm') }));
+    await user.click(screen.getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/courses'));
     expect(storedCourses()).toHaveLength(0);
     expect(deletes).toEqual([]);
@@ -488,20 +489,46 @@ describe('Course page: processing status', () => {
   });
 });
 
-describe('Course page: delete with undo', () => {
+describe('Course page: delete (confirm, then undo, then what the server says)', () => {
+  /** Delete button of the row, then "Delete" in the confirmation. */
   async function deleteRow(name: string, user = userEvent.setup()) {
     await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name }) }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
   }
   const undoButtons = () => screen.queryAllByRole('button', { name: t('lectures.delete.undo') });
+  const toastOf = (text: string) => screen.getByText(text).closest('[data-toast]') as HTMLElement;
+  const toasts = () => document.querySelectorAll('[data-toast]');
 
-  it('hides the lecture at once; Undo brings it back and nothing is deleted', async () => {
+  it('asks first, with the name and what will be lost; Cancel (focused) keeps it and sends nothing', async () => {
+    const user = userEvent.setup();
+    const deletes = watchLectureDeletes();
+    const { course } = seed([{ lecture_name: 'Indexing' }]);
+    await openCourse(course.course_id);
+    await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name: 'Indexing' }) }));
+    const dialog = screen.getByRole('alertdialog', { name: t('common.deleteTitle', { name: 'Indexing' }) });
+    expect(within(dialog).getByText(t('lectures.delete.confirmBody'))).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Indexing' })).toBeInTheDocument();
+    expect(toasts()).toHaveLength(0);
+    await delay(30);
+    expect(deletes).toEqual([]);
+  });
+
+  it('after confirming: hidden at once, "Deleting…" with a filled Undo and a countdown; Undo brings it back and nothing is deleted', async () => {
     const deletes = watchLectureDeletes();
     const { course } = seed([{ lecture_name: 'Indexing' }, { lecture_name: 'Joins' }]);
     await openCourse(course.course_id);
     await deleteRow('Indexing');
     expect(screen.queryByRole('link', { name: 'Indexing' })).not.toBeInTheDocument();
     expect(screen.getByText('1 lecture')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: t('lectures.title') })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: t('lectures.title') })).toHaveFocus());
+    const toast = toastOf(t('lectures.delete.pending', { name: 'Indexing' }));
+    expect(within(toast).getByTestId('toast-countdown')).toBeInTheDocument();
+    // Focus went back to the list (by code, after a click): that must not pause the countdown.
+    expect(toast.closest('[data-toast]')).not.toHaveAttribute('data-paused');
+    expect(within(toast).getByRole('button', { name: t('lectures.delete.undo') }).className).toContain('bg-primary');
     await userEvent.click(undoButtons()[0]);
     expect(screen.getByRole('link', { name: 'Indexing' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('link', { name: 'Indexing' })).toHaveFocus());
@@ -509,21 +536,43 @@ describe('Course page: delete with undo', () => {
     expect(deletes).toEqual([]);
   });
 
-  it('sends the DELETE when the toast expires', async () => {
+  it('nothing says "deleted" before the server confirms: after 10 s the same toast follows the DELETE, then says deleted', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const deletes = watchLectureDeletes();
+    let release = () => {};
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.delete('*/api/courses/:courseId/lectures/:lectureId/delete/', async () => {
+        await answered;
+        return undefined; // then the in-memory service deletes it
+      }),
+    );
     const { course, lectures } = seed([{ lecture_name: 'Indexing' }]);
     await openCourse(course.course_id);
     await deleteRow('Indexing', userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
-    await act(() => vi.advanceTimersByTimeAsync(5_900));
+    const pending = t('lectures.delete.pending', { name: 'Indexing' });
+    const done = t('lectures.delete.done', { name: 'Indexing' });
+
+    await act(() => vi.advanceTimersByTimeAsync(9_900));
     expect(deletes).toEqual([]);
     await act(() => vi.advanceTimersByTimeAsync(200));
     await waitFor(() => expect(deletes).toEqual([lectures[0].lecture_id]));
+    // Sent, not answered: still "Deleting…", no Undo, no countdown, and no "deleted" anywhere.
+    const toast = toastOf(pending);
+    expect(undoButtons()).toHaveLength(0);
+    expect(within(toast).queryByTestId('toast-countdown')).not.toBeInTheDocument();
+    expect(screen.queryByText(done)).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(15_000)); // no auto-close while it is on its way (the request's own timeout is 20 s)
+    expect(screen.getByText(pending)).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText(done)).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1); // the same toast, changed in place
     await waitFor(() => expect(storedLectures()).toHaveLength(0));
     expect(await screen.findByText(t('lectures.empty.title'))).toBeInTheDocument();
   });
 
-  it('sends the DELETE when the toast is closed with its X, or pushed out by newer toasts', async () => {
+  it('closing the toast with its X, or a newer toast pushing it out, sends the DELETE at once', async () => {
     const deletes = watchLectureDeletes();
     const { course, lectures } = seed([1, 2, 3, 4, 5].map((n) => ({ lecture_name: `L${n}` })));
     await openCourse(course.course_id);
@@ -537,14 +586,14 @@ describe('Course page: delete with undo', () => {
     expect(undoButtons()).toHaveLength(3);
   });
 
-  it('several deletes: each has its own undo', async () => {
+  it('several deletes: each has its own toast and undo', async () => {
     const deletes = watchLectureDeletes();
     const { course } = seed([{ lecture_name: 'L1' }, { lecture_name: 'L2' }]);
     await openCourse(course.course_id);
     await deleteRow('L1');
     await deleteRow('L2');
     expect(undoButtons()).toHaveLength(2);
-    await userEvent.click(within(screen.getByText(t('lectures.delete.done', { name: 'L2' })).parentElement!).getByRole('button', { name: t('lectures.delete.undo') }));
+    await userEvent.click(within(toastOf(t('lectures.delete.pending', { name: 'L2' }))).getByRole('button', { name: t('lectures.delete.undo') }));
     expect(screen.getByRole('link', { name: 'L2' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'L1' })).not.toBeInTheDocument();
     expect(deletes).toEqual([]);
@@ -566,7 +615,7 @@ describe('Course page: delete with undo', () => {
     expect(undoButtons()).toHaveLength(1);
   });
 
-  it('503 (search down): the lecture comes back with an error and Retry', async () => {
+  it('503 (search down): the same toast says it failed, with Retry; the lecture comes back; Retry deletes it', async () => {
     const { course, lectures } = seed([{ lecture_name: 'Indexing' }]);
     let ragDown = true;
     server.use(
@@ -574,28 +623,42 @@ describe('Course page: delete with undo', () => {
     );
     await openCourse(course.course_id);
     await deleteRow('Indexing');
-    await userEvent.click(screen.getByRole('button', { name: t('common.dismiss') }));
-    const error = await screen.findByText(
-      t('lectures.delete.failed', { name: 'Indexing', reason: t('errors.deleteSearchUnavailable') }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: t('common.dismiss') })); // "delete now"
+    const error = await screen.findByText(t('lectures.delete.failed', { name: 'Indexing' }));
     expect(error.closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.queryByText(t('lectures.delete.done', { name: 'Indexing' }))).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Indexing' })).toBeInTheDocument();
     expect(storedLectures()).toHaveLength(1);
 
     ragDown = false;
-    await userEvent.click(within(error.parentElement!).getByRole('button', { name: t('common.retry') }));
+    await userEvent.click(within(toastOf(t('lectures.delete.failed', { name: 'Indexing' }))).getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText(t('lectures.delete.done', { name: 'Indexing' }))).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1); // Retry changed the same toast
     await waitFor(() => expect(storedLectures()).toHaveLength(0));
     expect(screen.queryByRole('link', { name: 'Indexing' })).not.toBeInTheDocument();
     expect(storedLectures().map((l) => l.lecture_id)).not.toContain(lectures[0].lecture_id);
   });
 
-  it('ending the session during the window cancels the delete', async () => {
+  it('a failure after the window: the waiting toast turns into the error in place', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.use(http.delete('*/api/courses/:courseId/lectures/:lectureId/delete/', () => HttpResponse.json(RAG_DOWN, { status: 503 })));
+    const { course } = seed([{ lecture_name: 'Indexing' }]);
+    await openCourse(course.course_id);
+    await deleteRow('Indexing', userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(await screen.findByText(t('lectures.delete.failed', { name: 'Indexing' }))).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: t('common.retry') })).toBeInTheDocument();
+  });
+
+  it('ending the session during the window cancels the delete and closes its toast', async () => {
     const deletes = watchLectureDeletes();
     const { course } = seed([{ lecture_name: 'Indexing' }]);
     await openCourse(course.course_id);
     await deleteRow('Indexing');
     act(() => signOut());
     expect(undoButtons()).toHaveLength(0);
+    expect(screen.queryByText(t('lectures.delete.pending', { name: 'Indexing' }))).not.toBeInTheDocument();
     await delay(30);
     expect(deletes).toEqual([]);
     expect(storedLectures()).toHaveLength(1);

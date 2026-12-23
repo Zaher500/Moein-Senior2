@@ -2,6 +2,9 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { describeError } from '../../shared/api/messages';
+import { cn } from '../../shared/lib/cn';
+import { useAddedIds } from '../../shared/lib/useAddedIds';
+import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
@@ -27,13 +30,22 @@ export function MyCoursesPage() {
   const addButton = useRef<HTMLButtonElement>(null);
   const emptyAddButton = useRef<HTMLButtonElement>(null);
   const isEmpty = courses.data?.length === 0;
+  // A course added while the page is open fades in; the first list does not.
+  const addedCards = useAddedIds(courses.data?.map((c) => c.course_id));
+  // Content that replaces the loading skeleton fades in (content from the cache does not).
+  const contentEnter = useContentEnter(!!courses.data);
   const close = () => setDialog(null);
 
   // Data first: a failed background refetch keeps showing the courses we already have.
   let content;
   if (isEmpty) {
     content = (
-      <div className="flex flex-col items-center gap-4 rounded-md border border-outline-variant bg-surface p-8 text-center sm:p-12">
+      <div
+        className={cn(
+          'flex flex-col items-center gap-4 rounded-md border border-outline-variant bg-surface p-8 text-center sm:p-12',
+          contentEnter,
+        )}
+      >
         <span className="flex size-14 items-center justify-center rounded-full bg-surface-container text-on-surface-variant">
           <Icon name="libraryBooks" size={28} />
         </span>
@@ -46,9 +58,9 @@ export function MyCoursesPage() {
     );
   } else if (courses.data) {
     content = (
-      <ul className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <ul className={cn('grid grid-cols-1 gap-6 md:grid-cols-2', contentEnter)}>
         {courses.data.map((course) => (
-          <li key={course.course_id} className="flex">
+          <li key={course.course_id} className={cn('flex', addedCards.has(course.course_id) && 'item-enter')}>
             <CourseCard
               course={course}
               onEdit={() => setDialog({ kind: 'edit', course })}

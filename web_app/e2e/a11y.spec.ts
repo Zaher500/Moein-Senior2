@@ -72,7 +72,7 @@ const CASES: PageCase[] = [
     },
     setup: async (page, lang) => {
       await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
-      await page.getByRole('button', { name: locales[lang].courses.delete.confirm }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
       await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText(locales[lang].errors.deleteSearchUnavailable);
     },
   },
@@ -116,6 +116,7 @@ const CASES: PageCase[] = [
     setup: async (page, lang) => {
       const name = sampleLectures(lang, '')[1].lecture_name;
       await page.getByRole('button', { name: locales[lang].lectures.deleteLabel.replace('{{name}}', name) }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
       await expect(page.getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
     },
   },

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   expectTruncatedTextFits,
   locales,
@@ -64,10 +64,11 @@ test('delete + undo: the lecture comes back and nothing is deleted', async ({ pa
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const name = sampleLectures('en', '')[1].lecture_name;
   await page.getByRole('button', { name: fill(en.lectures.deleteLabel, name) }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: en.common.delete }).click();
   await expect(page.getByRole('link', { name, exact: true })).toBeHidden();
   await page.getByRole('button', { name: en.lectures.delete.undo }).click();
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
-  await page.waitForTimeout(7_000); // past the undo window
+  await page.waitForTimeout(11_000); // past the 10 s undo window
   expect(state.deletes).toEqual([]);
 });
 
@@ -75,10 +76,11 @@ test('delete + expiry: the DELETE is sent when the toast closes', async ({ page 
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const target = sampleLectures('en', '')[1];
   await page.getByRole('button', { name: fill(en.lectures.deleteLabel, target.lecture_name) }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: en.common.delete }).click();
   await page.mouse.move(0, 0); // not over the toast (hover pauses it)
   await expect(page.getByRole('button', { name: en.lectures.delete.undo })).toBeVisible();
   expect(state.deletes).toEqual([]);
-  await expect(page.getByRole('button', { name: en.lectures.delete.undo })).toBeHidden({ timeout: 8_000 });
+  await expect(page.getByRole('button', { name: en.lectures.delete.undo })).toBeHidden({ timeout: 12_000 });
   await expect.poll(() => state.deletes).toEqual([target.lecture_id]);
   await page.reload();
   await expect(page.getByRole('link', { name: sampleLectures('en', '')[0].lecture_name, exact: true })).toBeVisible();
@@ -132,3 +134,95 @@ for (const lang of ['ar', 'en'] as const) {
     await expectTruncatedTextFits(page, 2);
   });
 }
+
+// A name in the other script than the page (an English name in the Arabic UI, or the reverse)
+// follows its own direction: its first letter stays visible and the "…" comes at its end.
+async function clipping(page: Page, name: string, within: Page | Locator = page) {
+  const el = within.locator('.truncate-text', { hasText: name }).first();
+  await expect(el).toBeVisible();
+  return el.evaluate((node) => {
+    const text = node.firstChild!;
+    const box = node.getBoundingClientRect();
+    const charRect = (i: number) => {
+      const range = document.createRange();
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      return range.getBoundingClientRect();
+    };
+    const first = charRect(0);
+    const last = charRect((text.textContent ?? '').length - 1);
+    const style = getComputedStyle(node);
+    const inside = (r: DOMRect) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    return { direction: style.direction, ellipsis: style.textOverflow, truncated: node.scrollWidth > node.clientWidth, firstVisible: inside(first), lastVisible: inside(last) };
+  });
+}
+
+const LONG_EN = 'Microservices architecture and distributed systems design patterns';
+const LONG_AR = 'مقدمة شاملة في معمارية الخدمات المصغرة وأنماط تصميم الأنظمة الموزعة';
+
+test.describe('long names in the other script, at 375 px', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  for (const [lang, name, direction] of [['ar', LONG_EN, 'ltr'], ['en', LONG_AR, 'rtl']] as const) {
+    test(`${lang} UI: a course card's lecture name keeps its first letter`, async ({ page }) => {
+      const api = await mockApi(page);
+      const courses = sampleCourses(lang);
+      courses[0].lectures[0].lecture_name = name;
+      mockCourses(api, courses);
+      await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
+      await page.goto('/courses');
+      expect(await clipping(page, name)).toEqual({ direction, ellipsis: 'ellipsis', truncated: true, firstVisible: true, lastVisible: false });
+    });
+  }
+
+  test('ar UI: the back link on the lecture page keeps the English course name readable', async ({ page }) => {
+    const api = await mockApi(page);
+    const courses = mockCourses(api, sampleCourses('ar'));
+    const course = courses.courses[0];
+    course.course_name = LONG_EN;
+    const [first] = sampleLectures('ar', course.course_id);
+    mockLectures(api, courses, [first]);
+    await prepare(page, { lang: 'ar', theme: 'light', token: makeToken('sara') });
+    await page.goto(`/courses/${course.course_id}/lectures/${first.lecture_id}`);
+    const back = page.getByRole('link', { name: fill(locales.ar.lecture.back, LONG_EN) });
+    await expect(back).toBeVisible();
+    await expect(back).toContainText(locales.ar.lecture.backTo);
+    expect(await clipping(page, LONG_EN)).toEqual({ direction: 'ltr', ellipsis: 'ellipsis', truncated: true, firstVisible: true, lastVisible: false });
+  });
+});
+
+test.describe('account menu: user text in the other script, at 1440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('ar UI: a long English username and email are cut at their own end, in the bar and in the menu', async ({ page }) => {
+    const username = 'a_rather_long_english_student_username_2026';
+    const email = `${username}@example.com`;
+    const api = await mockApi(page);
+    mockCourses(api, sampleCourses('ar'));
+    await prepare(page, { lang: 'ar', theme: 'light', token: makeToken(username) });
+    await page.goto('/courses');
+    const cut = { direction: 'ltr', ellipsis: 'ellipsis', truncated: true, firstVisible: true, lastVisible: false };
+    const button = page.getByRole('button', { name: new RegExp(locales.ar.shell.accountMenu) });
+    expect(await clipping(page, username, button)).toEqual(cut);
+    await button.click();
+    const menu = page.locator(`#${await button.getAttribute('aria-controls')}`);
+    expect(await clipping(page, username, menu)).toEqual(cut);
+    expect(await clipping(page, email, menu)).toEqual(cut);
+  });
+
+  test('ar UI: a short email (left to right) still lines up on the right, like the rest of the menu', async ({ page }) => {
+    const api = await mockApi(page);
+    mockCourses(api, sampleCourses('ar'));
+    await prepare(page, { lang: 'ar', theme: 'light', token: makeToken('sara') });
+    await page.goto('/courses');
+    const button = page.getByRole('button', { name: new RegExp(locales.ar.shell.accountMenu) });
+    await button.click();
+    const email = page.locator(`#${await button.getAttribute('aria-controls')}`).locator('[dir="ltr"]', { hasText: 'sara@example.com' });
+    const gap = await email.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Math.round(node.getBoundingClientRect().right - range.getBoundingClientRect().right);
+    });
+    expect(gap).toBe(0);
+  });
+});

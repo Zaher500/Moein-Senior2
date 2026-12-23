@@ -101,6 +101,11 @@
 
 @layer base {
   html {
+    /* The vertical scrollbar is always there (an empty track on a short page): a short and a long
+       page have the same width, so nothing moves sideways when moving between them or while a
+       skeleton turns into content. (scrollbar-gutter: stable does not reserve the root's space in
+       Chromium, measured; with overlay scrollbars, as on phones, this changes nothing.) */
+    overflow-y: scroll;
     background-color: var(--color-background);
     color: var(--color-on-surface);
     font-family: var(--font-sans);
@@ -118,9 +123,16 @@
   }
 }
 
-/* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). */
+/* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). Its
+   scrollbar goes away, so the same width is kept as padding (Dialog measures it into
+   --scrollbar-gap; the root scrollbar is on the right in LTR and RTL alike), and toasts anchored
+   to the right keep their place too. */
 html:has(dialog:modal) {
   overflow: hidden;
+  padding-right: var(--scrollbar-gap, 0px);
+}
+html:has(dialog:modal) .toast-region {
+  margin-right: var(--scrollbar-gap, 0px);
 }
 
 /* Same ring for controls whose real input is visually hidden (segmented control). */
@@ -146,6 +158,16 @@ html:has(dialog:modal) {
   margin-block: -0.3em;
 }
 
+/* Text with its own dir (an English name in the Arabic UI) keeps the alignment of the surrounding
+   UI. Chromium supports only the prefixed value (measured: CSS.supports('text-align',
+   'match-parent') is false), so it is the fallback. */
+@utility text-align-match-parent {
+  text-align: match-parent;
+  @supports not (text-align: match-parent) {
+    text-align: -webkit-match-parent;
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -154,6 +176,57 @@ html:has(dialog:modal) {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/*
+ * Motion system (README, Motion). Only opacity and transform; nothing waits for an animation.
+ * Enter: CSS here (follows the OS reduce-motion setting through the tokens and the rule at the
+ * end). Exit: a fading copy of the removed element (shared/lib/exitGhost.ts). Page changes: Web
+ * Animations (shared/lib/usePageEnter.ts).
+ */
+
+/* Undo countdown in a toast: shrinks towards the inline start, so towards the right in RTL. The
+   toast's timer animates it (Web Animations), so the bar and the time left always agree. */
+.toast-countdown {
+  transform-origin: left;
+}
+[dir='rtl'] .toast-countdown {
+  transform-origin: right;
+}
+
+/* Native modal dialogs and their scrim fade and rise in. */
+dialog[open] {
+  animation: dialog-in var(--motion-enter) var(--ease-enter);
+}
+dialog[open]::backdrop {
+  animation: scrim-in var(--motion-enter) var(--ease-enter);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+}
+
+/* A list item that was added while the list was on screen (new course, uploaded lecture, undo). */
+.item-enter {
+  animation: item-in var(--motion-enter) var(--ease-enter);
+}
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* Content replacing a loading skeleton (not content shown at once from the cache). */
+.content-enter {
+  animation: content-in var(--motion-enter) var(--ease-enter);
+}
+@keyframes content-in {
+  from {
+    opacity: 0;
   }
 }
 

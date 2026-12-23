@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { NameText } from '../../shared/ui/NameText';
 import type { CourseSummary } from './api';
 import { countHidden, pendingDeletes } from './pendingDeletes';
 
@@ -51,7 +52,7 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
               {previews.map((lecture) => (
                 <li key={lecture.lecture_id} className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
-                  <span className="truncate-text">{lecture.lecture_name}</span>
+                  <NameText>{lecture.lecture_name}</NameText>
                 </li>
               ))}
             </ul>

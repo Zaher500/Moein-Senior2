@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { cn } from '../../shared/lib/cn';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import type { CourseLecture } from './api';
@@ -15,6 +16,7 @@ interface LectureRowProps {
   onCheckAgain: () => void;
   onRename: () => void;
   onDelete: () => void;
+  className?: string;
 }
 
 /**
@@ -22,14 +24,14 @@ interface LectureRowProps {
  * actions, each on its own line, the same for every status. From xl: one row.
  * The name and "Open" both open the lecture, whatever its status.
  */
-export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, onRename, onDelete }: LectureRowProps) {
+export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, onRename, onDelete, className }: LectureRowProps) {
   const { t } = useTranslation();
   const name = lecture.lecture_name;
   const url = `/courses/${courseId}/lectures/${lecture.lecture_id}`;
   const hint = statusHintKey(status);
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:gap-4">
+    <li className={cn('flex flex-col gap-3 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:gap-4', className)}>
       <div className="min-w-0 flex-1">
         <Link
           to={url}

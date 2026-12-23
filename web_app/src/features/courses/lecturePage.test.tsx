@@ -158,12 +158,27 @@ describe('Lecture page: states', () => {
     expect(mediaRequests(seen)).toEqual([]);
   });
 
+  it('Delete asks first; Cancel keeps the lecture and sends nothing', async () => {
+    const { lectures } = seed([{ lecture_name: 'Normal forms' }]);
+    const { router } = await open(pageUrl(lectures[0]));
+    await userEvent.click(await screen.findByRole('button', { name: t('courses.card.delete') }));
+    const dialog = screen.getByRole('alertdialog', { name: t('common.deleteTitle', { name: 'Normal forms' }) });
+    expect(within(dialog).getByText(t('lectures.delete.confirmBody'))).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(pageUrl(lectures[0]));
+    expect(screen.queryByText(t('lectures.delete.pending', { name: 'Normal forms' }))).not.toBeInTheDocument();
+    expect(storedLectures()).toHaveLength(1);
+  });
+
   it('Delete returns to the course page with the undo toast; the lecture page meanwhile says "being deleted" with Undo', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms' }, { lecture_name: 'Joins' }]);
     const { router } = await open(pageUrl(lectures[0]));
     await userEvent.click(await screen.findByRole('button', { name: t('courses.card.delete') }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/courses/${lectures[0].course_id}`));
-    expect(await screen.findByText(t('lectures.delete.done', { name: 'Normal forms' }))).toBeInTheDocument();
+    expect(await screen.findByText(t('lectures.delete.pending', { name: 'Normal forms' }))).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Normal forms' })).not.toBeInTheDocument();
 
     await act(() => router.navigate(pageUrl(lectures[0])));
@@ -172,7 +187,7 @@ describe('Lecture page: states', () => {
     const banner = screen.getByText(t('lecture.deleting.title', { name: 'Normal forms' })).closest('[role="status"]') as HTMLElement;
     await userEvent.click(within(banner).getByRole('button', { name: t('lectures.delete.undo') }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Normal forms' })).toBeInTheDocument();
-    expect(screen.queryByText(t('lectures.delete.done', { name: 'Normal forms' }))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('lectures.delete.pending', { name: 'Normal forms' }))).not.toBeInTheDocument();
     expect(storedLectures()).toHaveLength(2);
   });
 
@@ -328,6 +343,27 @@ describe('Lecture page: summary', () => {
     await userEvent.click(await screen.findByRole('button', { name: t('lecture.summary.export.word') }));
     expect(await screen.findByText(t('lecture.summary.export.failed', { reason: t('errors.summaryNotReady') }))).toBeInTheDocument();
     expect(saved).toEqual([]);
+  });
+});
+
+describe('Lecture page: motion', () => {
+  it('a deep link loads with no fade; the same page reached inside the app fades its new content in', async () => {
+    const { lectures } = seed([{ lecture_name: 'Joins' }, { lecture_name: 'Indexes' }]);
+    setStoredSummary(lectures[0].lecture_id, '## Overview\n\nInner and outer joins.');
+    setStoredSummary(lectures[1].lecture_id, '## B+ trees\n\nHow an index is stored.');
+    const user = userEvent.setup();
+    await open(pageUrl(lectures[0]));
+    // The Markdown chunk loads lazily; cold (first test in the run) it can take over a second.
+    expect(await screen.findByRole('heading', { level: 4, name: 'Overview' }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(document.querySelector('.content-enter')).toBeNull();
+
+    await user.click(screen.getByRole('link', { name: t('lecture.back', { name: 'Databases' }) }));
+    await user.click(await screen.findByRole('link', { name: 'Indexes' }));
+    const summary = await screen.findByRole('heading', { level: 4, name: 'B+ trees' });
+    // The summary replaced a skeleton after an in-app navigation: it fades in.
+    expect(summary.closest('.content-enter')).not.toBeNull();
+    // The lecture list was already loaded (no skeleton): the header does not fade.
+    expect(screen.getByRole('heading', { level: 2, name: 'Indexes' }).closest('.content-enter')).toBeNull();
   });
 });
 

@@ -36,7 +36,9 @@ export function buttonClass({
   className,
 }: { variant?: Variant; size?: Size; fullWidth?: boolean; className?: string } = {}) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-md transition-[opacity,background-color] duration-(--motion-state) ease-state',
+    // Press feedback: a slight shrink (120 ms), off when the OS asks for less motion.
+    'inline-flex items-center justify-center gap-2 rounded-md transition-[opacity,background-color,transform] duration-(--motion-state) ease-state',
+    'motion-safe:not-disabled:active:scale-[0.98]',
     'disabled:cursor-not-allowed disabled:opacity-60',
     variants[variant],
     sizes[size],

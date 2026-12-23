@@ -7,10 +7,13 @@ import { describeError } from '../../shared/api/messages';
 import { Banner } from '../../shared/ui/Banner';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { cn } from '../../shared/lib/cn';
+import { useContentEnter } from '../../shared/lib/usePageEnter';
+import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import type { LectureStatus } from './api';
-import { BackLinkTo } from './CoursePage';
+import { BackLabel, BackLinkTo } from './CoursePage';
 import { COURSE_PAGE_CLASS } from './layout';
 import { LectureFileCard } from './LectureFileCard';
 import { canCheckAgain, LectureStatusChip, rowStatusOf } from './LectureStatusChip';
@@ -46,6 +49,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
   const removeLecture = useLectureDelete();
   const [renaming, setRenaming] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Content that replaces the loading skeleton fades in (content from the cache does not).
+  const contentEnter = useContentEnter(!!query.data);
   const [announcement, setAnnouncement] = useState('');
   // The PDF thumbnail waits for the summary (SummaryPanel says when it has settled).
   const [summarySettled, setSummarySettled] = useState(false);
@@ -62,7 +68,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   );
 
   const courseMissing = isApiError(query.error) && query.error.status === 404 && !query.data;
-  if (!validIds || courseMissing) return <LectureNotFound backTo="/courses" backLabel={t('course.back')} />;
+  if (!validIds || courseMissing) return <LectureNotFound backTo="/courses" label={t('course.back')} />;
 
   if (!query.data) {
     return (
@@ -102,7 +108,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
 
   const course = query.data.course;
   const courseUrl = `/courses/${courseId}`;
-  const back = <BackLinkTo to={courseUrl}>{t('lecture.back', { name: course.course_name })}</BackLinkTo>;
+  const backProps = { label: t('lecture.backTo'), name: course.course_name, fullLabel: t('lecture.back', { name: course.course_name }) };
+  const back = <BackLinkTo to={courseUrl} {...backProps} />;
 
   if (deleting) {
     const undoable = pendingDeletes.isUndoable(lectureId);
@@ -127,7 +134,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   }
 
   // Unknown here: deleted, never existed, or a lecture of another course.
-  if (!lecture) return <LectureNotFound backTo={courseUrl} backLabel={t('lecture.back', { name: course.course_name })} />;
+  if (!lecture) return <LectureNotFound backTo={courseUrl} {...backProps} />;
 
   const status = rowStatusOf(lecture, polling);
   const name = lecture.lecture_name;
@@ -139,7 +146,10 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
 
       <section
         aria-labelledby="lecture-title"
-        className="flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6 sm:flex-row sm:items-start sm:justify-between"
+        className={cn(
+          'flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6 sm:flex-row sm:items-start sm:justify-between',
+          contentEnter,
+        )}
       >
         <div className="min-w-0">
           <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere]">
@@ -165,24 +175,35 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
             variant="ghost"
             size="sm"
             icon="delete"
-            onClick={() => {
-              removeLecture({ courseId, lectureId, lectureName: name });
-              void navigate(courseUrl);
-            }}
+            onClick={() => setConfirmingDelete(true)}
           >
             {t('courses.card.delete')}
           </Button>
         </div>
       </section>
 
-      <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} />
-      <SummaryPanel courseId={courseId} lectureId={lectureId} lectureName={name} status={status} onSettled={() => setSummarySettled(true)} />
+      <div className={cn('flex flex-col gap-6', contentEnter)}>
+        <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} />
+        <SummaryPanel courseId={courseId} lectureId={lectureId} lectureName={name} status={status} onSettled={() => setSummarySettled(true)} />
+      </div>
 
       {/* READY / FAILED found by polling. */}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
 
+      {confirmingDelete && (
+        <ConfirmDeleteDialog
+          name={name}
+          body={t('lectures.delete.confirmBody')}
+          onClose={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            removeLecture({ courseId, lectureId, lectureName: name });
+            void navigate(courseUrl);
+          }}
+        />
+      )}
       {renaming && (
         <RenameLectureDialog
           courseId={courseId}
@@ -199,7 +220,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   );
 }
 
-function LectureNotFound({ backTo, backLabel }: { backTo: string; backLabel: string }) {
+function LectureNotFound({ backTo, label, name, fullLabel }: { backTo: string; label: string; name?: string; fullLabel?: string }) {
   const { t } = useTranslation();
   return (
     <div className={COURSE_PAGE_CLASS}>
@@ -209,8 +230,8 @@ function LectureNotFound({ backTo, backLabel }: { backTo: string; backLabel: str
         </span>
         <h2 className="font-headline text-headline-md text-on-surface">{t('lecture.notFound.title')}</h2>
         <p className="max-w-md text-body-lg text-on-surface-variant">{t('lecture.notFound.body')}</p>
-        <Link to={backTo} className={buttonClass({ className: 'mt-2 max-w-full' })}>
-          <span className="min-w-0 truncate-text">{backLabel}</span>
+        <Link to={backTo} aria-label={name === undefined ? undefined : fullLabel} className={buttonClass({ className: 'mt-2 max-w-full' })}>
+          <BackLabel label={label} name={name} />
         </Link>
       </div>
     </div>

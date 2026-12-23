@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
+import { trackInAppNavigation } from '../shared/lib/usePageEnter';
 import { ADMIN_ROLES, RequireAuth, RequireGuest, RequireRole } from '../features/auth/guards';
 import { PageChunkLoader } from './boot/FullPageLoader';
 import { RouteErrorPage } from './errors/ErrorPage';
@@ -110,5 +111,7 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  return createBrowserRouter(routes);
+  const router = createBrowserRouter(routes);
+  trackInAppNavigation(router);
+  return router;
 }
