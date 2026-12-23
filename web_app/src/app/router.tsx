@@ -70,8 +70,8 @@ export const routes: RouteObject[] = [
                     }),
                 }),
               ),
-              // Course and lecture pages come in the next checkpoints of this card.
-              { path: '/courses/:courseId', handle: handle('nav.courses'), lazy: comingSoon },
+              { path: '/courses/:courseId', handle: handle('nav.courses'), lazy: async () => ({ Component: (await coursesChunk()).CoursePage }) },
+              // The lecture page comes in the next checkpoint of this card.
               { path: '/courses/:courseId/lectures/:lectureId', handle: handle('nav.courses'), lazy: comingSoon },
               {
                 path: SETTINGS_NAV.to,

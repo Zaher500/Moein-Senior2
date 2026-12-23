@@ -1,6 +1,21 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, RAG_DOWN_503, fulfillJson, locales, makeToken, mockApi, mockCourses, prepare, sampleCourses, type Lang, type MockApi, type Theme } from './support';
+import {
+  ADMIN,
+  RAG_DOWN_503,
+  fulfillJson,
+  locales,
+  makeToken,
+  mockApi,
+  mockCourses,
+  mockLectures,
+  prepare,
+  sampleCourses,
+  sampleLectures,
+  type Lang,
+  type MockApi,
+  type Theme,
+} from './support';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -16,6 +31,14 @@ interface PageCase {
   /** Extra API mocks, set before the page loads. */
   mock?: (api: MockApi, lang: Lang) => void;
 }
+
+// The first sample course, with one lecture per status (or none).
+const COURSE_PATH = `/courses/${sampleCourses('en')[0].course_id}`;
+const EMPTY_COURSE_PATH = `/courses/${sampleCourses('en')[3].course_id}`;
+const mockCoursePage = (api: MockApi, lang: Lang) => {
+  const courses = mockCourses(api, sampleCourses(lang));
+  return mockLectures(api, courses, sampleLectures(lang, courses.courses[0].course_id));
+};
 
 const CASES: PageCase[] = [
   { name: 'login', path: '/login' },
@@ -48,6 +71,49 @@ const CASES: PageCase[] = [
       await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
       await page.getByRole('button', { name: locales[lang].courses.delete.confirm }).click();
       await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText(locales[lang].errors.deleteSearchUnavailable);
+    },
+  },
+  {
+    name: 'course page (every status, Stuck after its check)',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await expect(page.getByText(locales[lang].lectures.status.stuck)).toBeVisible();
+    },
+  },
+  { name: 'course page (empty)', path: EMPTY_COURSE_PATH, session: 'student', mock: mockCoursePage },
+  {
+    name: 'course page: upload dialog with an error',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].lectures.upload.action }).click();
+      await page.getByRole('button', { name: locales[lang].lectures.upload.submit, exact: true }).click();
+      await expect(page.getByText(locales[lang].errors.lectureFileMissing)).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: rename dialog with an error',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].lectures.rename.action }).first().click();
+      await page.getByRole('button', { name: locales[lang].lectures.rename.submit }).click();
+      await expect(page.getByText(locales[lang].errors.lectureNameSame)).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: undo toast',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[1].lecture_name;
+      await page.getByRole('button', { name: locales[lang].lectures.deleteLabel.replace('{{name}}', name) }).click();
+      await expect(page.getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
     },
   },
   { name: 'settings', path: '/settings', session: 'student' },

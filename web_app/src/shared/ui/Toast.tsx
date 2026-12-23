@@ -4,6 +4,12 @@ import { Icon, type IconName } from './Icon';
 
 type ToastTone = 'success' | 'error' | 'info';
 
+/**
+ * Why a toast closed: its time ran out, the user closed it (X), the user clicked its action,
+ * a newer toast pushed it out (at most 3 are shown), or code closed it (dismiss with 'cleared').
+ */
+export type ToastCloseReason = 'expired' | 'dismissed' | 'action' | 'replaced' | 'cleared';
+
 export interface ToastOptions {
   message: string;
   tone?: ToastTone;
@@ -11,6 +17,8 @@ export interface ToastOptions {
   action?: { label: string; onClick: () => void };
   /** Auto-close delay. Default 5 s, or 8 s for errors and toasts with an action. */
   durationMs?: number;
+  /** Called once when the toast closes, with the reason. */
+  onClose?: (reason: ToastCloseReason) => void;
 }
 
 interface ToastItem {
@@ -19,11 +27,13 @@ interface ToastItem {
   tone: ToastTone;
   action?: ToastOptions['action'];
   durationMs: number;
+  onClose?: ToastOptions['onClose'];
 }
 
 interface ToastApi {
   show: (options: ToastOptions) => number;
-  dismiss: (id: number) => void;
+  /** Closes a toast; does nothing if it is already gone. */
+  dismiss: (id: number, reason?: ToastCloseReason) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -37,17 +47,30 @@ const toneStyle: Record<ToastTone, { border: string; icon: IconName; iconColor: 
 
 export function ToastProvider({ children, dismissLabel }: { children: ReactNode; dismissLabel: string }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  // The list also lives in a ref, so onClose runs outside React's state updaters (exactly once).
+  const list = useRef<ToastItem[]>([]);
   const nextId = useRef(1);
 
-  const dismiss = useCallback((id: number) => {
-    setToasts((list) => list.filter((t) => t.id !== id));
+  const setList = (next: ToastItem[]) => {
+    list.current = next;
+    setToasts(next);
+  };
+
+  const dismiss = useCallback((id: number, reason: ToastCloseReason = 'dismissed') => {
+    const item = list.current.find((t) => t.id === id);
+    if (!item) return;
+    setList(list.current.filter((t) => t !== item));
+    item.onClose?.(reason);
   }, []);
 
   const show = useCallback((options: ToastOptions) => {
     const id = nextId.current++;
     const tone = options.tone ?? 'info';
     const durationMs = options.durationMs ?? (tone === 'error' || options.action ? 8000 : 5000);
-    setToasts((list) => [...list, { id, message: options.message, tone, action: options.action, durationMs }].slice(-MAX_VISIBLE));
+    const next = [...list.current, { id, message: options.message, tone, action: options.action, durationMs, onClose: options.onClose }];
+    const pushedOut = next.slice(0, -MAX_VISIBLE);
+    setList(next.slice(-MAX_VISIBLE));
+    for (const item of pushedOut) item.onClose?.('replaced');
     return id;
   }, []);
 
@@ -77,14 +100,14 @@ function ToastView({
   dismissLabel,
 }: {
   toast: ToastItem;
-  onDismiss: (id: number) => void;
+  onDismiss: (id: number, reason: ToastCloseReason) => void;
   dismissLabel: string;
 }) {
   // Pause while hovered or focused, so the action stays reachable (WCAG 2.2.1).
   const [paused, setPaused] = useState(false);
   useEffect(() => {
     if (paused) return;
-    const timer = window.setTimeout(() => onDismiss(toast.id), toast.durationMs);
+    const timer = window.setTimeout(() => onDismiss(toast.id, 'expired'), toast.durationMs);
     return () => window.clearTimeout(timer);
   }, [paused, toast.id, toast.durationMs, onDismiss]);
 
@@ -110,7 +133,7 @@ function ToastView({
           type="button"
           onClick={() => {
             toast.action?.onClick();
-            onDismiss(toast.id);
+            onDismiss(toast.id, 'action');
           }}
           className="rounded-sm px-2 py-1 text-label-lg text-primary hover:bg-surface-container"
         >
@@ -119,7 +142,7 @@ function ToastView({
       )}
       <button
         type="button"
-        onClick={() => onDismiss(toast.id)}
+        onClick={() => onDismiss(toast.id, 'dismissed')}
         aria-label={dismissLabel}
         className="rounded-sm p-1 text-on-surface-variant hover:text-on-surface"
       >

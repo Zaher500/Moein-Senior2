@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { connectApiToSession, resetSessionForTests } from '../features/auth/session';
 import { clearPendingSignup } from '../features/auth/pendingSignup';
+import { pendingDeletes } from '../features/courses/pendingDeletes';
 import { resetPreferencesForTests } from '../theme/preferences';
 import { resetCourseDb } from './msw/courses';
 import { server } from './msw/server';
@@ -45,6 +46,7 @@ afterEach(() => {
   cleanup(); // Vitest globals are off, so RTL's auto-cleanup does not register itself.
   server.resetHandlers();
   resetCourseDb();
+  pendingDeletes.cancelAll(); // lecture deletes still in their undo window
   resetSessionForTests();
   clearPendingSignup();
   vi.useRealTimers();

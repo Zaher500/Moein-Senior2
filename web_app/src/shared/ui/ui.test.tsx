@@ -161,4 +161,60 @@ describe('Toast', () => {
     act(() => screen.getByRole('button', { name: 'Dismiss' }).click());
     expect(screen.queryByText('Hello')).not.toBeInTheDocument();
   });
+
+  describe('close reason', () => {
+    function renderApi() {
+      let api!: ReturnType<typeof useToast>;
+      function Grab() {
+        api = useToast();
+        return null;
+      }
+      render(
+        <ToastProvider dismissLabel="Dismiss">
+          <Grab />
+        </ToastProvider>,
+      );
+      return api;
+    }
+
+    it('expired, dismissed, action and cleared, each reported once', () => {
+      vi.useFakeTimers();
+      const api = renderApi();
+      const reasons: string[] = [];
+      const log = (name: string) => (reason: string) => reasons.push(`${name}:${reason}`);
+      let cleared = 0;
+      act(() => {
+        api.show({ message: 'A', durationMs: 1000, onClose: log('A') });
+        api.show({ message: 'B', durationMs: 9000, onClose: log('B') });
+        api.show({ message: 'C', durationMs: 9000, action: { label: 'Undo', onClick: () => {} }, onClose: log('C') });
+      });
+      act(() => vi.advanceTimersByTime(1000));
+      act(() => screen.getAllByRole('button', { name: 'Dismiss' })[0].click());
+      act(() => screen.getByRole('button', { name: 'Undo' }).click());
+      act(() => {
+        cleared = api.show({ message: 'D', onClose: log('D') });
+      });
+      act(() => {
+        api.dismiss(cleared, 'cleared');
+        api.dismiss(cleared, 'cleared'); // already gone: no second call
+      });
+      expect(reasons).toEqual(['A:expired', 'B:dismissed', 'C:action', 'D:cleared']);
+    });
+
+    it('a fourth toast pushes out the oldest with "replaced"', () => {
+      const api = renderApi();
+      const onClose = vi.fn();
+      act(() => {
+        api.show({ message: '1', onClose });
+        api.show({ message: '2' });
+        api.show({ message: '3' });
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => {
+        api.show({ message: '4' });
+      });
+      expect(onClose).toHaveBeenCalledExactlyOnceWith('replaced');
+      expect(screen.queryByText('1')).not.toBeInTheDocument();
+    });
+  });
 });

@@ -208,6 +208,117 @@ export function mockCourses(api: MockApi, initial: MockCourse[] = []) {
   return state;
 }
 
+// ---- Lectures ---------------------------------------------------------------------------------
+
+export type LectureStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
+
+export interface MockLecture {
+  lecture_id: string;
+  course_id: string;
+  lecture_name: string;
+  summary_status: LectureStatus;
+  created_at: string;
+}
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+/** Five lectures of `courseId`, one per status (the last one has been processing for hours: Stuck). */
+export function sampleLectures(lang: Lang, courseId: string): MockLecture[] {
+  const names =
+    lang === 'ar'
+      ? ['مقدمة في هندسة المتطلبات', 'نماذج دورة حياة البرمجيات', 'مخططات UML والتصميم', 'معمارية الخدمات المصغرة', 'اختبار الوحدات والتكامل']
+      : ['Introduction to requirements', 'Software life-cycle models', 'UML diagrams and design', 'Microservices architecture', 'Unit and integration testing'];
+  const rows: Array<[LectureStatus, string]> = [
+    ['READY', new Date(Date.UTC(2026, 10, 2, 9)).toISOString()],
+    ['READY', new Date(Date.UTC(2026, 10, 9, 9)).toISOString()],
+    ['FAILED', new Date(Date.UTC(2026, 10, 16, 9)).toISOString()],
+    ['PROCESSING', minutesAgo(3 * 60)],
+    ['PROCESSING', minutesAgo(1)],
+  ];
+  return rows.map(([status, created], i) => ({
+    lecture_id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    course_id: courseId,
+    lecture_name: names[i],
+    summary_status: status,
+    created_at: created,
+  }));
+}
+
+/**
+ * The course page's endpoints for the courses in `courses` (from mockCourses). `nextStatus` sets
+ * what the next GET /api/lectures/<id>/ answers for a lecture (as the backend flips it to READY).
+ */
+export function mockLectures(api: MockApi, courses: { courses: MockCourse[] }, initial: MockLecture[] = []) {
+  const state = { lectures: initial.map((l) => ({ ...l })), nextStatus: new Map<string, LectureStatus[]>(), deletes: [] as string[] };
+  const parts = (route: Route) => new URL(route.request().url()).pathname.split('/');
+  const full = (l: MockLecture) => {
+    const course = courses.courses.find((c) => c.course_id === l.course_id);
+    return {
+      ...l,
+      student_id: '20000000-0000-4000-8000-000000000001',
+      course_info: { course_id: l.course_id, course_name: course?.course_name ?? '' },
+      updated_at: l.created_at,
+      course_name: course?.course_name ?? '',
+      file_url: null,
+      filename: `${l.lecture_id}.pdf`,
+      has_file: true,
+      file_exists: true,
+      detail_url: `/api/lectures/${l.lecture_id}/`,
+    };
+  };
+
+  api.on('GET /api/courses/:id/lectures/', (route) => {
+    const course = courses.courses.find((c) => c.course_id === parts(route)[3]);
+    if (!course) return json(route, 404, { error: 'Course not found' });
+    const own = state.lectures.filter((l) => l.course_id === course.course_id).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    return json(route, 200, {
+      course: { course_id: course.course_id, course_name: course.course_name, course_teacher: course.course_teacher, created_at: course.created_at, lecture_count: own.length },
+      lectures: own.map(full),
+      count: own.length,
+    });
+  });
+  api.on('POST /api/courses/:id/lectures/upload/', (route) => {
+    const body = route.request().postDataBuffer()?.toString('utf8') ?? '';
+    const name = body.match(/name="lecture_name"\r\n\r\n([^\r]*)/)?.[1] ?? '';
+    const lecture: MockLecture = {
+      lecture_id: `30000000-0000-4000-8000-${String(900 + state.lectures.length).padStart(12, '0')}`,
+      course_id: parts(route)[3],
+      lecture_name: name,
+      summary_status: 'PROCESSING',
+      created_at: new Date().toISOString(),
+    };
+    state.lectures.push(lecture);
+    return json(route, 201, { message: 'Lecture uploaded successfully', lecture: full(lecture), file_saved_as: `${lecture.lecture_id}.pdf` });
+  });
+  api.on('PUT /api/courses/:id/lectures/:lid/update-name/', (route, body) => {
+    const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[5]);
+    if (!lecture) return json(route, 404, { error: 'Lecture not found or access denied' });
+    lecture.lecture_name = String(body.lecture_name ?? '');
+    return json(route, 200, { message: 'Lecture name updated successfully', lecture: full(lecture) });
+  });
+  api.on('DELETE /api/courses/:id/lectures/:lid/delete/', (route) => {
+    const id = parts(route)[5];
+    state.deletes.push(id);
+    const before = state.lectures.length;
+    state.lectures = state.lectures.filter((l) => l.lecture_id !== id);
+    if (state.lectures.length === before) return json(route, 404, { error: 'Lecture not found or access denied' });
+    return json(route, 200, { message: 'Lecture deleted successfully', deleted_lecture: '' });
+  });
+  api.on('GET /api/lectures/:lid/', (route) => {
+    const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[3]);
+    if (!lecture) return json(route, 404, { error: 'Lecture not found or access denied' });
+    const next = state.nextStatus.get(lecture.lecture_id)?.shift();
+    if (next) lecture.summary_status = next;
+    const course = courses.courses.find((c) => c.course_id === lecture.course_id);
+    return json(route, 200, {
+      ...full(lecture),
+      course: { course_id: lecture.course_id, course_name: course?.course_name ?? '', course_teacher: course?.course_teacher ?? '' },
+      file_url: `/api/media/s/${lecture.course_id}/${lecture.lecture_id}.pdf/`,
+    });
+  });
+  return state;
+}
+
 /** The Course service's answer when RAG cannot delete the chunks: nothing was deleted. */
 export const RAG_DOWN_503 = { error: 'Could not remove lecture content from search. Try again.' };
 

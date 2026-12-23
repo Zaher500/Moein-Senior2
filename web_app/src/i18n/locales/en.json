@@ -63,7 +63,14 @@
     "emailRequired": "Email is required.",
     "otpSendFailed": "We couldn't send the verification code. Try again later.",
     "courseNotFound": "This course no longer exists. It may have been deleted.",
-    "deleteSearchUnavailable": "Nothing was deleted: the lecture search service isn't responding right now. Try again shortly."
+    "deleteSearchUnavailable": "Nothing was deleted: the lecture search service isn't responding right now. Try again shortly.",
+    "lectureNotFound": "This lecture no longer exists.",
+    "lectureNameTaken": "Another lecture in this course already has this name.",
+    "lectureNameSame": "This is already the lecture's name.",
+    "lectureFileType": "Choose a PDF, Word (.docx) or PowerPoint (.pptx) file.",
+    "lectureFileEmpty": "This file is empty.",
+    "lectureFileTooLarge": "The file is larger than {{max}} MB.",
+    "lectureFileMissing": "Choose a file to upload."
   },
   "auth": {
     "languageLegend": "Language",
@@ -211,6 +218,70 @@
       "body": "All its lectures and their files will be deleted permanently. This can't be undone.",
       "confirm": "Delete course permanently",
       "done": "Course “{{name}}” deleted."
+    }
+  },
+  "course": {
+    "back": "Back to my courses",
+    "loading": "Loading the course…",
+    "loadError": "Couldn't load this course.",
+    "notFound": {
+      "title": "Course not found",
+      "body": "It may have been deleted, or the link is wrong."
+    }
+  },
+  "lectures": {
+    "title": "Lectures",
+    "uploadedOn": "Uploaded {{date}}",
+    "status": {
+      "processing": "Processing",
+      "ready": "Ready",
+      "failed": "Processing failed",
+      "stuck": "Stuck",
+      "pending": "Not processed",
+      "checkFailed": "Couldn't check the status"
+    },
+    "checkAgain": "Check again",
+    "checkAgainLabel": "Check again for {{name}}",
+    "renameLabel": "Rename {{name}}",
+    "deleteLabel": "Delete {{name}}",
+    "empty": {
+      "title": "No lectures yet",
+      "body": "Upload a PDF, Word or PowerPoint file. We'll process it so you can read its summary and ask about it."
+    },
+    "upload": {
+      "action": "Upload lecture",
+      "title": "Upload a lecture",
+      "file": "Lecture file",
+      "choose": "Choose file",
+      "noFile": "No file chosen",
+      "fileHint": "PDF, Word (.docx) or PowerPoint (.pptx), up to {{max}} MB.",
+      "name": "Lecture name",
+      "submit": "Upload",
+      "progressLabel": "Uploading {{name}}",
+      "sending": "Uploading…",
+      "saving": "File sent. The server is saving it…",
+      "done": "“{{name}}” uploaded. Processing has started.",
+      "unknown": "We couldn't confirm whether “{{name}}” was saved. The list has been refreshed: check it before uploading again.",
+      "cancelledAfterSend": "Upload of “{{name}}” cancelled. The server may still have saved it: check the list.",
+      "leaveWarning": "An upload is in progress. Leaving this page cancels it.",
+      "stay": "Stay",
+      "leave": "Leave"
+    },
+    "rename": {
+      "action": "Rename",
+      "title": "Rename lecture",
+      "name": "Lecture name",
+      "submit": "Save name",
+      "done": "Renamed to “{{name}}”."
+    },
+    "delete": {
+      "done": "“{{name}}” deleted.",
+      "undo": "Undo",
+      "failed": "Couldn't delete “{{name}}”. {{reason}}"
+    },
+    "announce": {
+      "ready": "“{{name}}” is ready.",
+      "failed": "Processing “{{name}}” failed."
     }
   }
 }

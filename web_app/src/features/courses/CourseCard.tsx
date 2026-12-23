@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import type { CourseSummary } from './api';
+import { countHidden, pendingDeletes } from './pendingDeletes';
 
 interface CourseCardProps {
   course: CourseSummary;
@@ -15,7 +17,11 @@ interface CourseCardProps {
  */
 export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
   const { t } = useTranslation();
-  const hidden = course.lecture_count - course.lectures.length;
+  // Lectures in their undo window are left out (names and count), also after a refetch.
+  const pending = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
+  const previews = course.lectures.filter((l) => !pending.has(l.lecture_id));
+  const count = Math.max(0, course.lecture_count - countHidden(pending, course.course_id));
+  const hidden = count - previews.length;
   const courseUrl = `/courses/${course.course_id}`;
 
   return (
@@ -32,16 +38,16 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
           )}
         </div>
         <span className="shrink-0 rounded-sm bg-surface-container px-2.5 py-1 text-label-md text-on-surface-variant tabular-nums">
-          {t('courses.lectureCount', { count: course.lecture_count })}
+          {t('courses.lectureCount', { count })}
         </span>
       </div>
 
       <div className="flex flex-1 flex-col gap-2 border-t border-outline-variant pt-4">
-        {course.lectures.length > 0 ? (
+        {previews.length > 0 ? (
           <>
             <span className="text-label-md text-on-surface-variant">{t('courses.card.lectures')}</span>
             <ul className="flex flex-col gap-1.5 text-body-md text-on-surface">
-              {course.lectures.map((lecture) => (
+              {previews.map((lecture) => (
                 <li key={lecture.lecture_id} className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
                   <span className="truncate">{lecture.lecture_name}</span>

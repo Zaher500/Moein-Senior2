@@ -1,12 +1,14 @@
 import { HttpResponse, http } from 'msw/http';
-import type { CourseSummary, LecturePreview } from '../../features/courses/api';
+import type { CourseLecture, CourseSummary, LecturePreview, LectureStatus } from '../../features/courses/api';
 
 // An in-memory Course service for tests, shaped like Course_Lecture_service/Course/views.py
 // (quirks included: create/edit answer lectures [] and lecture_count 0). Seed it with
 // seedCourses(); it is emptied after every test (test/setup.ts).
 
 let courses: CourseSummary[] = [];
+let lectures: CourseLecture[] = [];
 let nextId = 1;
+const STUDENT = '20000000-0000-4000-8000-000000000001';
 
 export function makeLecturePreview(overrides: Partial<LecturePreview> = {}): LecturePreview {
   const n = nextId++;
@@ -43,7 +45,89 @@ export function storedCourses(): CourseSummary[] {
 
 export function resetCourseDb(): void {
   courses = [];
+  lectures = [];
   nextId = 1;
+}
+
+/** A full lecture record of `course` (what GET /api/courses/<id>/lectures/ lists). */
+export function makeLecture(course: Pick<CourseSummary, 'course_id' | 'course_name'>, overrides: Partial<CourseLecture> = {}): CourseLecture {
+  const n = nextId++;
+  const lectureId = overrides.lecture_id ?? `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const fileName = `${lectureId}.pdf`;
+  const createdAt = overrides.created_at ?? new Date(Date.UTC(2026, 11, 2, 10, n)).toISOString();
+  return {
+    lecture_id: lectureId,
+    student_id: STUDENT,
+    course_id: course.course_id,
+    lecture_name: `Lecture ${n}`,
+    summary_status: 'READY',
+    course_info: { course_id: course.course_id, course_name: course.course_name },
+    created_at: createdAt,
+    updated_at: createdAt,
+    course_name: course.course_name,
+    file_url: `https://example.ngrok-free.app/api/media/${STUDENT}/${course.course_id}/${fileName}/`,
+    filename: fileName,
+    has_file: true,
+    file_exists: true,
+    detail_url: `/api/lectures/${lectureId}/`,
+    ...overrides,
+  };
+}
+
+/** Stores lectures and updates their courses' count and previews (as the courses list would show them). */
+export function seedLectures(list: CourseLecture[]): void {
+  lectures.push(...list.map((l) => ({ ...l })));
+  for (const courseId of new Set(list.map((l) => l.course_id))) syncCourse(courseId);
+}
+
+export function storedLectures(): CourseLecture[] {
+  return lectures;
+}
+
+/** What the backend would now return for this lecture (e.g. READY once its summary exists). */
+export function setStoredStatus(lectureId: string, status: LectureStatus): void {
+  const lecture = lectures.find((l) => l.lecture_id === lectureId);
+  if (lecture) lecture.summary_status = status;
+}
+
+function syncCourse(courseId: string) {
+  const course = courses.find((c) => c.course_id === courseId);
+  if (!course) return;
+  const own = lectures.filter((l) => l.course_id === courseId);
+  course.lecture_count = own.length;
+  course.lectures = own.slice(0, 3).map((l) => ({ lecture_id: l.lecture_id, lecture_name: l.lecture_name, has_file: l.has_file, created_at: l.created_at }));
+}
+
+const byCreated = (a: CourseLecture, b: CourseLecture) => Date.parse(a.created_at) - Date.parse(b.created_at);
+
+/** Reads the multipart body as text (MSW's formData() rejects jsdom's File objects). */
+function readMultipart(body: string): { lectureName?: string; fileName?: string; fileSize: number } {
+  const result: { lectureName?: string; fileName?: string; fileSize: number } = { fileSize: 0 };
+  for (const part of body.split(/\r\n--[^\r\n]*/)) {
+    const [head, ...rest] = part.split('\r\n\r\n');
+    const value = rest.join('\r\n\r\n');
+    if (/name="lecture_name"/.test(head)) result.lectureName = value;
+    const file = head.match(/name="file"; filename="([^"]*)"/);
+    if (file) {
+      result.fileName = file[1];
+      result.fileSize = value.length;
+    }
+  }
+  return result;
+}
+
+/** LectureSerializer fields only (upload and rename answers). */
+function lectureOut(l: CourseLecture) {
+  return {
+    lecture_id: l.lecture_id,
+    student_id: l.student_id,
+    course_id: l.course_id,
+    lecture_name: l.lecture_name,
+    summary_status: l.summary_status,
+    course_info: l.course_info,
+    created_at: l.created_at,
+    updated_at: l.updated_at,
+  };
 }
 
 /** What create/edit return: the serializer has no request, so no lectures and a count of 0. */
@@ -98,12 +182,76 @@ export const courseHandlers = [
     const course = courses.find((c) => c.course_id === params.courseId);
     if (!course) return notFound();
     courses = courses.filter((c) => c !== course);
+    lectures = lectures.filter((l) => l.course_id !== course.course_id);
     return HttpResponse.json({
       message: 'Course and all lectures deleted',
       deleted_course: course.course_name,
       files_deleted: [],
       files_count: 0,
       folder_deleted: false,
+    });
+  }),
+
+  // ---- Lectures (Course/views.py: get_course_lectures, upload_lecture, update_lecture_name,
+  // delete_lecture, get_lecture) ----
+
+  http.get('*/api/courses/:courseId/lectures/', ({ params }) => {
+    const course = courses.find((c) => c.course_id === params.courseId);
+    if (!course) return notFound();
+    const own = lectures.filter((l) => l.course_id === course.course_id).sort(byCreated);
+    return HttpResponse.json({
+      course: { course_id: course.course_id, course_name: course.course_name, course_teacher: course.course_teacher, created_at: course.created_at, lecture_count: own.length },
+      lectures: own,
+      count: own.length,
+    });
+  }),
+
+  http.post('*/api/courses/:courseId/lectures/upload/', async ({ request, params }) => {
+    const course = courses.find((c) => c.course_id === params.courseId);
+    if (!course) return HttpResponse.json({ error: 'Course not found or access denied' }, { status: 404 });
+    const { lectureName, fileName } = readMultipart(await request.text());
+    if (!lectureName) return HttpResponse.json({ lecture_name: ['This field is required.'] }, { status: 400 });
+    if (lectureName.length > 200) return HttpResponse.json({ lecture_name: ['Lecture name cannot exceed 200 characters.'] }, { status: 400 });
+    if (!fileName) return HttpResponse.json({ error: 'No file submitted' }, { status: 400 });
+    if (!/\.(pdf|docx|pptx)$/i.test(fileName)) return HttpResponse.json({ error: 'Only PDF, Word, and PowerPoint files are allowed' }, { status: 400 });
+    const lecture = makeLecture(course, { lecture_name: lectureName, summary_status: 'PROCESSING', created_at: new Date().toISOString() });
+    seedLectures([lecture]);
+    return HttpResponse.json({ message: 'Lecture uploaded successfully', lecture: lectureOut(lecture), file_saved_as: lecture.filename }, { status: 201 });
+  }),
+
+  http.put('*/api/courses/:courseId/lectures/:lectureId/update-name/', async ({ request, params }) => {
+    if (!courses.some((c) => c.course_id === params.courseId)) return HttpResponse.json({ error: 'Course not found or access denied' }, { status: 404 });
+    const lecture = lectures.find((l) => l.lecture_id === params.lectureId && l.course_id === params.courseId);
+    if (!lecture) return HttpResponse.json({ error: 'Lecture not found or access denied' }, { status: 404 });
+    const name = ((await request.json()) as { lecture_name?: string }).lecture_name;
+    if (!name) return HttpResponse.json({ error: 'lecture_name field is required' }, { status: 400 });
+    if (name === lecture.lecture_name) return HttpResponse.json({ error: 'New name is identical to current name' }, { status: 400 });
+    const taken = lectures.some((l) => l.course_id === lecture.course_id && l !== lecture && l.lecture_name.toLowerCase() === name.toLowerCase());
+    if (taken) return HttpResponse.json({ error: `Lecture name "${name}" already exists in this course` }, { status: 400 });
+    const oldName = lecture.lecture_name;
+    lecture.lecture_name = name;
+    syncCourse(lecture.course_id);
+    return HttpResponse.json({ message: 'Lecture name updated successfully', old_name: oldName, new_name: name, lecture: lectureOut(lecture) });
+  }),
+
+  http.delete('*/api/courses/:courseId/lectures/:lectureId/delete/', ({ params }) => {
+    const lecture = lectures.find((l) => l.lecture_id === params.lectureId && l.course_id === params.courseId);
+    if (!lecture) return HttpResponse.json({ error: 'Lecture not found or access denied' }, { status: 404 });
+    lectures = lectures.filter((l) => l !== lecture);
+    syncCourse(lecture.course_id);
+    return HttpResponse.json({ message: 'Lecture deleted successfully', deleted_lecture: lecture.lecture_name });
+  }),
+
+  http.get('*/api/lectures/:lectureId/', ({ params }) => {
+    const lecture = lectures.find((l) => l.lecture_id === params.lectureId);
+    if (!lecture) return HttpResponse.json({ error: 'Lecture not found or access denied' }, { status: 404 });
+    const course = courses.find((c) => c.course_id === lecture.course_id);
+    return HttpResponse.json({
+      ...lectureOut(lecture),
+      course: { course_id: lecture.course_id, course_name: course?.course_name ?? '', course_teacher: course?.course_teacher ?? '' },
+      file_url: `/api/media/${STUDENT}/${lecture.course_id}/${lecture.filename}/`,
+      has_file: true,
+      file_exists: true,
     });
   }),
 ];

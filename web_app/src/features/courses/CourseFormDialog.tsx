@@ -15,7 +15,7 @@ type Field = 'course_name' | 'course_teacher';
 
 interface CourseFormDialogProps {
   /** Edit this course; create a new one when absent. */
-  course?: CourseSummary;
+  course?: Pick<CourseSummary, 'course_id' | 'course_name' | 'course_teacher'>;
   onClose: () => void;
   /** After the server accepted the change (the dialog is closed by the parent). */
   onSaved: (courseName: string) => void;
