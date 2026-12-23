@@ -17,7 +17,6 @@ const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey }
 const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
 };
-const comingSoon: RouteObject['lazy'] = async () => ({ Component: (await shellChunk()).ComingSoonPage });
 
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
@@ -72,7 +71,11 @@ export const routes: RouteObject[] = [
               ),
               { path: '/courses/:courseId', handle: handle('nav.courses'), lazy: async () => ({ Component: (await coursesChunk()).CoursePage }) },
               // The lecture page comes in the next checkpoint of this card.
-              { path: '/courses/:courseId/lectures/:lectureId', handle: handle('nav.courses'), lazy: comingSoon },
+              {
+                path: '/courses/:courseId/lectures/:lectureId',
+                handle: handle('nav.courses'),
+                lazy: async () => ({ Component: (await coursesChunk()).LecturePage }),
+              },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),

@@ -4,7 +4,10 @@ import {
   ADMIN,
   RAG_DOWN_503,
   fulfillJson,
+  lecturePageLectures,
+  lectureUrl,
   locales,
+  makeLecturePdf,
   makeToken,
   mockApi,
   mockCourses,
@@ -116,6 +119,7 @@ const CASES: PageCase[] = [
       await expect(page.getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
     },
   },
+  ...lectureCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -144,6 +148,65 @@ const CASES: PageCase[] = [
     setup: async () => {},
   },
 ];
+
+// The lecture pages use a real PDF (printed by the browser once per worker).
+let lecturePdf: Buffer = Buffer.alloc(0);
+test.beforeAll(async ({ browser }) => {
+  lecturePdf = await makeLecturePdf(browser);
+});
+
+function lectureCases(): PageCase[] {
+  const courseId = sampleCourses('en')[0].course_id;
+  const [pdf, docx, failed, processing] = lecturePageLectures('en', courseId, Buffer.alloc(0));
+  const mock = (api: MockApi, lang: Lang) => {
+    const courses = mockCourses(api, sampleCourses(lang));
+    mockLectures(api, courses, lecturePageLectures(lang, courseId, lecturePdf));
+  };
+  const summaryShown = async (page: Page, lang: Lang) => {
+    await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible();
+  };
+  return [
+    {
+      name: 'lecture page: PDF with thumbnail and summary',
+      path: lectureUrl(pdf),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await summaryShown(page, lang);
+        await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: PDF viewer open',
+      path: lectureUrl(pdf),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: locales[lang].lecture.file.open }).click();
+        await expect(page.getByText(locales[lang].lecture.viewer.page.replace('{{page}}', '1').replace('{{total}}', '2'))).toBeVisible();
+      },
+    },
+    { name: 'lecture page: Word file', path: lectureUrl(docx), session: 'student', mock, setup: summaryShown },
+    {
+      name: 'lecture page: failed',
+      path: lectureUrl(failed),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await expect(page.getByText(locales[lang].lecture.summary.failed)).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: processing',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await expect(page.getByText(locales[lang].lecture.summary.processing)).toBeVisible();
+      },
+    },
+  ];
+}
 
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const) {

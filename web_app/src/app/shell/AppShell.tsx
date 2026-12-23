@@ -87,8 +87,7 @@ export function AppShell() {
             >
               <Icon name="menu" />
             </button>
-            {/* truncate clips at the padding box: the padding keeps descender dots (final ي) visible, and the negative margin keeps the layout unchanged. */}
-            {titleKey && <h1 className="-my-1.5 truncate py-1.5 font-headline text-headline-md text-on-surface">{t(titleKey)}</h1>}
+            {titleKey && <h1 className="truncate-text font-headline text-headline-md text-on-surface">{t(titleKey)}</h1>}
           </div>
           <AccountMenu />
         </header>

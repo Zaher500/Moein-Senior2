@@ -139,4 +139,26 @@ describe('pending lecture deletes', () => {
     pendingDeletes.hide(item(1));
     expect(hiddenIds()).toEqual(['l1']);
   });
+
+  it('undo is possible only while waiting; undoing from elsewhere closes the toast', () => {
+    deleteEndpoint(async () => {
+      await delay('infinite');
+      return HttpResponse.json({});
+    });
+    const closeToast = vi.fn();
+    pendingDeletes.hide(item(1), closeToast);
+    expect(pendingDeletes.isUndoable('l1')).toBe(true);
+    pendingDeletes.undo('l1');
+    expect(closeToast).toHaveBeenCalledTimes(1);
+    expect(hiddenIds()).toEqual([]);
+
+    pendingDeletes.hide(item(2));
+    const before = pendingDeletes.getSnapshot();
+    pendingDeletes.send('l2', callbacks().cb);
+    // Sending is a change subscribers see (no more Undo on the lecture page).
+    expect(pendingDeletes.getSnapshot()).not.toBe(before);
+    expect(pendingDeletes.isUndoable('l2')).toBe(false);
+    pendingDeletes.undo('l2');
+    expect(hiddenIds()).toEqual(['l2']);
+  });
 });

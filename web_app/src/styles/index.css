@@ -132,6 +132,21 @@ html:has(dialog:modal) {
   }
 }
 
+/*
+ * One line with an ellipsis, for every truncated text in the app (use it in place of `truncate`).
+ * `truncate` clips at the padding box, and Arabic glyphs reach past the line box: at text-label-md
+ * the font's ascent + descent is 18px in a 16px line, so the dots under a final ي were cut off
+ * (موادي read as موادى). The padding gives the ink room inside the clip; the negative margin
+ * cancels it, so the layout does not change. Needs a block or flex-item box (like `truncate`).
+ */
+@utility truncate-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: 0.3em;
+  margin-block: -0.3em;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

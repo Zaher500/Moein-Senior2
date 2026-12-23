@@ -108,11 +108,19 @@ export const pendingDeletes = {
     emit();
   },
 
-  /** Undo: shows the lecture again. Only while waiting; once the toast closed it is too late. */
+  /** Undo is still possible: the toast is open and nothing was sent. */
+  isUndoable: (lectureId: string) => entries.get(lectureId)?.state === 'waiting',
+
+  /**
+   * Undo: shows the lecture again and closes its toast (when undone elsewhere, e.g. on the lecture
+   * page). Only while waiting; once the toast closed it is too late.
+   */
   undo(lectureId: string) {
-    if (entries.get(lectureId)?.state !== 'waiting') return;
+    const entry = entries.get(lectureId);
+    if (entry?.state !== 'waiting') return;
     entries.delete(lectureId);
     emit();
+    entry.closeToast?.();
   },
 
   /** The undo window ended: send the DELETE (after the ones before it). */
@@ -122,6 +130,7 @@ export const pendingDeletes = {
     entry.state = 'queued';
     entry.callbacks = callbacks;
     entry.closeToast = undefined;
+    emit(); // no longer undoable
     void pump();
   },
 

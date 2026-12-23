@@ -69,6 +69,39 @@ describe('Course page: states', () => {
     expect(screen.getByRole('link', { name: t('course.back') })).toHaveAttribute('href', '/courses');
   });
 
+  it('every row, whatever its status, opens with its name and with "Open" (first action); hints only for Failed', async () => {
+    const { course, lectures } = seed([
+      { lecture_name: 'Indexing', summary_status: 'READY' },
+      { lecture_name: 'Transactions', summary_status: 'FAILED' },
+      { lecture_name: 'Old upload', summary_status: 'PENDING' },
+      { lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: minutesAgo(1) },
+    ]);
+    server.use(
+      http.get('*/api/lectures/:lectureId/', async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    await openCourse(course.course_id);
+    await screen.findByRole('link', { name: 'Indexing' });
+    for (const lecture of lectures) {
+      const row = rowOf(lecture.lecture_name);
+      const href = `/courses/${course.course_id}/lectures/${lecture.lecture_id}`;
+      const openLink = within(row).getByRole('link', { name: t('lectures.openLabel', { name: lecture.lecture_name }) });
+      expect(openLink).toHaveTextContent(t('lectures.open'));
+      expect(openLink).toHaveAttribute('href', href);
+      expect(within(row).getByRole('link', { name: lecture.lecture_name })).toHaveAttribute('href', href);
+      // "Open" comes before Rename and Delete.
+      const actions = [openLink, ...within(row).getAllByRole('button')].filter((el) => el.closest('div') === openLink.closest('div'));
+      expect(actions[0]).toBe(openLink);
+    }
+    expect(within(rowOf('Transactions')).getByText(t('lectures.hint.failed'))).toBeInTheDocument();
+    for (const name of ['Indexing', 'Old upload', 'Normal forms']) {
+      expect(within(rowOf(name)).queryByText(t('lectures.hint.failed'))).not.toBeInTheDocument();
+      expect(within(rowOf(name)).queryByText(t('lectures.hint.slow'))).not.toBeInTheDocument();
+    }
+  });
+
   it('shows a loading state, then an empty state with one upload button', async () => {
     const { course } = seed();
     server.use(
@@ -396,7 +429,7 @@ describe('Course page: processing status', () => {
     expect(screen.getByText(t('lectures.announce.failed', { name: 'Normal forms' }))).toBeInTheDocument();
   });
 
-  it('an old processing lecture shows Stuck only after a check still says PROCESSING; "Check again" re-checks', async () => {
+  it('an old processing lecture shows "Taking longer" only after a check still says PROCESSING; "Check again" re-checks', async () => {
     const { course, lectures } = seed([{ lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: minutesAgo(3 * 60) }]);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -416,6 +449,8 @@ describe('Course page: processing status', () => {
     expect(within(row).getByText(t('lectures.status.processing'))).toBeInTheDocument();
     release();
     expect(await within(row).findByText(t('lectures.status.stuck'))).toBeInTheDocument();
+    expect(within(row).getByText('Taking longer than usual')).toBeInTheDocument();
+    expect(within(row).getByText(t('lectures.hint.slow'))).toBeInTheDocument();
 
     onNextCheck(lectures[0].lecture_id);
     await userEvent.click(within(row).getByRole('button', { name: t('lectures.checkAgainLabel', { name: 'Normal forms' }) }));

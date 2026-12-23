@@ -56,8 +56,8 @@ export interface Lecture {
 
 /**
  * Lecture in GET /api/courses/<id>/lectures/. `file_url` there is absolute and built from the
- * Course service's GATEWAY_URL (an ngrok host by default), so it is not used: the lecture page takes
- * the relative `file_url` from the lecture detail instead.
+ * Course service's GATEWAY_URL (an ngrok host by default): only its /api/media/... path is used
+ * (lectureFiles.mediaPath), fetched from our own API base.
  */
 export interface CourseLecture extends Lecture {
   course_name: string;
@@ -97,7 +97,7 @@ const seg = encodeURIComponent;
 
 /** Course and lecture deletes wait for RAG (up to ~10 s, then 503); allow more than the default 20 s. */
 const DELETE_TIMEOUT_MS = 30_000;
-/** Lecture detail can wait on the Summarizer's readiness check. */
+/** Lecture detail and summary can wait on the Summarizer (its own timeout is 60 s). */
 const LECTURE_DETAIL_TIMEOUT_MS = 30_000;
 
 // ---- Courses ----------------------------------------------------------------------------------
@@ -165,10 +165,10 @@ export function getLecture(lectureId: string, signal?: AbortSignal) {
 
 /** 409 `{error, summary_status}` while the summary is not READY; 503 when the Summarizer fails. */
 export function getLectureSummary(lectureId: string, signal?: AbortSignal) {
-  return request<LectureSummary>(`/api/lectures/${seg(lectureId)}/summary/`, { signal });
+  return request<LectureSummary>(`/api/lectures/${seg(lectureId)}/summary/`, { signal, timeoutMs: LECTURE_DETAIL_TIMEOUT_MS });
 }
 
-/** The lecture's file. `fileUrl` is the relative `file_url` from getLecture(). */
+/** The lecture's file. `fileUrl` is an /api/media/... path (see lectureFiles.mediaPath). */
 export function fetchLectureFile(fileUrl: string, options: { signal?: AbortSignal; maxBytes?: number } = {}) {
   return requestBlob(fileUrl, options);
 }

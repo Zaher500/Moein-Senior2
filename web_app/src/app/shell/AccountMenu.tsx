@@ -68,7 +68,7 @@ export function AccountMenu() {
           {initial}
         </span>
         {/* Name from content (visible username first, then a hidden label), so it matches what is seen. */}
-        <span className="hidden max-w-40 truncate text-label-lg sm:inline">{user.username}</span>{' '}
+        <span className="hidden max-w-40 truncate-text text-label-lg sm:inline">{user.username}</span>{' '}
         <span className="sr-only">{t('shell.accountMenu')}</span>
         <Icon name="expandMore" size={18} className={open ? 'rotate-180' : undefined} />
       </button>
@@ -78,9 +78,9 @@ export function AccountMenu() {
           id={panelId}
           className="absolute end-0 top-full z-30 mt-2 flex w-60 flex-col gap-1 rounded-md border border-outline-variant bg-surface p-2 shadow-overlay"
         >
-          <p className="truncate px-3 pt-1.5 pb-2 text-label-lg text-on-surface">
-            {user.username}
-            <span className="block truncate text-body-sm text-on-surface-variant">
+          <p className="px-3 pt-1.5 pb-2 text-label-lg text-on-surface">
+            <span className="block truncate-text">{user.username}</span>
+            <span className="block truncate-text text-body-sm text-on-surface-variant">
               <bdi>{user.email}</bdi>
             </span>
           </p>

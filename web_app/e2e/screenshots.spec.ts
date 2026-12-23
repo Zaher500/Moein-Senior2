@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   RAG_DOWN_503,
   fulfillJson,
+  lecturePageLectures,
+  lectureUrl,
   locales,
+  makeLecturePdf,
   makeToken,
   mockApi,
   mockCourses,
@@ -18,11 +21,12 @@ import {
 // Review screenshots, not a test: skipped unless SCREENSHOTS=1.
 //   SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts
 // Files: test-results/screenshots/courses/<viewport>-<lang>-<theme>-<state>.png (git-ignored).
-// States named "course-…" are the course page (Checkpoint B).
+// States named "course-…" are the course page (Checkpoint B), "lecture-…" the lecture page (C).
 
 test.skip(!process.env.SCREENSHOTS, 'set SCREENSHOTS=1 to capture review screenshots');
 
-const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 375, height: 812 } } as const;
+const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 375, height: 812 }, narrow: { width: 320, height: 720 } } as const;
+const DEFAULT_VIEWPORTS: Array<keyof typeof VIEWPORTS> = ['desktop', 'mobile'];
 const COMBOS: Array<{ lang: Lang; theme: Theme }> = [
   { lang: 'ar', theme: 'light' },
   { lang: 'en', theme: 'dark' },
@@ -34,7 +38,7 @@ interface State {
   before?: (page: Page) => Promise<void>;
   /** Default /courses. */
   path?: string;
-  /** Default: every viewport. */
+  /** Default: desktop and mobile. */
   viewports?: Array<keyof typeof VIEWPORTS>;
   /** Capture the whole page (default: true unless the name has "dialog"). */
   fullPage?: boolean;
@@ -124,6 +128,7 @@ STATES.push(
   {
     name: 'course-mixed',
     path: COURSE,
+    viewports: ['desktop', 'mobile', 'narrow'],
     mock: coursePage,
     ready: async (page, lang) => {
       await expect(page.getByText(locales[lang].lectures.status.stuck)).toBeVisible();
@@ -180,9 +185,78 @@ STATES.push(
   },
 );
 
+// Lecture page states (a real PDF, printed by the browser once per worker).
+let lecturePdf: Buffer = Buffer.alloc(0);
+test.beforeAll(async ({ browser }) => {
+  lecturePdf = await makeLecturePdf(browser);
+});
+const [PDF_LECTURE, DOCX_LECTURE, FAILED_LECTURE, PROCESSING_LECTURE] = lecturePageLectures('en', sampleCourses('en')[0].course_id, Buffer.alloc(0));
+const lecturePage = (api: MockApi, lang: Lang) => {
+  const courses = mockCourses(api, sampleCourses(lang));
+  mockLectures(api, courses, lecturePageLectures(lang, courses.courses[0].course_id, lecturePdf));
+};
+const thumbnailDrawn = async (page: Page, lang: Lang) => {
+  await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+  await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+};
+STATES.push(
+  { name: 'lecture-pdf-ready', path: lectureUrl(PDF_LECTURE), mock: lecturePage, ready: thumbnailDrawn },
+  ...(
+    [
+      ['lecture-pdf-viewer-page1', 1, false],
+      ['lecture-pdf-viewer-page2', 2, false],
+      ['lecture-pdf-viewer-fit-width', 1, true],
+    ] as const
+  ).map(([name, pageNumber, fitWidth]): State => ({
+    name,
+    path: lectureUrl(PDF_LECTURE),
+    viewports: ['desktop'],
+    mock: lecturePage,
+    ready: async (page, lang) => {
+      const t = locales[lang].lecture.viewer;
+      await thumbnailDrawn(page, lang);
+      await page.getByRole('button', { name: locales[lang].lecture.file.open }).click();
+      if (pageNumber === 2) await page.getByRole('button', { name: t.next }).click();
+      if (fitWidth) await page.getByRole('button', { name: t.fitWidth }).click();
+      await expect(page.getByText(t.page.replace('{{page}}', String(pageNumber)).replace('{{total}}', '2'))).toBeVisible();
+      await page.waitForTimeout(300); // let pdf.js finish drawing the page
+    },
+  })),
+  {
+    name: 'lecture-docx',
+    path: lectureUrl(DOCX_LECTURE),
+    viewports: ['desktop'],
+    mock: lecturePage,
+    ready: async (page, lang) => {
+      await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible();
+    },
+  },
+  {
+    name: 'lecture-processing',
+    path: lectureUrl(PROCESSING_LECTURE),
+    viewports: ['desktop'],
+    mock: lecturePage,
+    ready: async (page, lang) => {
+      await expect(page.getByText(locales[lang].lecture.summary.processing)).toBeVisible();
+      await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+    },
+  },
+  {
+    name: 'lecture-failed',
+    path: lectureUrl(FAILED_LECTURE),
+    viewports: ['desktop'],
+    mock: lecturePage,
+    ready: async (page, lang) => {
+      await expect(page.getByText(locales[lang].lecture.summary.failed)).toBeVisible();
+      await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+    },
+  },
+);
+
 for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
   for (const { lang, theme } of COMBOS) {
-    for (const state of STATES.filter((s) => !s.viewports || s.viewports.includes(viewportName as keyof typeof VIEWPORTS))) {
+    for (const state of STATES.filter((s) => (s.viewports ?? DEFAULT_VIEWPORTS).includes(viewportName as keyof typeof VIEWPORTS))) {
       test(`${viewportName} ${lang} ${theme}: ${state.name}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         const api = await mockApi(page);

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -13,15 +13,15 @@ import type { CourseLecture, LectureStatus } from './api';
 import { CourseFormDialog } from './CourseFormDialog';
 import { DeleteCourseDialog } from './DeleteCourseDialog';
 import { COURSE_PAGE_CLASS } from './layout';
-import { LectureRow, type RowStatus } from './LectureRow';
+import { LectureRow } from './LectureRow';
+import { rowStatusOf } from './LectureStatusChip';
+import { isUuid } from './names';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { UploadLectureDialog } from './UploadLectureDialog';
 import { useLectureDelete } from './useLectureDelete';
 import { useLecturePolling } from './useLecturePolling';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type OpenDialog =
   | { kind: 'editCourse' }
@@ -41,7 +41,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const errorText = useErrorText();
   const toast = useToast();
   const navigate = useNavigate();
-  const validId = UUID.test(courseId);
+  const validId = isUuid(courseId);
   const query = useCourseLectures(courseId, validId);
   const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
   const removeLecture = useLectureDelete();
@@ -102,8 +102,6 @@ function CoursePageContent({ courseId }: { courseId: string }) {
 
   const course = query.data.course;
   const names = lectures.map((l) => l.lecture_name);
-  const rowStatus = (lecture: CourseLecture): RowStatus =>
-    polling.checkFailed(lecture) ? 'CHECK_FAILED' : polling.isStuck(lecture) ? 'STUCK' : lecture.summary_status;
   const openUpload = () => setDialog({ kind: 'upload' });
 
   return (
@@ -164,7 +162,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
                 key={lecture.lecture_id}
                 courseId={courseId}
                 lecture={lecture}
-                status={rowStatus(lecture)}
+                status={rowStatusOf(lecture, polling)}
                 dateText={dateFormat.format(new Date(lecture.created_at))}
                 onCheckAgain={() => polling.checkAgain(lecture.lecture_id)}
                 onRename={() => setDialog({ kind: 'rename', lecture })}
@@ -234,10 +232,15 @@ function CoursePageContent({ courseId }: { courseId: string }) {
 
 function BackLink() {
   const { t } = useTranslation();
+  return <BackLinkTo to="/courses">{t('course.back')}</BackLinkTo>;
+}
+
+/** The "back" link at the top of the course and lecture pages. */
+export function BackLinkTo({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to="/courses" className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3 self-start' })}>
+    <Link to={to} className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3 max-w-full self-start' })}>
       <Icon name="arrowBack" size={18} />
-      {t('course.back')}
+      <span className="min-w-0 truncate-text">{children}</span>
     </Link>
   );
 }

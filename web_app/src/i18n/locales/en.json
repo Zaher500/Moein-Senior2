@@ -70,7 +70,9 @@
     "lectureFileType": "Choose a PDF, Word (.docx) or PowerPoint (.pptx) file.",
     "lectureFileEmpty": "This file is empty.",
     "lectureFileTooLarge": "The file is larger than {{max}} MB.",
-    "lectureFileMissing": "Choose a file to upload."
+    "lectureFileMissing": "Choose a file to upload.",
+    "summaryNotReady": "The summary isn’t ready yet.",
+    "summaryEmpty": "The summary is empty."
   },
   "auth": {
     "languageLegend": "Language",
@@ -236,7 +238,7 @@
       "processing": "Processing",
       "ready": "Ready",
       "failed": "Processing failed",
-      "stuck": "Stuck",
+      "stuck": "Taking longer than usual",
       "pending": "Not processed",
       "checkFailed": "Couldn't check the status"
     },
@@ -282,6 +284,82 @@
     "announce": {
       "ready": "“{{name}}” is ready.",
       "failed": "Processing “{{name}}” failed."
+    },
+    "hint": {
+      "failed": "We couldn’t process this file. Delete the lecture and upload it again.",
+      "slow": "It may still finish. You can check again any time."
+    },
+    "open": "Open",
+    "openLabel": "Open {{name}}"
+  },
+  "lecture": {
+    "back": "Back to {{name}}",
+    "loading": "Loading the lecture…",
+    "loadError": "Couldn’t load this lecture.",
+    "notFound": {
+      "title": "Lecture not found",
+      "body": "It may have been deleted, or the link is wrong."
+    },
+    "deleting": {
+      "title": "“{{name}}” is being deleted.",
+      "undoable": "You can still undo it.",
+      "tooLate": "It can no longer be undone."
+    },
+    "file": {
+      "title": "Lecture file",
+      "type": {
+        "pdf": "PDF document",
+        "docx": "Word document",
+        "pptx": "PowerPoint presentation",
+        "other": "File"
+      },
+      "download": "Download original",
+      "downloading": "Downloading…",
+      "downloadFailed": "Couldn’t download the file. {{reason}}",
+      "open": "Open",
+      "thumbnail": "First page of {{name}}",
+      "preparing": "Preparing the preview…",
+      "tooLarge": "This file is large, so it isn’t previewed automatically.",
+      "unreadable": "We can’t show this PDF. It may be damaged or password-protected. You can still download it.",
+      "previewFailed": "Couldn’t load the preview. {{reason}}",
+      "noPreview": "There is no preview for this file type. Download it to open it.",
+      "missing": {
+        "title": "The file is missing",
+        "body": "The server can’t find this lecture’s file. Delete the lecture and upload it again."
+      }
+    },
+    "viewer": {
+      "label": "PDF viewer: {{name}}",
+      "page": "Page {{page}} of {{total}}",
+      "pageImage": "Page {{page}} of {{total}} of {{name}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "close": "Close viewer",
+      "keys": "Use the arrow keys, Page Up or Page Down to change pages.",
+      "loading": "Opening the file…",
+      "fitWidth": "Fit width",
+      "fitPage": "Fit page"
+    },
+    "summary": {
+      "title": "Summary",
+      "processing": "The summary is being prepared. This can take a few minutes. You can leave this page and come back later.",
+      "checkFailed": "We couldn’t check whether the summary is ready. Use “Check again” to try now.",
+      "failed": "We couldn’t process this file, so it has no summary. Delete the lecture and upload it again.",
+      "pending": "This lecture wasn’t processed, so it has no summary. Delete it and upload it again to get one.",
+      "loading": "Loading the summary…",
+      "loadError": "Couldn’t load the summary.",
+      "empty": "The summary is empty.",
+      "table": "Table",
+      "newTab": "(opens in a new tab)",
+      "export": {
+        "label": "Export the summary",
+        "pdf": "Export PDF",
+        "word": "Export Word",
+        "exporting": "Exporting…",
+        "failed": "Couldn’t export the summary. {{reason}}",
+        "fileName": "{{name}} - summary"
+      },
+      "unavailable": "The summary isn’t available right now."
     }
   }
 }

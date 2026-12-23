@@ -43,6 +43,9 @@ const EXACT: Record<string, ErrorKey> = {
   'new name is identical to current name': 'errors.lectureNameSame',
   'no file submitted': 'errors.lectureFileMissing',
   'only pdf, word, and powerpoint files are allowed': 'errors.lectureFileType',
+  // Summarizer export (404).
+  'summary not ready': 'errors.summaryNotReady',
+  'summary is empty': 'errors.summaryEmpty',
 };
 
 // Django REST Framework's built-in field messages, and Course messages that contain a value.

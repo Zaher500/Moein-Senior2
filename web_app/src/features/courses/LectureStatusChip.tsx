@@ -1,0 +1,52 @@
+import { useTranslation } from 'react-i18next';
+import { cn } from '../../shared/lib/cn';
+import { Icon, type IconName } from '../../shared/ui/Icon';
+import { Spinner } from '../../shared/ui/Spinner';
+import type { CourseLecture, LectureStatus } from './api';
+
+/**
+ * What a lecture row or page shows. STUCK: still PROCESSING after 30 min ("Taking longer than
+ * usual"). CHECK_FAILED: the last status checks failed (the lecture itself may be fine).
+ */
+export type RowStatus = LectureStatus | 'STUCK' | 'CHECK_FAILED';
+
+// Each status has its own words and icon, so colour is never the only signal.
+const chip = {
+  PROCESSING: { className: 'bg-primary-container text-on-primary-container', icon: 'spinner', key: 'lectures.status.processing' },
+  READY: { className: 'bg-success-container text-on-success-container', icon: 'checkCircle', key: 'lectures.status.ready' },
+  FAILED: { className: 'bg-error-container text-on-error-container', icon: 'error', key: 'lectures.status.failed' },
+  STUCK: { className: 'bg-warning-container text-on-warning-container', icon: 'warning', key: 'lectures.status.stuck' },
+  CHECK_FAILED: { className: 'bg-surface-container text-on-surface', icon: 'warning', key: 'lectures.status.checkFailed' },
+  PENDING: { className: 'bg-surface-container text-on-surface-variant', icon: 'info', key: 'lectures.status.pending' },
+} as const satisfies Record<RowStatus, { className: string; icon: IconName | 'spinner'; key: string }>;
+
+/** The status to show, from the lecture and what the poller found (useLecturePolling). */
+export function rowStatusOf(
+  lecture: CourseLecture,
+  polling: { isStuck: (l: CourseLecture) => boolean; checkFailed: (l: CourseLecture) => boolean },
+): RowStatus {
+  if (polling.checkFailed(lecture)) return 'CHECK_FAILED';
+  if (polling.isStuck(lecture)) return 'STUCK';
+  return lecture.summary_status;
+}
+
+/** "Check again" is offered for these: automatic checks have stopped. */
+export const canCheckAgain = (status: RowStatus) => status === 'STUCK' || status === 'CHECK_FAILED';
+
+/** The hint shown under the lecture name, for the states that need one. */
+export function statusHintKey(status: RowStatus): 'lectures.hint.failed' | 'lectures.hint.slow' | null {
+  if (status === 'FAILED') return 'lectures.hint.failed';
+  if (status === 'STUCK') return 'lectures.hint.slow';
+  return null;
+}
+
+export function LectureStatusChip({ status }: { status: RowStatus }) {
+  const { t } = useTranslation();
+  const style = chip[status];
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-label-md', style.className)}>
+      {style.icon === 'spinner' ? <Spinner /> : <Icon name={style.icon} size={16} />}
+      {t(style.key)}
+    </span>
+  );
+}

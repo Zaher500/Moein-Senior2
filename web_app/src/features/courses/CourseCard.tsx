@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../../shared/ui/Button';
+import { Icon } from '../../shared/ui/Icon';
 import type { CourseSummary } from './api';
 import { countHidden, pendingDeletes } from './pendingDeletes';
 
@@ -50,7 +51,7 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
               {previews.map((lecture) => (
                 <li key={lecture.lecture_id} className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
-                  <span className="truncate">{lecture.lecture_name}</span>
+                  <span className="truncate-text">{lecture.lecture_name}</span>
                 </li>
               ))}
             </ul>
@@ -67,6 +68,7 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
           aria-label={t('courses.card.openLabel', { name: course.course_name })}
           className={buttonClass({ variant: 'ghost', size: 'sm' })}
         >
+          <Icon name="arrowForward" size={18} />
           {t('courses.card.open')}
         </Link>
         <Button variant="ghost" size="sm" icon="edit" onClick={onEdit} aria-label={t('courses.card.editLabel', { name: course.course_name })}>

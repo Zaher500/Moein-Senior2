@@ -52,5 +52,7 @@ export const queryKeys = {
     /** Prefix of everything about one lecture (detail, summary, file). */
     all: (lectureId: string) => ['lectures', lectureId] as const,
     detail: (lectureId: string) => ['lectures', lectureId, 'detail'] as const,
+    /** GET /api/lectures/<id>/summary/ (only requested while the lecture is READY). */
+    summary: (lectureId: string) => ['lectures', lectureId, 'summary'] as const,
   },
 };

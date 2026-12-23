@@ -7,6 +7,9 @@ import type { CourseLecture, CourseSummary, LecturePreview, LectureStatus } from
 
 let courses: CourseSummary[] = [];
 let lectures: CourseLecture[] = [];
+/** Summary Markdown by lecture id (the Summarizer's side). */
+let summaries = new Map<string, string>();
+
 let nextId = 1;
 const STUDENT = '20000000-0000-4000-8000-000000000001';
 
@@ -46,6 +49,7 @@ export function storedCourses(): CourseSummary[] {
 export function resetCourseDb(): void {
   courses = [];
   lectures = [];
+  summaries = new Map();
   nextId = 1;
 }
 
@@ -73,6 +77,14 @@ export function makeLecture(course: Pick<CourseSummary, 'course_id' | 'course_na
     ...overrides,
   };
 }
+
+/** The summary GET /api/lectures/<id>/summary/ returns (and the exports use) for a READY lecture. */
+export function setStoredSummary(lectureId: string, markdown: string): void {
+  summaries.set(lectureId, markdown);
+}
+
+/** The bytes served for every lecture file. */
+export const FAKE_FILE_BYTES = new TextEncoder().encode('%PDF-1.4 fake lecture file');
 
 /** Stores lectures and updates their courses' count and previews (as the courses list would show them). */
 export function seedLectures(list: CourseLecture[]): void {
@@ -252,6 +264,46 @@ export const courseHandlers = [
       file_url: `/api/media/${STUDENT}/${lecture.course_id}/${lecture.filename}/`,
       has_file: true,
       file_exists: true,
+    });
+  }),
+
+  http.get('*/api/lectures/:lectureId/summary/', ({ params }) => {
+    const lecture = lectures.find((l) => l.lecture_id === params.lectureId);
+    if (!lecture) return HttpResponse.json({ error: 'Lecture not found or access denied' }, { status: 404 });
+    if (lecture.summary_status !== 'READY') {
+      return HttpResponse.json({ error: 'Summary is not ready yet', summary_status: lecture.summary_status }, { status: 409 });
+    }
+    return HttpResponse.json({ lecture_id: lecture.lecture_id, summary: summaries.get(lecture.lecture_id) ?? null });
+  }),
+
+  // Course/views.py serve_media_file (ownership-checked). Content-Type comes from the extension.
+  http.get('*/api/media/:studentId/:courseId/:fileName/', ({ params }) => {
+    const lecture = lectures.find((l) => l.course_id === params.courseId && l.filename === params.fileName);
+    if (!lecture) return HttpResponse.json({ error: 'File not found' }, { status: 404 });
+    const types: Record<string, string> = {
+      pdf: 'application/pdf',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    };
+    const ext = String(params.fileName).split('.').pop() ?? '';
+    return new HttpResponse(FAKE_FILE_BYTES, {
+      headers: {
+        'Content-Type': types[ext] ?? 'application/octet-stream',
+        'Content-Length': String(FAKE_FILE_BYTES.byteLength),
+      },
+    });
+  }),
+
+  // Summarizer exports (summarization_services): attachments, 404 when there is no summary.
+  http.get('*/api/summarize/summary/:lectureId/:format/', ({ params }) => {
+    const markdown = summaries.get(String(params.lectureId));
+    if (markdown === undefined) return HttpResponse.json({ error: 'Summary not ready' }, { status: 404 });
+    const pdf = params.format === 'pdf';
+    return new HttpResponse(new TextEncoder().encode(markdown), {
+      headers: {
+        'Content-Type': pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'Content-Disposition': `attachment; filename="summary_${String(params.lectureId)}.${pdf ? 'pdf' : 'docx'}"`,
+      },
     });
   }),
 ];

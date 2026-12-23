@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { locales, makeToken, mockApi, mockCourses, mockLectures, prepare, sampleCourses, sampleLectures, type MockLecture } from './support';
+import {
+  expectTruncatedTextFits,
+  locales,
+  makeToken,
+  mockApi,
+  mockCourses,
+  mockLectures,
+  prepare,
+  sampleCourses,
+  sampleLectures,
+  type MockLecture,
+} from './support';
 
 // Course page flows in the browser, with the gateway mocked (support.ts). English, light theme.
 const en = locales.en;
@@ -44,7 +55,7 @@ test('rename a lecture', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: en.lectures.rename.title });
   await dialog.getByLabel(en.lectures.rename.name).fill('Requirements engineering');
   await dialog.getByRole('button', { name: en.lectures.rename.submit }).click();
-  await expect(page.getByRole('link', { name: 'Requirements engineering' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Requirements engineering', exact: true })).toBeVisible();
   await expect(dialog).toBeHidden();
   expect(state.lectures[0].lecture_name).toBe('Requirements engineering');
 });
@@ -53,9 +64,9 @@ test('delete + undo: the lecture comes back and nothing is deleted', async ({ pa
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const name = sampleLectures('en', '')[1].lecture_name;
   await page.getByRole('button', { name: fill(en.lectures.deleteLabel, name) }).click();
-  await expect(page.getByRole('link', { name })).toBeHidden();
+  await expect(page.getByRole('link', { name, exact: true })).toBeHidden();
   await page.getByRole('button', { name: en.lectures.delete.undo }).click();
-  await expect(page.getByRole('link', { name })).toBeVisible();
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   await page.waitForTimeout(7_000); // past the undo window
   expect(state.deletes).toEqual([]);
 });
@@ -70,8 +81,8 @@ test('delete + expiry: the DELETE is sent when the toast closes', async ({ page 
   await expect(page.getByRole('button', { name: en.lectures.delete.undo })).toBeHidden({ timeout: 8_000 });
   await expect.poll(() => state.deletes).toEqual([target.lecture_id]);
   await page.reload();
-  await expect(page.getByRole('link', { name: sampleLectures('en', '')[0].lecture_name })).toBeVisible();
-  await expect(page.getByRole('link', { name: target.lecture_name })).toBeHidden();
+  await expect(page.getByRole('link', { name: sampleLectures('en', '')[0].lecture_name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: target.lecture_name, exact: true })).toBeHidden();
 });
 
 test('a lecture processing for hours shows Stuck after its check, and "Check again" re-checks it', async ({ page }) => {
@@ -83,3 +94,41 @@ test('a lecture processing for hours shows Stuck after its check, and "Check aga
   await stuckRow.getByRole('button', { name: fill(en.lectures.checkAgainLabel, stuck.lecture_name) }).click();
   await expect(stuckRow.getByText(en.lectures.status.ready)).toBeVisible();
 });
+
+for (const lang of ['ar', 'en'] as const) {
+  test(`rows at 320 px (${lang}): name, date, hint; then status; then actions; nothing overflows`, async ({ page }) => {
+    const t = locales[lang];
+    await page.setViewportSize({ width: 320, height: 720 });
+    const api = await mockApi(page);
+    const courses = mockCourses(api, sampleCourses(lang));
+    const course = courses.courses[0];
+    mockLectures(api, courses, sampleLectures(lang, course.course_id));
+    await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
+    await page.goto(`/courses/${course.course_id}`);
+    await expect(page.getByText(t.lectures.status.stuck)).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const rows = page.getByRole('region', { name: t.lectures.title }).getByRole('listitem');
+    await expect(rows).toHaveCount(5);
+    for (const item of await rows.all()) {
+      const layout = await item.evaluate((li) => {
+        const box = li.getBoundingClientRect();
+        const outside = [...li.querySelectorAll('*')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
+        });
+        // The three blocks (text, status, actions) stack: each starts below the previous one.
+        const blocks = [...li.children].map((el) => el.getBoundingClientRect());
+        const stacked = blocks.every((b, i) => i === 0 || b.top >= blocks[i - 1].bottom - 0.5);
+        return { outside: outside.length, blocks: blocks.length, stacked };
+      });
+      expect(layout).toEqual({ outside: 0, blocks: 3, stacked: true });
+    }
+    // The hint lines.
+    await expect(page.getByText(t.lectures.hint.failed)).toBeVisible();
+    await expect(page.getByText(t.lectures.hint.slow)).toBeVisible();
+    // Truncated text (app bar title, back link) clips at its padding box: that box must hold the
+    // font's whole ascent and descent, or the dots under a final ي are cut off.
+    await expectTruncatedTextFits(page, 2);
+  });
+}

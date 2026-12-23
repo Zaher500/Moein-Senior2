@@ -6,15 +6,33 @@
     "limit": "160 kB"
   },
   {
-    "name": "All JS chunks (entry + lazy pages; measured 156.5 kB, +10%)",
-    "path": "dist/assets/*.js",
+    "name": "App JS (entry + lazy pages, without the lecture page's markdown and pdf.js chunks)",
+    "path": ["dist/assets/*.js", "!dist/assets/SummaryMarkdown-*.js", "!dist/assets/pdfDocument-*.js"],
     "gzip": true,
-    "limit": "172 kB"
+    "limit": "185 kB"
   },
   {
-    "name": "CSS (measured 8.9 kB, +10%)",
+    "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary only)",
+    "path": "dist/assets/SummaryMarkdown-*.js",
+    "gzip": true,
+    "limit": "55 kB"
+  },
+  {
+    "name": "pdf.js library (lecture page, PDF files only)",
+    "path": "dist/assets/pdfDocument-*.js",
+    "gzip": true,
+    "limit": "150 kB"
+  },
+  {
+    "name": "pdf.js worker (lecture page, PDF files only)",
+    "path": "dist/assets/pdf.worker.min-*.mjs",
+    "gzip": true,
+    "limit": "400 kB"
+  },
+  {
+    "name": "CSS (measured 9.6 kB at the lecture page)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "10 kB"
+    "limit": "12 kB"
   }
 ]
