@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  fromMenu,
   RAG_DOWN_503,
   fulfillJson,
   lecturePageLectures,
@@ -111,15 +112,18 @@ const STATES: State[] = [
     },
   },
   {
-    name: 'delete-dialog-503',
+    name: 'course-delete-failed-503',
     mock: (api, lang) => {
       mockCourses(api, sampleCourses(lang));
       api.on('DELETE /api/courses/:id/delete/', (route) => fulfillJson(route, 503, RAG_DOWN_503));
     },
     ready: async (page, lang) => {
-      await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
+      const name = sampleCourses(lang)[0].course_name;
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
       await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
-      await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText(locales[lang].errors.deleteSearchUnavailable);
+      // The undo toast; its X sends the DELETE now, which fails: the card is back, with Retry.
+      await page.getByRole('button', { name: locales[lang].common.dismiss }).click();
+      await expect(page.getByText(locales[lang].courses.delete.failed.replace('{{name}}', name))).toBeVisible();
     },
   },
 ];
@@ -179,9 +183,23 @@ STATES.push(
     mock: coursePage,
     ready: async (page, lang) => {
       const name = sampleLectures(lang, '')[1].lecture_name;
-      await page.getByRole('button', { name: locales[lang].lectures.deleteLabel.replace('{{name}}', name) }).click();
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
       await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
       await page.getByRole('button', { name: locales[lang].lectures.delete.undo }).hover(); // keeps the toast open
+    },
+  },
+  {
+    name: 'course-delete-undo-toast',
+    path: COURSE,
+    fullPage: false,
+    mock: coursePage,
+    ready: async (page, lang) => {
+      const t = locales[lang];
+      const name = sampleCourses(lang)[0].course_name;
+      await page.getByRole('button', { name: t.courses.card.deleteLabel.replace('{{name}}', name) }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
+      await expect(page).toHaveURL(/\/courses$/);
+      await page.getByRole('button', { name: t.lectures.delete.undo }).hover(); // keeps the toast open
     },
   },
 );

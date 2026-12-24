@@ -41,7 +41,7 @@ async function startUpload() {
   });
   const app = await renderApp(`/courses/${course.course_id}`, { token: makeToken() });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: t('lectures.upload.action') }));
+  await user.click((await screen.findAllByRole('button', { name: t('lectures.upload.action') }))[0]);
   const dialog = screen.getByRole('dialog');
   await user.upload(within(dialog).getByLabelText(t('lectures.upload.file')), new File(['%PDF'], 'Trees.pdf', { type: 'application/pdf' }));
   await user.click(within(dialog).getByRole('button', { name: t('lectures.upload.submit') }));

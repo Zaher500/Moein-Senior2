@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { describeError } from '../../shared/api/messages';
@@ -15,6 +15,7 @@ import { CourseCard } from './CourseCard';
 import { CourseFormDialog } from './CourseFormDialog';
 import { DeleteCourseDialog } from './DeleteCourseDialog';
 import { COURSE_PAGE_CLASS } from './layout';
+import { pendingDeletes } from './pendingDeletes';
 import { useCourses } from './queries';
 
 type OpenDialog = { kind: 'create' } | { kind: 'edit'; course: CourseSummary } | { kind: 'delete'; course: CourseSummary } | null;
@@ -25,13 +26,16 @@ export function MyCoursesPage() {
   const errorText = useErrorText();
   const toast = useToast();
   const courses = useCourses();
+  const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
+  // Courses waiting for their DELETE (undo window) are not shown.
+  const shown = useMemo(() => courses.data?.filter((c) => !hidden.has(c.course_id)), [courses.data, hidden]);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   // Only one "add" button is on screen: the toolbar one, or the empty-state one when there are no courses.
   const addButton = useRef<HTMLButtonElement>(null);
   const emptyAddButton = useRef<HTMLButtonElement>(null);
-  const isEmpty = courses.data?.length === 0;
+  const isEmpty = shown?.length === 0;
   // A course added while the page is open fades in; the first list does not.
-  const addedCards = useAddedIds(courses.data?.map((c) => c.course_id));
+  const addedCards = useAddedIds(shown?.map((c) => c.course_id));
   // Content that replaces the loading skeleton fades in (content from the cache does not).
   const contentEnter = useContentEnter(!!courses.data);
   const close = () => setDialog(null);
@@ -56,10 +60,10 @@ export function MyCoursesPage() {
         </Button>
       </div>
     );
-  } else if (courses.data) {
+  } else if (shown) {
     content = (
       <ul className={cn('grid grid-cols-1 gap-6 md:grid-cols-2', contentEnter)}>
-        {courses.data.map((course) => (
+        {shown.map((course) => (
           <li key={course.course_id} className={cn('flex', addedCards.has(course.course_id) && 'item-enter')}>
             <CourseCard
               course={course}
@@ -106,7 +110,7 @@ export function MyCoursesPage() {
       {!isEmpty && (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-body-lg text-on-surface-variant" aria-live="polite">
-            {courses.data ? t('courses.count', { count: courses.data.length }) : null}
+            {shown ? t('courses.count', { count: shown.length }) : null}
           </p>
           <Button ref={addButton} icon="add" onClick={() => setDialog({ kind: 'create' })}>
             {t('courses.add')}
@@ -130,13 +134,11 @@ export function MyCoursesPage() {
         <DeleteCourseDialog
           course={dialog.course}
           onClose={close}
-          onDeleted={(name) => {
-            close();
-            toast.show({ tone: 'success', message: t('courses.delete.done', { name }) });
+          onStarted={() =>
             // The card (and the button that opened the dialog) is gone: continue from the add button
             // that is on screen now (the empty-state one after the last course).
-            requestAnimationFrame(() => (addButton.current ?? emptyAddButton.current)?.focus());
-          }}
+            requestAnimationFrame(() => (addButton.current ?? emptyAddButton.current)?.focus())
+          }
         />
       )}
     </div>

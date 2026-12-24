@@ -357,6 +357,12 @@ export function lecturePageLectures(lang: Lang, courseId: string, pdf: Buffer): 
   ];
 }
 
+/** Opens the "⋯" menu of a course or lecture and picks an item ("Rename", "Delete"…). */
+export async function fromMenu(page: Page, lang: Lang, name: string, item: string) {
+  await page.getByRole('button', { name: locales[lang].common.optionsFor.replace('{{name}}', name) }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
 export const lectureUrl = (l: Pick<MockLecture, 'course_id' | 'lecture_id'>) => `/courses/${l.course_id}/lectures/${l.lecture_id}`;
 
 /**

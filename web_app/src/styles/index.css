@@ -126,13 +126,25 @@
 /* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). Its
    scrollbar goes away, so the same width is kept as padding (Dialog measures it into
    --scrollbar-gap; the root scrollbar is on the right in LTR and RTL alike), and toasts anchored
-   to the right keep their place too. */
+   to the right keep their place too, and so does the phone bottom bar (course page). */
 html:has(dialog:modal) {
   overflow: hidden;
   padding-right: var(--scrollbar-gap, 0px);
 }
-html:has(dialog:modal) .toast-region {
+html:has(dialog:modal) .toast-region,
+html:has(dialog:modal) [data-bottom-bar] {
   margin-right: var(--scrollbar-gap, 0px);
+}
+/* Phones: the course page's bottom bar ("Upload lecture", 4rem + the safe area). Toasts sit above
+   it, and the page ends with room for the bar or the toasts, whichever is taller, so neither ever
+   covers the last row. */
+@media (width < 40rem) {
+  html:has([data-bottom-bar]) .toast-region {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-bottom-bar]) main {
+    padding-bottom: calc(1.5rem + max(4rem + env(safe-area-inset-bottom), var(--toast-space, 0px)));
+  }
 }
 
 /* Same ring for controls whose real input is visually hidden (segmented control). */
@@ -206,6 +218,21 @@ dialog[open]::backdrop {
   from {
     opacity: 0;
     transform: translateY(0.5rem) scale(0.98);
+  }
+}
+
+/* A "⋯" menu opens from the corner next to its button (top right, top left in RTL). */
+.menu-panel {
+  animation: menu-in var(--motion-enter) var(--ease-enter);
+  transform-origin: top right;
+}
+[dir='rtl'] .menu-panel {
+  transform-origin: top left;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 

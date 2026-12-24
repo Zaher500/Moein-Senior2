@@ -34,7 +34,7 @@ async function setup(page: Page, lang: Lang) {
   });
   await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
   await page.goto('/courses');
-  const open = page.getByRole('link', { name: locales[lang].courses.card.openLabel.replace('{{name}}', course.course_name) });
+  const open = page.getByRole('link', { name: course.course_name, exact: true });
   await expect(open).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return { open, course };

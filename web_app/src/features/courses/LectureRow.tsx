@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { cn } from '../../shared/lib/cn';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { Menu } from '../../shared/ui/Menu';
 import type { CourseLecture } from './api';
 import { canCheckAgain, LectureStatusChip, statusHintKey, type RowStatus } from './LectureStatusChip';
 
@@ -16,23 +17,35 @@ interface LectureRowProps {
   onCheckAgain: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** Failed lectures: upload a new file in its place. */
+  onReplace: () => void;
   className?: string;
 }
 
+/** The one highlighted action of a row ("Open", or "Upload again" when processing failed). */
+const mainAction = buttonClass({ variant: 'tonal', size: 'sm' });
+
 /**
- * One lecture. Narrow screens (and up to xl): name, date and hint; then the status; then the
- * actions, each on its own line, the same for every status. From xl: one row.
- * The name and "Open" both open the lecture, whatever its status.
+ * One lecture. Phones: name, date and hint; then the status and the actions on one line.
+ * From md: one row. One highlighted action ("Open"; "Upload again" for a failed lecture), and a
+ * "⋯" menu with Rename and Delete at every size. The name always opens the lecture.
  */
-export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, onRename, onDelete, className }: LectureRowProps) {
+export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, onRename, onDelete, onReplace, className }: LectureRowProps) {
   const { t } = useTranslation();
   const name = lecture.lecture_name;
   const url = `/courses/${courseId}/lectures/${lecture.lecture_id}`;
   const hint = statusHintKey(status);
+  const failed = status === 'FAILED';
 
   return (
-    <li className={cn('flex flex-col gap-3 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:gap-4', className)}>
-      <div className="min-w-0 flex-1">
+    <li
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors duration-(--motion-state) last:rounded-b-md sm:px-6',
+        failed ? 'bg-error-container/20' : 'hover:bg-surface-container-low',
+        className,
+      )}
+    >
+      <div className="min-w-0 basis-full md:basis-0 md:grow">
         <Link
           to={url}
           data-lecture-link={lecture.lecture_id}
@@ -41,7 +54,7 @@ export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, 
           {name}
         </Link>
         <p className="mt-0.5 text-body-sm text-on-surface-variant">{t('lectures.uploadedOn', { date: dateText })}</p>
-        {hint && <p className="mt-1 text-body-sm text-on-surface-variant">{t(hint)}</p>}
+        {hint && <p className={cn('mt-1 text-body-sm', failed ? 'text-error' : 'text-on-surface-variant')}>{t(hint)}</p>}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -53,17 +66,26 @@ export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, 
         )}
       </div>
 
-      <div className="-ms-3 flex flex-wrap gap-1 xl:ms-0">
-        <Link to={url} aria-label={t('lectures.openLabel', { name })} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
-          <Icon name="arrowForward" size={18} />
-          {t('lectures.open')}
-        </Link>
-        <Button variant="ghost" size="sm" icon="edit" onClick={onRename} aria-label={t('lectures.renameLabel', { name })}>
-          {t('lectures.rename.action')}
-        </Button>
-        <Button variant="ghost" size="sm" icon="delete" onClick={onDelete} aria-label={t('lectures.deleteLabel', { name })}>
-          {t('courses.card.delete')}
-        </Button>
+      <div className="ms-auto flex items-center gap-1">
+        {failed ? (
+          <button type="button" onClick={onReplace} aria-label={t('lectures.replace.label', { name })} className={mainAction}>
+            <Icon name="upload" size={18} />
+            {t('lectures.replace.action')}
+          </button>
+        ) : (
+          <Link to={url} aria-label={t('lectures.openLabel', { name })} className={mainAction}>
+            {t('lectures.open')}
+            <Icon name="arrowForward" size={18} />
+          </Link>
+        )}
+        <Menu
+          label={t('common.optionsFor', { name })}
+          className="-me-2"
+          items={[
+            { label: t('lectures.rename.action'), icon: 'edit', onSelect: onRename },
+            { label: t('courses.card.delete'), icon: 'delete', onSelect: onDelete, danger: true },
+          ]}
+        />
       </div>
     </li>
   );

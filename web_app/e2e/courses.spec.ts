@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+  fromMenu,
   expectTruncatedTextFits,
   locales,
   makeToken,
@@ -51,7 +52,7 @@ test('upload → Processing → Ready', async ({ page }) => {
 test('rename a lecture', async ({ page }) => {
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const first = sampleLectures('en', '')[0].lecture_name;
-  await page.getByRole('button', { name: fill(en.lectures.renameLabel, first) }).click();
+  await fromMenu(page, 'en', first, en.lectures.rename.action);
   const dialog = page.getByRole('dialog', { name: en.lectures.rename.title });
   await dialog.getByLabel(en.lectures.rename.name).fill('Requirements engineering');
   await dialog.getByRole('button', { name: en.lectures.rename.submit }).click();
@@ -63,7 +64,7 @@ test('rename a lecture', async ({ page }) => {
 test('delete + undo: the lecture comes back and nothing is deleted', async ({ page }) => {
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const name = sampleLectures('en', '')[1].lecture_name;
-  await page.getByRole('button', { name: fill(en.lectures.deleteLabel, name) }).click();
+  await fromMenu(page, 'en', name, en.courses.card.delete);
   await page.getByRole('alertdialog').getByRole('button', { name: en.common.delete }).click();
   await expect(page.getByRole('link', { name, exact: true })).toBeHidden();
   await page.getByRole('button', { name: en.lectures.delete.undo }).click();
@@ -75,7 +76,7 @@ test('delete + undo: the lecture comes back and nothing is deleted', async ({ pa
 test('delete + expiry: the DELETE is sent when the toast closes', async ({ page }) => {
   const { state } = await openCourse(page, (id) => sampleLectures('en', id).slice(0, 2));
   const target = sampleLectures('en', '')[1];
-  await page.getByRole('button', { name: fill(en.lectures.deleteLabel, target.lecture_name) }).click();
+  await fromMenu(page, 'en', target.lecture_name, en.courses.card.delete);
   await page.getByRole('alertdialog').getByRole('button', { name: en.common.delete }).click();
   await page.mouse.move(0, 0); // not over the toast (hover pauses it)
   await expect(page.getByRole('button', { name: en.lectures.delete.undo })).toBeVisible();
@@ -98,7 +99,7 @@ test('a lecture processing for hours shows Stuck after its check, and "Check aga
 });
 
 for (const lang of ['ar', 'en'] as const) {
-  test(`rows at 320 px (${lang}): name, date, hint; then status; then actions; nothing overflows`, async ({ page }) => {
+  test(`rows at 320 px (${lang}): name, date, hint; then status and actions; nothing overflows or overlaps`, async ({ page }) => {
     const t = locales[lang];
     await page.setViewportSize({ width: 320, height: 720 });
     const api = await mockApi(page);
@@ -119,12 +120,14 @@ for (const lang of ['ar', 'en'] as const) {
           const r = el.getBoundingClientRect();
           return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
         });
-        // The three blocks (text, status, actions) stack: each starts below the previous one.
+        // Text first; status and actions below it, side by side when they fit, never overlapping.
         const blocks = [...li.children].map((el) => el.getBoundingClientRect());
-        const stacked = blocks.every((b, i) => i === 0 || b.top >= blocks[i - 1].bottom - 0.5);
-        return { outside: outside.length, blocks: blocks.length, stacked };
+        const [text, status, actions] = blocks;
+        const below = status.top >= text.bottom - 0.5 && actions.top >= text.bottom - 0.5;
+        const apart = actions.top >= status.bottom - 0.5 || actions.left >= status.right - 0.5 || actions.right <= status.left + 0.5;
+        return { outside: outside.length, blocks: blocks.length, below, apart };
       });
-      expect(layout).toEqual({ outside: 0, blocks: 3, stacked: true });
+      expect(layout).toEqual({ outside: 0, blocks: 3, below: true, apart: true });
     }
     // The hint lines.
     await expect(page.getByText(t.lectures.hint.failed)).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { locales, makeLecturePdf, makeToken, mockApi, mockCourses, mockLectures, prepare, sampleSummary } from './support';
+import { fromMenu, locales, makeLecturePdf, makeToken, mockApi, mockCourses, mockLectures, prepare, sampleSummary } from './support';
 
 // One student journey through the courses feature, gateway mocked (support.ts): create a course,
 // upload a lecture, Processing → Ready, open it, read the summary, rename it, delete with undo,
@@ -33,7 +33,7 @@ for (const lang of ['ar', 'en'] as const) {
     expect(courses.courses.map((c) => c.course_name)).toEqual([courseName]);
 
     // 2. Open it and upload a lecture.
-    await page.getByRole('link', { name: fill(t.courses.card.openLabel, { name: courseName }) }).click();
+    await page.getByRole('link', { name: courseName, exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: courseName })).toBeVisible();
     await page.getByRole('button', { name: t.lectures.upload.action }).click();
     const upload = page.getByRole('dialog', { name: t.lectures.upload.title });
@@ -76,7 +76,7 @@ for (const lang of ['ar', 'en'] as const) {
     expect(lectures.deletes).toEqual([]);
 
     // 7. Delete for real: the DELETE goes out when the toast closes, and stays deleted after reload.
-    await page.getByRole('button', { name: fill(t.lectures.deleteLabel, { name: renamed }) }).click();
+    await fromMenu(page, lang, renamed, t.courses.card.delete);
     await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
     await page.mouse.move(0, 0); // not over the toast (hover pauses it)
     await expect(page.getByRole('button', { name: t.lectures.delete.undo })).toBeHidden({ timeout: 12_000 });

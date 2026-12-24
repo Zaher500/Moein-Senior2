@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import { Icon, type IconName } from './Icon';
 import { Spinner } from './Spinner';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerOutline' | 'tonal';
 type Size = 'md' | 'sm';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -20,7 +20,11 @@ const variants: Record<Variant, string> = {
   primary: 'bg-primary text-on-primary hover:opacity-90',
   secondary: 'border border-outline-variant bg-surface text-primary hover:bg-surface-container-low',
   ghost: 'text-primary hover:bg-surface-container',
+  /** The one highlighted action in a list row (Open). */
+  tonal: 'bg-primary-container text-on-primary-container hover:opacity-90',
   danger: 'bg-error text-on-error hover:opacity-90',
+  /** Delete next to other outlined buttons: outlined, in the error colour. */
+  dangerOutline: 'border border-outline-variant bg-surface text-error hover:bg-error-container hover:text-on-error-container',
 };
 
 const sizes: Record<Size, string> = {

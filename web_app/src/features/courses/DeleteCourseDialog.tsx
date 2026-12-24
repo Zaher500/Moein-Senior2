@@ -1,34 +1,35 @@
 import { useTranslation } from 'react-i18next';
-import { useErrorText } from '../../i18n/useErrorText';
-import { describeError } from '../../shared/api/messages';
 import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import type { CourseSummary } from './api';
-import { useDeleteCourse } from './queries';
+import { useUndoableDelete } from './useUndoableDelete';
 
 interface DeleteCourseDialogProps {
   course: Pick<CourseSummary, 'course_id' | 'course_name'>;
   onClose: () => void;
-  onDeleted: (courseName: string) => void;
+  /** Confirmed: the dialog is closed and the course is hidden; its toast offers Undo for 10 s. */
+  onStarted: () => void;
 }
 
 /**
- * Confirms a course delete and stays open while it runs; "deleted" is shown only after the server
- * confirms. When the search service (RAG) is down the backend deletes nothing and answers 503;
- * that message shows here, with "Try again". Render only while open.
+ * Confirms a course delete. The delete itself works like a lecture's (useUndoableDelete): hidden at
+ * once, sent when the undo window ends, "deleted" only after the server confirms, and back with
+ * Retry if it fails (e.g. 503 when the search service is down: the backend then deletes nothing).
+ * Render only while open.
  */
-export function DeleteCourseDialog({ course, onClose, onDeleted }: DeleteCourseDialogProps) {
+export function DeleteCourseDialog({ course, onClose, onStarted }: DeleteCourseDialogProps) {
   const { t } = useTranslation();
-  const errorText = useErrorText();
-  const remove = useDeleteCourse();
+  const remove = useUndoableDelete();
 
   return (
     <ConfirmDeleteDialog
       name={course.course_name}
       body={t('courses.delete.body')}
-      onConfirm={() => remove.mutate(course.course_id, { onSuccess: () => onDeleted(course.course_name) })}
+      onConfirm={() => {
+        onClose();
+        remove({ courseId: course.course_id, name: course.course_name });
+        onStarted();
+      }}
       onClose={onClose}
-      busy={remove.isPending}
-      error={remove.isError ? errorText(describeError(remove.error)) : null}
     />
   );
 }

@@ -8,7 +8,8 @@ import { isApiError } from '../../shared/api/errors';
 import { describeError, describeFieldMessage, type ErrorText } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
 import { Banner } from '../../shared/ui/Banner';
-import { Button, buttonClass } from '../../shared/ui/Button';
+import { cn } from '../../shared/lib/cn';
+import { Button } from '../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../shared/ui/Dialog';
 import { Icon } from '../../shared/ui/Icon';
 import { ProgressBar } from '../../shared/ui/ProgressBar';
@@ -18,6 +19,8 @@ import { LECTURE_FILE_EXTENSIONS, LECTURE_NAME_MAX, MAX_LECTURE_FILE_BYTES } fro
 import { isAllowedLectureFile, sameName, splitFileName } from './names';
 
 const MAX_MB = MAX_LECTURE_FILE_BYTES / (1024 * 1024);
+const ONE_FILE: ErrorText = { key: 'errors.lectureOneFile' };
+const nameFromFile = (file: File) => splitFileName(file.name).base.slice(0, LECTURE_NAME_MAX);
 
 /**
  * idle      choosing the file and name
@@ -35,6 +38,10 @@ interface UploadLectureDialogProps {
   onUploaded: (name: string) => void;
   /** Cancelled after the file was sent: it may still be saved. */
   onCancelledAfterSend: (name: string) => void;
+  /** Files dropped on the page: opens with the file chosen (more than one: says one at a time). */
+  dropped?: readonly File[];
+  /** Upload again in place of this failed lecture (its name): the name is filled in. */
+  replacing?: string;
 }
 
 /**
@@ -43,16 +50,26 @@ interface UploadLectureDialogProps {
  * unknown (no answer after the file was sent) the list is refreshed and the student is asked to
  * check it before trying again. Leaving the page during an upload asks first.
  */
-export function UploadLectureDialog({ courseId, existingNames, onClose, onUploaded, onCancelledAfterSend }: UploadLectureDialogProps) {
+export function UploadLectureDialog({
+  courseId,
+  existingNames,
+  onClose,
+  onUploaded,
+  onCancelledAfterSend,
+  dropped,
+  replacing,
+}: UploadLectureDialogProps) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const fileId = useId();
 
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
-  const [nameEdited, setNameEdited] = useState(false);
-  const [fileError, setFileError] = useState<ErrorText | null>(null);
+  const droppedFile = dropped?.length === 1 ? dropped[0] : null;
+  const [file, setFile] = useState<File | null>(droppedFile);
+  const [name, setName] = useState(() => replacing ?? (droppedFile ? nameFromFile(droppedFile) : ''));
+  const [nameEdited, setNameEdited] = useState(replacing !== undefined);
+  const [fileError, setFileError] = useState<ErrorText | null>(dropped && dropped.length > 1 ? ONE_FILE : null);
+  const [dragOver, setDragOver] = useState(false);
   const [nameError, setNameError] = useState<ErrorText | null>(null);
   const [formError, setFormError] = useState<ErrorText | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -78,9 +95,17 @@ export function UploadLectureDialog({ courseId, existingNames, onClose, onUpload
     setFileError(null);
     setFormError(null);
     if (chosen && !nameEdited) {
-      setName(splitFileName(chosen.name).base.slice(0, LECTURE_NAME_MAX));
+      setName(nameFromFile(chosen));
       setNameError(null);
     }
+  };
+
+  /** Dropped on the zone: one file only; checked on Upload like a chosen one. */
+  const dropFiles = (files: FileList) => {
+    setDragOver(false);
+    if (active) return;
+    if (files.length > 1) setFileError(ONE_FILE);
+    else if (files[0]) chooseFile(files[0]);
   };
 
   const validate = (value: string): { file: ErrorText | null; name: ErrorText | null } => {
@@ -171,11 +196,14 @@ export function UploadLectureDialog({ courseId, existingNames, onClose, onUpload
   const hintId = `${fileId}-hint`;
   const errorId = `${fileId}-error`;
   const chosenId = `${fileId}-chosen`;
-  const fileDescribedBy = [chosenId, fileError ? errorId : null, hintId].filter(Boolean).join(' ');
+  const replaceId = `${fileId}-replace`;
+  const fileDescribedBy = [file ? chosenId : null, fileError ? errorId : null, hintId].filter(Boolean).join(' ');
+  // Upload again (a failed lecture) has its own title.
+  const title = t(replacing === undefined ? 'lectures.upload.title' : 'lectures.replace.action');
 
   if (phase === 'unknown') {
     return (
-      <Dialog title={t('lectures.upload.title')} onClose={onClose}>
+      <Dialog title={title} onClose={onClose}>
         <div className="flex flex-col gap-4">
           <Banner tone="warning">{t('lectures.upload.unknown', { name: name.trim() })}</Banner>
           <DialogActions>
@@ -189,7 +217,7 @@ export function UploadLectureDialog({ courseId, existingNames, onClose, onUpload
   }
 
   return (
-    <Dialog title={t('lectures.upload.title')} onClose={cancel}>
+    <Dialog title={title} onClose={cancel} describedBy={replacing === undefined ? undefined : replaceId} wide>
       <form noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
         {blocker.state === 'blocked' && (
           <Banner
@@ -209,40 +237,57 @@ export function UploadLectureDialog({ courseId, existingNames, onClose, onUpload
           </Banner>
         )}
         {formError && <Banner tone="error">{errorText(formError)}</Banner>}
+        {replacing !== undefined && (
+          <p id={replaceId} className="text-body-md text-on-surface">
+            {t('lectures.replace.body')}
+          </p>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={fileId} className="text-label-md text-on-surface">
             {t('lectures.upload.file')}
           </label>
-          {/* The native button would say "Choose File" in the browser's language: the input is visually
-              hidden inside our own button (a label), which shows the ring when the input has focus. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <label
-              className={buttonClass({
-                variant: 'secondary',
-                size: 'sm',
-                className: 'focus-ring-within cursor-pointer has-disabled:cursor-not-allowed has-disabled:opacity-60',
-              })}
-            >
-              <input
-                id={fileId}
-                type="file"
-                accept={LECTURE_FILE_EXTENSIONS.join(',')}
-                disabled={active}
-                aria-invalid={fileError ? true : undefined}
-                aria-describedby={fileDescribedBy}
-                onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
-                data-autofocus
-                className="sr-only"
-              />
-              <Icon name="upload" size={18} />
-              {/* Hidden from the accessible name: the input is named by "Lecture file". */}
-              <span aria-hidden="true">{t('lectures.upload.choose')}</span>
-            </label>
-            <span id={chosenId} className="min-w-0 text-body-md text-on-surface [overflow-wrap:anywhere]">
-              {file ? <bdi>{file.name}</bdi> : t('lectures.upload.noFile')}
+          {/* A drop zone around the visually hidden input (the native button would say "Choose File"
+              in the browser's language). Its words are hidden from the input's name, which is "Lecture
+              file"; the chosen file is its description. */}
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(!active);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              dropFiles(e.dataTransfer.files);
+            }}
+            className={cn(
+              'focus-ring-within flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-primary p-6 text-center transition-colors duration-(--motion-state) *:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-60',
+              dragOver
+                ? 'border-solid bg-primary-container text-on-primary-container ring-2 ring-primary'
+                : 'bg-surface-container-low text-on-surface hover:bg-surface-container',
+            )}
+          >
+            <input
+              id={fileId}
+              type="file"
+              accept={LECTURE_FILE_EXTENSIONS.join(',')}
+              disabled={active}
+              aria-invalid={fileError ? true : undefined}
+              aria-describedby={fileDescribedBy}
+              onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
+              data-autofocus
+              className="sr-only"
+            />
+            <Icon name="upload" size={30} className={dragOver ? undefined : 'text-primary'} />
+            <span aria-hidden="true" className="text-label-lg">
+              {t(dragOver ? 'lectures.upload.dropHere' : 'lectures.upload.drop')}
             </span>
-          </div>
+            {file && (
+              <span id={chosenId} aria-hidden="true" className="text-body-md font-medium [overflow-wrap:anywhere]">
+                <bdi>{file.name}</bdi>
+              </span>
+            )}
+          </label>
           {fileError && (
             <p id={errorId} className="text-body-sm text-error">
               {errorText(fileError)}

@@ -11,6 +11,7 @@
     "save": "Save",
     "delete": "Delete",
     "deleteTitle": "Delete “{{name}}”?",
+    "optionsFor": "Options for {{name}}",
     "optional": "optional",
     "dismiss": "Dismiss notification",
     "seconds": "{{seconds}} s"
@@ -74,6 +75,7 @@
     "lectureFileEmpty": "This file is empty.",
     "lectureFileTooLarge": "The file is larger than {{max}} MB.",
     "lectureFileMissing": "Choose a file to upload.",
+    "lectureOneFile": "Upload one file at a time.",
     "summaryNotReady": "The summary isn’t ready yet.",
     "summaryEmpty": "The summary is empty."
   },
@@ -198,13 +200,12 @@
     "card": {
       "lectures": "Some of its lectures:",
       "more": "and {{count}} more",
-      "noLectures": "No lectures yet. Open the course to upload one.",
-      "open": "Open course",
-      "openLabel": "Open course {{name}}",
+      "noLectures": "No lectures yet.",
       "edit": "Edit",
       "delete": "Delete",
       "editLabel": "Edit {{name}}",
-      "deleteLabel": "Delete {{name}}"
+      "deleteLabel": "Delete {{name}}",
+      "uploadLabel": "Upload lecture to {{name}}"
     },
     "form": {
       "createTitle": "Add a new course",
@@ -220,7 +221,9 @@
     },
     "delete": {
       "body": "All its lectures and their files will be deleted. You can't get them back.",
-      "done": "Course “{{name}}” deleted."
+      "done": "Course “{{name}}” deleted",
+      "pending": "Deleting course “{{name}}”…",
+      "failed": "We couldn't delete course “{{name}}”. Try again in a moment."
     }
   },
   "course": {
@@ -230,7 +233,8 @@
     "notFound": {
       "title": "Course not found",
       "body": "It may have been deleted, or the link is wrong."
-    }
+    },
+    "deleting": "Course “{{name}}” is being deleted."
   },
   "lectures": {
     "title": "Lectures",
@@ -245,8 +249,6 @@
     },
     "checkAgain": "Check again",
     "checkAgainLabel": "Check again for {{name}}",
-    "renameLabel": "Rename {{name}}",
-    "deleteLabel": "Delete {{name}}",
     "empty": {
       "title": "No lectures yet",
       "body": "Upload a PDF, Word or PowerPoint file to get its summary."
@@ -256,7 +258,8 @@
       "title": "Upload a lecture",
       "file": "Lecture file",
       "choose": "Choose file",
-      "noFile": "No file chosen",
+      "drop": "Drag the file here or choose it from your device",
+      "dropHere": "Drop the file to upload it",
       "fileHint": "PDF, Word (.docx) or PowerPoint (.pptx), up to {{max}} MB.",
       "name": "Lecture name",
       "submit": "Upload",
@@ -277,6 +280,12 @@
       "submit": "Save name",
       "done": "Renamed to “{{name}}”."
     },
+    "replace": {
+      "action": "Upload again",
+      "label": "Upload again: {{name}}",
+      "body": "The new file will replace the old one.",
+      "failed": "We couldn't delete the old “{{name}}”, so both are in the list."
+    },
     "delete": {
       "confirmBody": "The lecture and its file will be deleted.",
       "pending": "Deleting “{{name}}”…",
@@ -289,7 +298,7 @@
       "failed": "Processing “{{name}}” failed."
     },
     "hint": {
-      "failed": "We couldn’t process this file. Delete the lecture and upload it again.",
+      "failed": "We couldn’t process this file. Upload it again.",
       "slow": "It may still finish. You can check again any time."
     },
     "open": "Open",

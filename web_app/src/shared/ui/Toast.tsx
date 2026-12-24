@@ -77,7 +77,28 @@ interface ToastApi {
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
-const MAX_VISIBLE = 3;
+/** At most 3 toasts, one on phones; a newer one pushes the oldest out ('replaced'). */
+const maxVisible = () => (window.matchMedia?.('(width < 40rem)').matches ? 1 : 3);
+
+// Room at the end of the page for the toasts (--toast-space, used by the shell's <main>), so the
+// last row can always be scrolled above them. It grows with the toasts and shrinks only when the
+// page changes (resetToastSpace), so the page never jumps when a toast closes.
+let toastsHeight = 0;
+let toastSpace = 0;
+function setToastSpace(px: number) {
+  const root = document.documentElement;
+  const toPageEnd = root.scrollHeight - window.scrollY - window.innerHeight;
+  const grow = px - toastSpace;
+  toastSpace = px;
+  root.style.setProperty('--toast-space', `${px}px`);
+  // The end of the page was in sight: keep it there, above the toasts. (The shell's <main> has no
+  // transition, so its new padding counts at once, also with the reduced-motion rule in index.css.)
+  if (grow > 0 && toPageEnd < px) window.scrollBy(0, toPageEnd + grow);
+}
+/** A new page: the room shrinks to what the toasts on screen need. */
+export function resetToastSpace() {
+  if (toastSpace !== toastsHeight) setToastSpace(toastsHeight);
+}
 
 const toneStyle: Record<ToastTone, { border: string; icon: IconName; iconColor: string }> = {
   success: { border: 'border-success', icon: 'checkCircle', iconColor: 'text-success' },
@@ -140,9 +161,10 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       run: nextRun.current++,
     };
     const next = [...list.current, item];
-    const pushedOut = next.slice(0, -MAX_VISIBLE);
+    const max = maxVisible();
+    const pushedOut = next.slice(0, -max);
     for (const old of pushedOut) playExit(old.id);
-    setList(next.slice(-MAX_VISIBLE));
+    setList(next.slice(-max));
     for (const old of pushedOut) old.onClose?.('replaced');
     return id;
   }, []);
@@ -183,6 +205,19 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
     else nodes.current.delete(id);
   }, []);
 
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = region.current;
+    if (!node || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => {
+      // The region sits 1 rem above the bottom of the screen (more on phones above a bottom bar).
+      toastsHeight = node.querySelector('[data-toast]') ? window.innerHeight - node.getBoundingClientRect().top : 0;
+      if (toastsHeight > toastSpace) setToastSpace(toastsHeight);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   const api = useMemo(() => ({ show, update, dismiss }), [show, update, dismiss]);
   const render = (list: ToastItem[]) =>
     list.map((t) => (
@@ -201,7 +236,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
     <ToastContext.Provider value={api}>
       {children}
       {/* Live regions exist from the start so screen readers notice new toasts. */}
-      <div className="toast-region pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:end-4 sm:w-96">
+      <div ref={region} className="toast-region pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:end-4 sm:w-96">
         <div aria-live="polite" className="flex flex-col gap-2">
           {render(toasts.filter((t) => t.tone !== 'error'))}
         </div>
@@ -341,17 +376,24 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setKeyboardInside(false);
       }}
+      // Narrow phones (under 360 px): the action (and the seconds) go on a second line under the
+      // text, so the text keeps the width it needs.
       className={cn(
         'pointer-events-auto relative flex items-center gap-3 overflow-hidden rounded-md border bg-surface px-4 py-3 text-body-md text-on-surface shadow-overlay',
+        'max-[22.5rem]:grid max-[22.5rem]:grid-cols-[auto_1fr_auto] max-[22.5rem]:gap-y-2',
         'animate-[toast-in_var(--motion-enter)_var(--ease-enter)]',
         style.border,
       )}
     >
       {toast.busy ? <Spinner className="shrink-0 text-primary" /> : <Icon name={style.icon} size={20} className={style.iconColor} />}
-      <p className="flex-1 [overflow-wrap:anywhere]">{toast.message}</p>
+      <p className="flex-1 [overflow-wrap:anywhere] max-[22.5rem]:col-start-2 max-[22.5rem]:row-start-1">{toast.message}</p>
       {showCountdown && reducedMotion && (
         // The time left as text; not announced every second (the message says what is happening).
-        <span aria-hidden="true" data-testid="toast-seconds" className="shrink-0 text-label-md text-on-surface-variant tabular-nums">
+        <span
+          aria-hidden="true"
+          data-testid="toast-seconds"
+          className="shrink-0 text-label-md text-on-surface-variant tabular-nums max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-2"
+        >
           {secondsLabel(seconds)}
         </span>
       )}
@@ -363,9 +405,12 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
             if (!action.keepOpen) onDismiss(toast.id, 'action');
           }}
           className={
-            action.icon
-              ? buttonClass({ size: 'sm', className: 'shrink-0' })
-              : 'shrink-0 rounded-sm px-2 py-1 text-label-lg text-primary hover:bg-surface-container'
+            cn(
+              action.icon
+                ? buttonClass({ size: 'sm', className: 'shrink-0' })
+                : 'shrink-0 rounded-sm px-2 py-1 text-label-lg text-primary hover:bg-surface-container',
+              'max-[22.5rem]:col-start-2 max-[22.5rem]:row-start-2 max-[22.5rem]:justify-self-start',
+            )
           }
         >
           {action.icon && <Icon name={action.icon} size={18} />}
@@ -377,7 +422,7 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
         type="button"
         onClick={() => onDismiss(toast.id, 'dismissed')}
         aria-label={dismissLabel}
-        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface"
+        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-1"
       >
         <Icon name="close" size={18} />
       </button>

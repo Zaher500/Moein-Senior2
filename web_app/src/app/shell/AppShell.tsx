@@ -4,6 +4,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
+import { resetToastSpace } from '../../shared/ui/Toast';
 import { usePageTitleKey } from '../routeMeta';
 import { AccountMenu } from './AccountMenu';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
@@ -26,6 +27,7 @@ export function AppShell() {
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   usePageEnter(main, pathname);
+  useEffect(resetToastSpace, [pathname]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -97,8 +99,9 @@ export function AppShell() {
           </div>
           <AccountMenu />
         </header>
-        {/* Same inline padding as the header, so page content starts under the h1. Pages keep their own max width. */}
-        <main ref={main} id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
+        {/* Same inline padding as the header, so page content starts under the h1. Pages keep their own max width.
+            The bottom padding leaves room for toasts (Toast.tsx); transition-none: it must count at once. */}
+        <main ref={main} id={MAIN_ID} tabIndex={-1} className="flex-1 px-4 pt-6 pb-[calc(1.5rem+var(--toast-space,0px))] transition-none outline-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-[calc(2rem+var(--toast-space,0px))]">
           <Outlet />
         </main>
       </div>

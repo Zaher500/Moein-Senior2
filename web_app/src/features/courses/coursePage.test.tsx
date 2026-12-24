@@ -32,6 +32,13 @@ async function openCourse(courseId: string) {
 }
 
 const rowOf = (name: string) => screen.getByRole('link', { name }).closest('li') as HTMLElement;
+
+/** Opens the "⋯" menu of a lecture (or course) and picks an item. */
+async function fromMenu(user: ReturnType<typeof userEvent.setup>, name: string, item: string) {
+  await user.click(await screen.findByRole('button', { name: t('common.optionsFor', { name }) }));
+  await user.click(screen.getByRole('menuitem', { name: item }));
+}
+const DELETE = () => t('courses.card.delete');
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 /** Lecture DELETEs seen by the server (they also go to the in-memory service). */
@@ -69,7 +76,7 @@ describe('Course page: states', () => {
     expect(screen.getByRole('link', { name: t('course.back') })).toHaveAttribute('href', '/courses');
   });
 
-  it('every row, whatever its status, opens with its name and with "Open" (first action); hints only for Failed', async () => {
+  it('every row opens with its name; "Open" is the highlighted action, "Upload again" for Failed; Rename and Delete are in "⋯"', async () => {
     const { course, lectures } = seed([
       { lecture_name: 'Indexing', summary_status: 'READY' },
       { lecture_name: 'Transactions', summary_status: 'FAILED' },
@@ -85,17 +92,30 @@ describe('Course page: states', () => {
     await openCourse(course.course_id);
     await screen.findByRole('link', { name: 'Indexing' });
     for (const lecture of lectures) {
-      const row = rowOf(lecture.lecture_name);
+      const name = lecture.lecture_name;
+      const row = rowOf(name);
       const href = `/courses/${course.course_id}/lectures/${lecture.lecture_id}`;
-      const openLink = within(row).getByRole('link', { name: t('lectures.openLabel', { name: lecture.lecture_name }) });
-      expect(openLink).toHaveTextContent(t('lectures.open'));
-      expect(openLink).toHaveAttribute('href', href);
-      expect(within(row).getByRole('link', { name: lecture.lecture_name })).toHaveAttribute('href', href);
-      // "Open" comes before Rename and Delete.
-      const actions = [openLink, ...within(row).getAllByRole('button')].filter((el) => el.closest('div') === openLink.closest('div'));
-      expect(actions[0]).toBe(openLink);
+      expect(within(row).getByRole('link', { name })).toHaveAttribute('href', href);
+      const main =
+        name === 'Transactions'
+          ? within(row).getByRole('button', { name: t('lectures.replace.label', { name }) })
+          : within(row).getByRole('link', { name: t('lectures.openLabel', { name }) });
+      expect(main.className).toContain('bg-primary-container');
+      if (main.tagName === 'A') expect(main).toHaveAttribute('href', href);
+      // The main action, then the menu; no Rename or Delete button in the row itself.
+      const menuButton = within(row).getByRole('button', { name: t('common.optionsFor', { name }) });
+      expect(menuButton).toHaveAttribute('aria-haspopup', 'menu');
+      expect(main.compareDocumentPosition(menuButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(row).queryByRole('button', { name: DELETE() })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: t('lectures.rename.action') })).not.toBeInTheDocument();
     }
+    expect(within(rowOf('Transactions')).queryByRole('link', { name: t('lectures.openLabel', { name: 'Transactions' }) })).not.toBeInTheDocument();
     expect(within(rowOf('Transactions')).getByText(t('lectures.hint.failed'))).toBeInTheDocument();
+    // "Ready" is quiet (icon and text, no filled background), so it does not look like "Open";
+    // the other statuses keep theirs.
+    const ready = within(rowOf('Indexing')).getByText(t('lectures.status.ready'));
+    expect(ready.className).not.toMatch(/(^|\s)bg-/);
+    expect(within(rowOf('Transactions')).getByText(t('lectures.status.failed')).className).toContain('bg-error-container');
     for (const name of ['Indexing', 'Old upload', 'Normal forms']) {
       expect(within(rowOf(name)).queryByText(t('lectures.hint.failed'))).not.toBeInTheDocument();
       expect(within(rowOf(name)).queryByText(t('lectures.hint.slow'))).not.toBeInTheDocument();
@@ -113,7 +133,11 @@ describe('Course page: states', () => {
     await openCourse(course.course_id);
     expect(await screen.findByText(t('course.loading'))).toHaveAttribute('role', 'status');
     expect(await screen.findByText(t('lectures.empty.title'))).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: t('lectures.upload.action') })).toHaveLength(1);
+    // One button per screen size: the header's from 640 px, the bottom bar's below (CSS hides the other).
+    const [header, bar] = screen.getAllByRole('button', { name: t('lectures.upload.action') });
+    expect(header.className).toContain('max-sm:hidden');
+    expect(bar.closest('[data-bottom-bar]')?.className).toContain('sm:hidden');
+    expect(screen.getAllByRole('button', { name: t('lectures.upload.action') })).toHaveLength(2);
   });
 
   it('shows an error with a retry that recovers', async () => {
@@ -157,27 +181,90 @@ describe('Course page: edit and delete the course', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Database Systems' })).toBeInTheDocument();
   });
 
-  it('after deleting the course, goes to My courses; its pending lecture deletes are not sent', async () => {
+  const deleteCourse = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: t('courses.card.deleteLabel', { name: 'Databases' }) }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
+  };
+  const courseUndo = () => within(screen.getByText(t('courses.delete.pending', { name: 'Databases' })).closest('[data-toast]') as HTMLElement);
+
+  it('after confirming, goes to My courses with the course hidden and an Undo toast; Back shows "being deleted" with Undo', async () => {
     const user = userEvent.setup();
-    const deletes = watchLectureDeletes();
     const { course } = seed([{ lecture_name: 'Indexing' }]);
     const { router } = await openCourse(course.course_id);
-    await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name: 'Indexing' }) }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
-    await user.click(screen.getByRole('button', { name: t('courses.card.deleteLabel', { name: 'Databases' }) }));
-    await user.click(screen.getByRole('button', { name: t('common.delete') }));
+    await deleteCourse(user);
     await waitFor(() => expect(router.state.location.pathname).toBe('/courses'));
-    expect(storedCourses()).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Databases' })).not.toBeInTheDocument();
+    expect(courseUndo().getByRole('button', { name: t('lectures.delete.undo') })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+    expect(await screen.findByText(t('course.deleting', { name: 'Databases' }))).toBeInTheDocument();
+    expect(screen.getByText(t('lecture.deleting.undoable'))).toBeInTheDocument();
+    // Nothing can start here: no upload, rename or delete.
+    expect(screen.queryByRole('button', { name: t('lectures.upload.action') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Indexing' })).not.toBeInTheDocument();
+    // Its lecture pages say so too.
+    await act(() => router.navigate(`/courses/${course.course_id}/lectures/${storedLectures()[0].lecture_id}`));
+    expect(await screen.findByText(t('course.deleting', { name: 'Databases' }))).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+
+    // Undo on the page: the course is back, and its toast is closed.
+    const onPage = (await screen.findAllByRole('button', { name: t('lectures.delete.undo') })).find((b) => !b.closest('[data-toast]'));
+    await user.click(onPage!);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Databases' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Indexing' })).toBeInTheDocument();
+    expect(screen.queryByText(t('courses.delete.pending', { name: 'Databases' }))).not.toBeInTheDocument();
+    expect(storedCourses()).toHaveLength(1);
+  });
+
+  it("its lectures' pending deletes keep their Undo while the course waits, and are dropped when its DELETE is sent", async () => {
+    const user = userEvent.setup();
+    const deletes = watchLectureDeletes();
+    const { course } = seed([{ lecture_name: 'Indexing' }, { lecture_name: 'Joins' }]);
+    await openCourse(course.course_id);
+    await fromMenu(user, 'Indexing', DELETE());
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
+    await deleteCourse(user);
+    const lectureToast = () => screen.queryByText(t('lectures.delete.pending', { name: 'Indexing' }));
+    expect(lectureToast()).toBeInTheDocument();
+    // The course's toast closes: its DELETE goes; the lecture's delete goes with it (no DELETE of its own).
+    await user.click(courseUndo().getByRole('button', { name: t('common.dismiss') }));
+    await waitFor(() => expect(storedCourses()).toHaveLength(0));
+    expect(lectureToast()).not.toBeInTheDocument();
     expect(deletes).toEqual([]);
-    // Its undo toast was closed with it.
-    expect(screen.queryByRole('button', { name: t('lectures.delete.undo') })).not.toBeInTheDocument();
+  });
+
+  it('undoing the course leaves its pending lecture delete as it was', async () => {
+    const user = userEvent.setup();
+    const { course } = seed([{ lecture_name: 'Indexing' }, { lecture_name: 'Joins' }]);
+    const { router } = await openCourse(course.course_id);
+    await fromMenu(user, 'Indexing', DELETE());
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
+    await deleteCourse(user);
+    await user.click(courseUndo().getByRole('button', { name: t('lectures.delete.undo') }));
+    await act(() => router.navigate(`/courses/${course.course_id}`));
+    expect(await screen.findByRole('link', { name: 'Joins' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Indexing' })).not.toBeInTheDocument();
+    expect(screen.getByText(t('lectures.delete.pending', { name: 'Indexing' }))).toBeInTheDocument();
+  });
+
+  it('a failed course delete brings the course back, on My courses and on its page', async () => {
+    const user = userEvent.setup();
+    server.use(http.delete('*/api/courses/:id/delete/', () => HttpResponse.json(RAG_DOWN, { status: 503 })));
+    const { course } = seed([{ lecture_name: 'Indexing' }]);
+    const { router } = await openCourse(course.course_id);
+    await deleteCourse(user);
+    await user.click(courseUndo().getByRole('button', { name: t('common.dismiss') }));
+    expect(await screen.findByText(t('courses.delete.failed', { name: 'Databases' }))).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Databases' })).toBeInTheDocument();
+    await act(() => router.navigate(`/courses/${course.course_id}`));
+    expect(await screen.findByRole('link', { name: 'Indexing' })).toBeInTheDocument();
   });
 });
 
 describe('Course page: rename', () => {
   async function openRename(lectureName: string) {
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: t('lectures.renameLabel', { name: lectureName }) }));
+    await fromMenu(user, lectureName, t('lectures.rename.action'));
     const dialog = screen.getByRole('dialog', { name: t('lectures.rename.title') });
     return { user, dialog, field: within(dialog).getByLabelText(t('lectures.rename.name')) };
   }
@@ -239,7 +326,8 @@ describe('Course page: upload', () => {
 
   async function openUpload(options?: Parameters<typeof userEvent.setup>[0]) {
     const user = userEvent.setup(options);
-    await user.click(await screen.findByRole('button', { name: t('lectures.upload.action') }));
+    // The header's button (the phone bar has the same one; CSS shows one of them).
+    await user.click((await screen.findAllByRole('button', { name: t('lectures.upload.action') }))[0]);
     const dialog = screen.getByRole('dialog', { name: t('lectures.upload.title') });
     return {
       user,
@@ -492,7 +580,7 @@ describe('Course page: processing status', () => {
 describe('Course page: delete (confirm, then undo, then what the server says)', () => {
   /** Delete button of the row, then "Delete" in the confirmation. */
   async function deleteRow(name: string, user = userEvent.setup()) {
-    await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name }) }));
+    await fromMenu(user, name, DELETE());
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
   }
   const undoButtons = () => screen.queryAllByRole('button', { name: t('lectures.delete.undo') });
@@ -504,7 +592,7 @@ describe('Course page: delete (confirm, then undo, then what the server says)', 
     const deletes = watchLectureDeletes();
     const { course } = seed([{ lecture_name: 'Indexing' }]);
     await openCourse(course.course_id);
-    await user.click(await screen.findByRole('button', { name: t('lectures.deleteLabel', { name: 'Indexing' }) }));
+    await fromMenu(user, 'Indexing', DELETE());
     const dialog = screen.getByRole('alertdialog', { name: t('common.deleteTitle', { name: 'Indexing' }) });
     expect(within(dialog).getByText(t('lectures.delete.confirmBody'))).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toHaveFocus();
@@ -669,8 +757,155 @@ describe('Course page: escape closes the upload dialog when idle', () => {
   it('closes', async () => {
     const { course } = seed();
     await openCourse(course.course_id);
-    await userEvent.click(await screen.findByRole('button', { name: t('lectures.upload.action') }));
+    await userEvent.click((await screen.findAllByRole('button', { name: t('lectures.upload.action') }))[0]);
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('Course page: upload again (failed lecture)', () => {
+  const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
+
+  /** Lecture uploads and deletes, in the order the server received them. */
+  function watchWrites() {
+    const seen: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/lectures/upload/')) seen.push('upload');
+      if (request.method === 'DELETE' && /lectures\/[^/]+\/delete\/$/.test(request.url)) seen.push('delete');
+    });
+    return seen;
+  }
+
+  async function openReplace(name: string) {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: t('lectures.replace.label', { name }) }));
+    // Its own title, not "Upload a lecture".
+    const dialog = screen.getByRole('dialog', { name: t('lectures.replace.action') });
+    return {
+      user,
+      dialog,
+      file: within(dialog).getByLabelText(t('lectures.upload.file')),
+      name: within(dialog).getByLabelText(t('lectures.upload.name')),
+      submit: within(dialog).getByRole('button', { name: t('lectures.upload.submit') }),
+    };
+  }
+
+  it('opens with the name and one sentence; the old lecture is deleted only after the server saved the new file', async () => {
+    const writes = watchWrites();
+    const { course } = seed([
+      { lecture_name: 'Trees', summary_status: 'FAILED' },
+      { lecture_name: 'Joins', summary_status: 'READY' },
+    ]);
+    await openCourse(course.course_id);
+    const { user, dialog, file, name, submit } = await openReplace('Trees');
+    expect(dialog).toHaveAccessibleDescription(t('lectures.replace.body'));
+    expect(name).toHaveValue('Trees');
+    await user.upload(file, pdf('trees-v2.pdf'));
+    expect(name).toHaveValue('Trees'); // the name stays (the new file takes the old one's name)
+    await user.click(submit);
+
+    await waitFor(() => expect(storedLectures().map((l) => [l.lecture_name, l.summary_status])).toEqual([['Joins', 'READY'], ['Trees', 'PROCESSING']]));
+    expect(writes).toEqual(['upload', 'delete']);
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Trees' })).toHaveLength(1));
+    expect(within(rowOf('Trees')).getByText(t('lectures.status.processing'))).toBeInTheDocument();
+    expect(screen.getByText(t('lectures.upload.done', { name: 'Trees' }))).toBeInTheDocument();
+    // "Upload again" left with the old row: focus continues from the list's heading.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: t('lectures.title') })).toHaveFocus());
+  });
+
+  it('the new file may take the old name, not another lecture’s', async () => {
+    const { course } = seed([
+      { lecture_name: 'Trees', summary_status: 'FAILED' },
+      { lecture_name: 'Joins', summary_status: 'READY' },
+    ]);
+    await openCourse(course.course_id);
+    const { user, file, name, submit } = await openReplace('Trees');
+    await user.upload(file, pdf('x.pdf'));
+    await user.clear(name);
+    await user.type(name, 'JOINS');
+    await user.click(submit);
+    expect(name).toHaveAccessibleDescription(t('errors.lectureNameTaken'));
+    expect(storedLectures()).toHaveLength(2);
+  });
+
+  it('the upload fails: nothing is deleted', async () => {
+    const writes = watchWrites();
+    const { course } = seed([{ lecture_name: 'Trees', summary_status: 'FAILED' }]);
+    server.use(http.post('*/api/courses/:courseId/lectures/upload/', () => HttpResponse.json({ error: 'Only PDF, Word, and PowerPoint files are allowed' }, { status: 400 })));
+    await openCourse(course.course_id);
+    const { user, file, submit } = await openReplace('Trees');
+    await user.upload(file, pdf('x.pdf'));
+    await user.click(submit);
+    expect(await screen.findByText(t('errors.lectureFileType'))).toBeInTheDocument();
+    expect(writes).toEqual(['upload']);
+    expect(storedLectures().map((l) => l.summary_status)).toEqual(['FAILED']);
+  });
+
+  it('deleting the old one fails: both stay, and a short message says so', async () => {
+    const { course } = seed([{ lecture_name: 'Trees', summary_status: 'FAILED' }]);
+    server.use(http.delete('*/api/courses/:courseId/lectures/:lectureId/delete/', () => HttpResponse.json(RAG_DOWN, { status: 503 })));
+    await openCourse(course.course_id);
+    const { user, file, submit } = await openReplace('Trees');
+    await user.upload(file, pdf('x.pdf'));
+    await user.click(submit);
+    expect(await screen.findByText(t('lectures.replace.failed', { name: 'Trees' }))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Trees' })).toHaveLength(2));
+    expect(storedLectures()).toHaveLength(2);
+  });
+});
+
+describe('Course page: drop a file', () => {
+  const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
+  const drag = (files: File[]) => ({ dataTransfer: { files, types: ['Files'], dropEffect: 'none' } });
+
+  it('a file dropped anywhere on the page opens the dialog with it chosen', async () => {
+    const { course } = seed([{ lecture_name: 'Joins' }]);
+    await openCourse(course.course_id);
+    await screen.findByRole('link', { name: 'Joins' });
+    fireEvent.dragOver(document.body, drag([pdf('Week 4.pdf')]));
+    expect(screen.getByText(t('lectures.upload.dropHere'))).toBeInTheDocument();
+    fireEvent.drop(document.body, drag([pdf('Week 4.pdf')]));
+    const dialog = screen.getByRole('dialog', { name: t('lectures.upload.title') });
+    expect(within(dialog).getByLabelText(t('lectures.upload.name'))).toHaveValue('Week 4');
+    expect(within(dialog).getByLabelText(t('lectures.upload.file'))).toHaveAccessibleDescription(expect.stringContaining('Week 4.pdf'));
+    expect(screen.queryByText(t('lectures.upload.dropHere'))).not.toBeInTheDocument();
+  });
+
+  it('more than one file: the dialog says one file at a time', async () => {
+    const { course } = seed([{ lecture_name: 'Joins' }]);
+    await openCourse(course.course_id);
+    await screen.findByRole('link', { name: 'Joins' });
+    fireEvent.drop(document.body, drag([pdf('a.pdf'), pdf('b.pdf')]));
+    const dialog = screen.getByRole('dialog', { name: t('lectures.upload.title') });
+    expect(within(dialog).getByText(t('errors.lectureOneFile'))).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(t('lectures.upload.name'))).toHaveValue('');
+  });
+
+  it('the dialog’s drop zone: a drag-over state, a drop chooses the file, two files say one at a time', async () => {
+    const user = userEvent.setup();
+    const { course } = seed([{ lecture_name: 'Joins' }]);
+    await openCourse(course.course_id);
+    await user.click((await screen.findAllByRole('button', { name: t('lectures.upload.action') }))[0]);
+    const dialog = screen.getByRole('dialog', { name: t('lectures.upload.title') });
+    const input = within(dialog).getByLabelText(t('lectures.upload.file'));
+    const zone = input.closest('label') as HTMLElement;
+    // Nothing chosen: only the invitation, no "No file chosen" line.
+    expect(zone).toHaveTextContent(new RegExp(`^${t('lectures.upload.drop')}$`));
+    fireEvent.dragOver(zone, drag([pdf('a.pdf')]));
+    expect(zone.className).toContain('bg-primary-container');
+    expect(zone.className).toContain('ring-2');
+    expect(within(zone).getByText(t('lectures.upload.dropHere'))).toBeInTheDocument();
+    fireEvent.dragLeave(zone);
+    expect(zone.className).not.toContain('bg-primary-container');
+    fireEvent.drop(zone, drag([pdf('a.pdf'), pdf('b.pdf')]));
+    expect(within(dialog).getByText(t('errors.lectureOneFile'))).toBeInTheDocument();
+    fireEvent.drop(zone, drag([pdf('Week 5.pdf')]));
+    expect(within(dialog).queryByText(t('errors.lectureOneFile'))).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText(t('lectures.upload.name'))).toHaveValue('Week 5');
+    // Chosen: its name shows in the zone, and describes the field.
+    expect(within(zone).getByText('Week 5.pdf')).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('Week 5.pdf'));
+    // The page behind does not open a second dialog.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 });

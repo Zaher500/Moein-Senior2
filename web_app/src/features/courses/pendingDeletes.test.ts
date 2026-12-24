@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signIn, signOut } from '../auth/session';
 import { makeToken } from '../../test/fixtures';
 import { server } from '../../test/msw/server';
-import { pendingDeletes, type DeleteCallbacks, type PendingDelete } from './pendingDeletes';
+import { countHidden, deleteKey, pendingDeletes, type DeleteCallbacks, type PendingDelete } from './pendingDeletes';
 
-const item = (n: number, courseId = 'c1'): PendingDelete => ({ courseId, lectureId: `l${n}`, lectureName: `Lecture ${n}` });
+const item = (n: number, courseId = 'c1'): PendingDelete => ({ courseId, lectureId: `l${n}`, name: `Lecture ${n}` });
+const courseItem = (courseId: string): PendingDelete => ({ courseId, name: `Course ${courseId}` });
 const hiddenIds = () => [...pendingDeletes.getSnapshot().keys()];
 
 /** Records DELETEs; `answer` picks the response per lecture. */
@@ -24,6 +25,16 @@ function deleteEndpoint(answer: (lectureId: string) => Response | Promise<Respon
       inFlight -= 1;
       return answer(id);
     }),
+    // A whole course: logged as "course:<id>".
+    http.delete('*/api/courses/:courseId/delete/', async ({ params }) => {
+      const id = `course:${String(params.courseId)}`;
+      log.push(id);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await delay(10);
+      inFlight -= 1;
+      return answer(id);
+    }),
   );
   return { log, maxInFlight: () => maxInFlight };
 }
@@ -34,10 +45,10 @@ function callbacks() {
   const cb: DeleteCallbacks = {
     onDone: (i) => {
       // Still hidden here, so updating the caches cannot make it flash back.
-      expect(hiddenIds()).toContain(i.lectureId);
-      done.push(i.lectureId);
+      expect(hiddenIds()).toContain(deleteKey(i));
+      done.push(deleteKey(i));
     },
-    onFailed: (i, error) => failed.push({ id: i.lectureId, status: (error as { status?: number }).status }),
+    onFailed: (i, error) => failed.push({ id: deleteKey(i), status: (error as { status?: number }).status }),
   };
   return { cb, done, failed };
 }
@@ -104,16 +115,59 @@ describe('pending lecture deletes', () => {
     expect(hiddenIds()).toEqual([]);
   });
 
-  it('deleting a course cancels the deletes of its lectures that are not sent yet', async () => {
+  it('a course is hidden and undone like a lecture; its DELETE goes when its window ends', async () => {
     const api = deleteEndpoint();
+    const { cb, done } = callbacks();
+    pendingDeletes.hide(courseItem('c1'));
+    expect(hiddenIds()).toEqual(['c1']);
+    expect(pendingDeletes.isUndoable('c1')).toBe(true);
+    pendingDeletes.undo('c1');
+    expect(hiddenIds()).toEqual([]);
+    await delay(30);
+    expect(api.log).toEqual([]);
+
+    pendingDeletes.hide(courseItem('c1'));
+    pendingDeletes.send('c1', cb);
+    await vi.waitFor(() => expect(done).toEqual(['c1']));
+    expect(api.log).toEqual(['course:c1']);
+    expect(hiddenIds()).toEqual([]);
+  });
+
+  it("a course's own lecture deletes keep their undo while it waits, and are dropped when its DELETE is sent", async () => {
+    const api = deleteEndpoint();
+    const { cb, done } = callbacks();
     const closeToast = vi.fn();
     pendingDeletes.hide(item(1, 'c1'), closeToast);
     pendingDeletes.hide(item(2, 'c2'));
-    pendingDeletes.cancelCourse('c1');
-    expect(hiddenIds()).toEqual(['l2']);
+    pendingDeletes.hide(courseItem('c1'));
+    // Waiting: the lecture's delete is untouched (undoing the course leaves it as it was).
+    expect(pendingDeletes.isUndoable('l1')).toBe(true);
+    expect(countHidden(pendingDeletes.getSnapshot(), 'c1')).toBe(1); // the course itself is not a lecture
+    pendingDeletes.send('c1', cb);
+    expect(hiddenIds()).toEqual(['l2', 'c1']);
     expect(closeToast).toHaveBeenCalledTimes(1);
-    await delay(30);
-    expect(api.log).toEqual([]);
+    await vi.waitFor(() => expect(done).toEqual(['c1']));
+    expect(api.log).toEqual(['course:c1']); // no DELETE for l1: it went with the course
+  });
+
+  it('a lecture DELETE already in flight finishes before its course is deleted', async () => {
+    const api = deleteEndpoint();
+    const { cb, done } = callbacks();
+    pendingDeletes.hide(item(1, 'c1'));
+    pendingDeletes.send('l1', cb);
+    pendingDeletes.hide(courseItem('c1'));
+    pendingDeletes.send('c1', cb);
+    await vi.waitFor(() => expect(done).toEqual(['l1', 'c1']));
+    expect(api.log).toEqual(['l1', 'course:c1']);
+  });
+
+  it('a failed course DELETE brings the course back (503: the backend deleted nothing)', async () => {
+    deleteEndpoint(() => HttpResponse.json({ error: 'Could not remove lecture content from search. Try again.' }, { status: 503 }));
+    const { cb, failed } = callbacks();
+    pendingDeletes.hide(courseItem('c1'));
+    pendingDeletes.send('c1', cb);
+    await vi.waitFor(() => expect(failed).toEqual([{ id: 'c1', status: 503 }]));
+    expect(hiddenIds()).toEqual([]);
   });
 
   it('ending the session cancels everything; a DELETE already in flight is ignored', async () => {

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  fromMenu,
   ADMIN,
   RAG_DOWN_503,
   fulfillJson,
@@ -63,7 +64,7 @@ const CASES: PageCase[] = [
     },
   },
   {
-    name: 'my courses: delete dialog with the 503',
+    name: 'my courses: a course delete that failed (503), with Retry',
     path: '/courses',
     session: 'student',
     mock: (api, lang) => {
@@ -71,9 +72,12 @@ const CASES: PageCase[] = [
       api.on('DELETE /api/courses/:id/delete/', (route) => fulfillJson(route, 503, RAG_DOWN_503));
     },
     setup: async (page, lang) => {
-      await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
+      const name = sampleCourses(lang)[0].course_name;
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
       await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
-      await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText(locales[lang].errors.deleteSearchUnavailable);
+      // The undo toast; its X sends the DELETE now, which fails: the card is back, with Retry.
+      await page.getByRole('button', { name: locales[lang].common.dismiss }).click();
+      await expect(page.getByText(locales[lang].courses.delete.failed.replace('{{name}}', name))).toBeVisible();
     },
   },
   {
@@ -98,12 +102,34 @@ const CASES: PageCase[] = [
     },
   },
   {
+    name: 'course page: a lecture’s "⋯" menu open',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[1].lecture_name;
+      await page.getByRole('button', { name: locales[lang].common.optionsFor.replace('{{name}}', name) }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: upload again (failed lecture)',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[2].lecture_name;
+      await page.getByRole('button', { name: locales[lang].lectures.replace.label.replace('{{name}}', name) }).click();
+      await expect(page.getByRole('dialog').getByText(locales[lang].lectures.replace.body)).toBeVisible();
+    },
+  },
+  {
     name: 'course page: rename dialog with an error',
     path: COURSE_PATH,
     session: 'student',
     mock: mockCoursePage,
     setup: async (page, lang) => {
-      await page.getByRole('button', { name: locales[lang].lectures.rename.action }).first().click();
+      await fromMenu(page, lang, sampleLectures(lang, '')[0].lecture_name, locales[lang].lectures.rename.action);
       await page.getByRole('button', { name: locales[lang].lectures.rename.submit }).click();
       await expect(page.getByText(locales[lang].errors.lectureNameSame)).toBeVisible();
     },
@@ -115,9 +141,24 @@ const CASES: PageCase[] = [
     mock: mockCoursePage,
     setup: async (page, lang) => {
       const name = sampleLectures(lang, '')[1].lecture_name;
-      await page.getByRole('button', { name: locales[lang].lectures.deleteLabel.replace('{{name}}', name) }).click();
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
       await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
       await expect(page.getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: being deleted (opened by Back), with Undo',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const t = locales[lang];
+      const name = sampleCourses(lang)[0].course_name;
+      await page.getByRole('button', { name: t.courses.card.deleteLabel.replace('{{name}}', name) }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
+      await expect(page).toHaveURL(/\/courses$/);
+      await page.goBack();
+      await expect(page.getByText(t.course.deleting.replace('{{name}}', name))).toBeVisible();
     },
   },
   ...lectureCases(),

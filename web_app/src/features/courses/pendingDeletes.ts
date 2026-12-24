@@ -1,29 +1,38 @@
 import { subscribeSessionEnded } from '../auth/session';
 import { isApiError } from '../../shared/api/errors';
-import { deleteLecture } from './api';
+import { deleteCourse, deleteLecture } from './api';
 
-// Lecture deletes with undo. A deleted lecture is hidden at once and the DELETE is sent only when
-// its undo window ends (the toast's countdown runs out, or the toast is closed or pushed out).
-// The toast's countdown is the only timer (useLectureDelete.ts).
+// Deletes with undo, of a lecture or of a whole course. What is deleted is hidden at once and the
+// DELETE is sent only when its undo window ends (the toast's countdown runs out, or the toast is
+// closed or pushed out). The toast's countdown is the only timer (useUndoableDelete.ts).
 //
 //   waiting  hidden, undo still possible
 //   queued   window over, DELETE not sent yet (one DELETE at a time)
 //   sending  DELETE in flight
 //
-// The store lives at module level, so leaving the course page does not cancel anything. Closing
-// or reloading the page drops it (nothing is sent, the lecture is simply still there). Ending the
+// The store lives at module level, so leaving the page does not cancel anything. Closing or
+// reloading the page drops it (nothing is sent, everything is simply still there). Ending the
 // session cancels everything that is not in flight yet.
+//
+// A course's own lecture deletes keep their undo while the course waits. When the course's DELETE
+// is sent they are cancelled (their lectures go with the course); undoing the course first leaves
+// them as they were.
 
 export interface PendingDelete {
   courseId: string;
-  lectureId: string;
-  lectureName: string;
+  /** The lecture; none when the whole course is deleted. */
+  lectureId?: string;
+  /** The lecture's name, or the course's. */
+  name: string;
 }
 
+/** The key of a pending delete: the lecture's id, or the course's (ids are UUIDs, so they never clash). */
+export const deleteKey = (item: PendingDelete) => item.lectureId ?? item.courseId;
+
 export interface DeleteCallbacks {
-  /** 200 or 404 (already gone). Runs before the lecture stops being hidden, so update the caches here. */
+  /** 200 or 404 (already gone). Runs before the item stops being hidden, so update the caches here. */
   onDone: (item: PendingDelete) => void;
-  /** 503, other errors, network or timeout. The lecture shows again after this. */
+  /** 503, other errors, network or timeout. The item shows again after this. */
   onFailed: (item: PendingDelete, error: unknown) => void;
 }
 
@@ -65,19 +74,19 @@ async function pump() {
       const startedIn = generation;
       let error: unknown = null;
       try {
-        await deleteLecture(entry.courseId, entry.lectureId);
+        await (entry.lectureId ? deleteLecture(entry.courseId, entry.lectureId) : deleteCourse(entry.courseId));
       } catch (caught) {
         // 404: already gone (e.g. deleted in another tab): that is the goal.
         if (!(isApiError(caught) && caught.status === 404)) error = caught;
       }
       if (startedIn !== generation) continue;
       if (error) {
-        entries.delete(entry.lectureId);
+        entries.delete(deleteKey(entry));
         emit();
         entry.callbacks?.onFailed(entry, error);
       } else {
         entry.callbacks?.onDone(entry);
-        entries.delete(entry.lectureId);
+        entries.delete(deleteKey(entry));
         emit();
       }
     }
@@ -99,48 +108,46 @@ export const pendingDeletes = {
     };
   },
 
-  /** Lectures hidden right now, by lecture id. */
+  /** Lectures and courses hidden right now, by lecture id or course id (deleteKey). */
   getSnapshot: () => snapshot,
 
-  /** Hides the lecture; the undo window starts. `closeToast` closes its toast if code cancels it. */
+  /** Hides the item; the undo window starts. `closeToast` closes its toast if code cancels it. */
   hide(item: PendingDelete, closeToast?: () => void) {
-    if (entries.has(item.lectureId)) return;
-    entries.set(item.lectureId, { ...item, state: 'waiting', closeToast });
+    const key = deleteKey(item);
+    if (entries.has(key)) return;
+    entries.set(key, { ...item, state: 'waiting', closeToast });
     emit();
   },
 
   /** Undo is still possible: the toast is open and nothing was sent. */
-  isUndoable: (lectureId: string) => entries.get(lectureId)?.state === 'waiting',
+  isUndoable: (key: string) => entries.get(key)?.state === 'waiting',
 
   /**
-   * Undo: shows the lecture again and closes its toast (when undone elsewhere, e.g. on the lecture
+   * Undo: shows the item again and closes its toast (when undone elsewhere, e.g. on the lecture
    * page). Only while waiting; once the toast closed it is too late.
    */
-  undo(lectureId: string) {
-    const entry = entries.get(lectureId);
+  undo(key: string) {
+    const entry = entries.get(key);
     if (entry?.state !== 'waiting') return;
-    entries.delete(lectureId);
+    entries.delete(key);
     emit();
     entry.closeToast?.();
   },
 
   /** The undo window ended: send the DELETE (after the ones before it). */
-  send(lectureId: string, callbacks: DeleteCallbacks) {
-    const entry = entries.get(lectureId);
+  send(key: string, callbacks: DeleteCallbacks) {
+    const entry = entries.get(key);
     if (entry?.state !== 'waiting') return;
     entry.state = 'queued';
     entry.callbacks = callbacks;
+    // A course: its lectures go with it, so their own deletes (not sent yet) are dropped.
+    const dropped = entry.lectureId
+      ? []
+      : [...entries.values()].filter((e) => e.lectureId && e.courseId === entry.courseId && e.state !== 'sending');
+    for (const lecture of dropped) entries.delete(deleteKey(lecture));
     emit(); // no longer undoable
+    for (const lecture of dropped) lecture.closeToast?.();
     void pump();
-  },
-
-  /** Before a course is deleted: its lectures go with it, so their own deletes are not sent. */
-  cancelCourse(courseId: string) {
-    const cancelled = [...entries.values()].filter((e) => e.courseId === courseId && e.state !== 'sending');
-    if (cancelled.length === 0) return;
-    for (const entry of cancelled) entries.delete(entry.lectureId);
-    emit();
-    for (const entry of cancelled) entry.closeToast?.();
   },
 
   /** Session ended: cancel everything; a DELETE in flight finishes but its result is ignored. */
@@ -157,6 +164,6 @@ export const pendingDeletes = {
 /** Hidden lectures of one course, for counts. */
 export function countHidden(hidden: ReadonlyMap<string, PendingDelete>, courseId: string): number {
   let count = 0;
-  for (const item of hidden.values()) if (item.courseId === courseId) count += 1;
+  for (const item of hidden.values()) if (item.lectureId && item.courseId === courseId) count += 1;
   return count;
 }

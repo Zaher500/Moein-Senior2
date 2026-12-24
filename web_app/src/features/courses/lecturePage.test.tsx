@@ -199,7 +199,7 @@ describe('Lecture page: states', () => {
         return HttpResponse.json({});
       }),
     );
-    pendingDeletes.hide({ courseId: course.course_id, lectureId: lectures[0].lecture_id, lectureName: 'Normal forms' });
+    pendingDeletes.hide({ courseId: course.course_id, lectureId: lectures[0].lecture_id, name: 'Normal forms' });
     pendingDeletes.send(lectures[0].lecture_id, { onDone: () => {}, onFailed: () => {} });
     await open(pageUrl(lectures[0]));
     expect(await screen.findByText(t('lecture.deleting.tooLate'))).toBeInTheDocument();

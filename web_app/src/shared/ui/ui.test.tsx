@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
+import { Menu } from './Menu';
 import { NameText } from './NameText';
 import { PasswordField } from './PasswordField';
 import { SegmentedControl } from './SegmentedControl';
@@ -395,6 +396,112 @@ describe('Toast', () => {
       expect(onClose).toHaveBeenCalledExactlyOnceWith('replaced');
       expect(screen.queryByText('1')).not.toBeInTheDocument();
     });
+
+    it('phones show one toast: a new one replaces it ("replaced": an undo then sends its delete now)', () => {
+      const base = window.matchMedia;
+      window.matchMedia = (query: string) => ({ ...base(query), matches: query === '(width < 40rem)' });
+      const api = renderApi();
+      const onClose = vi.fn();
+      act(() => {
+        api.show({ message: 'Deleting 1', action: { label: 'Undo', onClick: () => {} }, onClose });
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => {
+        api.show({ message: 'Deleting 2' });
+      });
+      expect(onClose).toHaveBeenCalledExactlyOnceWith('replaced');
+      expect(screen.queryByText('Deleting 1')).not.toBeInTheDocument();
+      expect(screen.getAllByText(/Deleting/)).toHaveLength(1);
+    });
+  });
+});
+
+describe('Menu', () => {
+  function renderMenu() {
+    const edit = vi.fn();
+    const remove = vi.fn();
+    render(
+      <>
+        <button>before</button>
+        <Menu
+          label="Options for Week 3"
+          items={[
+            { label: 'Rename', icon: 'edit', onSelect: edit },
+            { label: 'Delete', icon: 'delete', onSelect: remove, danger: true },
+          ]}
+        />
+        <button>after</button>
+      </>,
+    );
+    return { button: screen.getByRole('button', { name: 'Options for Week 3' }), edit, remove };
+  }
+
+  it('is a menu button named with the item, closed at first', () => {
+    const { button } = renderMenu();
+    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('opens on the first item; arrows wrap, Home and End jump; Escape closes and returns focus', async () => {
+    const user = userEvent.setup();
+    const { button } = renderMenu();
+    await user.click(button);
+    const menu = screen.getByRole('menu', { name: 'Options for Week 3' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveAttribute('aria-controls', menu.id);
+    const [rename, del] = screen.getAllByRole('menuitem');
+    expect(rename).toHaveFocus();
+    expect(del.className).toContain('text-error');
+    await user.keyboard('{ArrowDown}');
+    expect(del).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(rename).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(del).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(rename).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(del).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it('↑ on the button opens on the last item, ↓ on the first', async () => {
+    const user = userEvent.setup();
+    const { button } = renderMenu();
+    button.focus();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
+  });
+
+  it('choosing an item closes the menu, returns focus to the button, then runs the item', async () => {
+    const user = userEvent.setup();
+    const { button, remove } = renderMenu();
+    remove.mockImplementation(() => expect(button).toHaveFocus());
+    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(remove).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('Tab, a click outside or the button again close it', async () => {
+    const user = userEvent.setup();
+    const { button, edit } = renderMenu();
+    await user.click(button);
+    await user.tab();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.click(button);
+    await user.click(screen.getByRole('button', { name: 'before' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.click(button);
+    await user.click(button);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(edit).not.toHaveBeenCalled();
   });
 });
 

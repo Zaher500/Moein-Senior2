@@ -15,15 +15,10 @@ async function deleteSecondLecture(page: Page, how: 'click' | 'tap' = 'click') {
   await prepare(page, { lang: 'en', theme: 'light', token: makeToken('sara') });
   await page.goto(`/courses/${course.course_id}`);
   const target = sampleLectures('en', course.course_id)[1];
-  const button = page.getByRole('button', { name: en.lectures.deleteLabel.replace('{{name}}', target.lecture_name) });
+  const menu = page.getByRole('button', { name: en.common.optionsFor.replace('{{name}}', target.lecture_name) });
+  const item = page.getByRole('menuitem', { name: en.courses.card.delete });
   const confirm = page.getByRole('alertdialog').getByRole('button', { name: en.common.delete });
-  if (how === 'tap') {
-    await button.tap();
-    await confirm.tap();
-  } else {
-    await button.click();
-    await confirm.click();
-  }
+  for (const step of [menu, item, confirm]) await (how === 'tap' ? step.tap() : step.click());
   const toast = page.locator('[data-toast]').filter({ hasText: target.lecture_name });
   await expect(toast).toBeVisible();
   return { state, toast, target, confirmedAt: Date.now() };

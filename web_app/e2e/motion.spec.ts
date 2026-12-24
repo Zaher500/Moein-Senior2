@@ -41,7 +41,7 @@ async function openMyCourses(page: Page, lang: Lang) {
   await recordPageAnimations(page);
   await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
   await page.goto('/courses');
-  const open = page.getByRole('link', { name: locales[lang].courses.card.openLabel.replace('{{name}}', course.course_name) });
+  const open = page.getByRole('link', { name: course.course_name, exact: true });
   await expect(open).toBeVisible();
   // The first load (and its web fonts swapping in) is Lighthouse's CLS; here only the navigation.
   await page.evaluate(async () => {

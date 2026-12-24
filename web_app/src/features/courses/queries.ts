@@ -3,7 +3,6 @@ import { isApiError } from '../../shared/api/errors';
 import { queryKeys } from '../../shared/api/queryClient';
 import {
   createCourse,
-  deleteCourse,
   getCourseLectures,
   listCourses,
   renameLecture,
@@ -13,7 +12,6 @@ import {
   type CourseSummary,
   type LectureStatus,
 } from './api';
-import { pendingDeletes } from './pendingDeletes';
 
 // Cache rules for courses:
 // - Writes are never optimistic: dialogs wait for the server, then the list is refetched.
@@ -58,31 +56,15 @@ export function useUpdateCourse() {
   });
 }
 
-export function useDeleteCourse() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (courseId: string) => {
-      // Its lectures go with it: their own pending deletes (undo window) are not sent.
-      pendingDeletes.cancelCourse(courseId);
-      try {
-        await deleteCourse(courseId);
-      } catch (error) {
-        // Already gone (e.g. a retry after a timeout whose first attempt did delete it): that is the goal.
-        if (isApiError(error) && error.status === 404) return;
-        throw error;
-      }
-    },
-    onSuccess: (_data, courseId) => {
-      // Remove the card at once; the refetch below confirms it.
-      queryClient.setQueryData<{ count: number; courses: CourseSummary[] }>(queryKeys.courses.list(), (old) => {
-        if (!old) return old;
-        const courses = old.courses.filter((c) => c.course_id !== courseId);
-        return { count: courses.length, courses };
-      });
-      queryClient.removeQueries({ queryKey: queryKeys.courses.one(courseId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.courses.list() });
-    },
+/** A course delete went through: drop its card and its page from the caches, then confirm. */
+export function removeCourseFromCaches(queryClient: QueryClient, courseId: string) {
+  queryClient.setQueryData<{ count: number; courses: CourseSummary[] }>(queryKeys.courses.list(), (old) => {
+    if (!old) return old;
+    const courses = old.courses.filter((c) => c.course_id !== courseId);
+    return { count: courses.length, courses };
   });
+  queryClient.removeQueries({ queryKey: queryKeys.courses.one(courseId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.courses.list() });
 }
 
 // ---- Course page ------------------------------------------------------------------------------

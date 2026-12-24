@@ -14,6 +14,8 @@ interface DialogProps {
   alert?: boolean;
   /** Id of the element that describes the dialog (aria-describedby). */
   describedBy?: string;
+  /** A little wider (max-w-lg), for a dialog with a drop zone. */
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -29,7 +31,7 @@ interface DialogProps {
  * Motion: it fades and rises in (CSS, dialog[open]); on close a fading copy plays the exit, so
  * closing, focus return and the next click never wait.
  */
-export function Dialog({ title, onClose, busy = false, alert = false, describedBy, children }: DialogProps) {
+export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, children }: DialogProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -86,7 +88,8 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
       aria-busy={busy || undefined}
       onCancel={onCancel}
       className={cn(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border border-outline-variant',
+        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg border border-outline-variant',
+        wide ? 'max-w-lg' : 'max-w-md',
         'bg-surface p-0 text-on-surface shadow-overlay backdrop:bg-scrim',
       )}
     >

@@ -180,14 +180,15 @@ web_app/
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in card 2 where noted):
 
-  | Budget | Measured (card 2) | Limit |
+  | Budget | Measured (courses stage 2A) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 151.0 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below) | 177.2 kB | 185 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 153.7 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 183.6 kB | 192 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 17.0 kB | 25 kB |
   | Markdown (`SummaryMarkdown-*.js`, lecture page with a summary only) | 48.8 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 9.8 kB | 12 kB |
+  | CSS | 10.7 kB | 12 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.

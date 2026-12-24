@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button, buttonClass } from '../../shared/ui/Button';
+import { buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { Menu } from '../../shared/ui/Menu';
 import { NameText } from '../../shared/ui/NameText';
 import type { CourseSummary } from './api';
 import { countHidden, pendingDeletes } from './pendingDeletes';
@@ -13,9 +14,13 @@ interface CourseCardProps {
   onDelete: () => void;
 }
 
+/** Router state that opens the upload dialog when the course page opens. */
+export const OPEN_UPLOAD = { upload: true };
+
 /**
- * One course in the grid. Two plain links open the course (the name and "Open course"); Edit and
- * Delete are separate buttons. The card itself is not clickable, so no control is nested in another.
+ * One course in the grid. The whole card opens the course: the name's link is stretched over it
+ * (one real link, nothing nested in it). The "⋯" menu (Edit, Delete) and, with no lectures yet,
+ * "Upload lecture" sit above that link.
  */
 export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
   const { t } = useTranslation();
@@ -25,23 +30,33 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
   const count = Math.max(0, course.lecture_count - countHidden(pending, course.course_id));
   const hidden = count - previews.length;
   const courseUrl = `/courses/${course.course_id}`;
+  const name = course.course_name;
 
   return (
-    <article className="flex w-full flex-col gap-5 rounded-md border border-outline-variant bg-surface p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+    <article className="group relative flex w-full flex-col gap-5 rounded-md border border-outline-variant bg-surface p-6 transition-colors duration-(--motion-state) hover:border-primary">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
           <h2 className="font-headline text-headline-sm text-on-surface [overflow-wrap:anywhere]">
-            <Link to={courseUrl} className="rounded-sm hover:text-primary hover:underline">
-              {course.course_name}
+            <Link
+              to={courseUrl}
+              data-course-link={course.course_id}
+              className="focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
+            >
+              {name}
             </Link>
           </h2>
           {course.course_teacher && (
             <p className="mt-1 text-body-md text-on-surface-variant [overflow-wrap:anywhere]">{course.course_teacher}</p>
           )}
         </div>
-        <span className="shrink-0 rounded-sm bg-surface-container px-2.5 py-1 text-label-md text-on-surface-variant tabular-nums">
-          {t('courses.lectureCount', { count })}
-        </span>
+        <Menu
+          label={t('common.optionsFor', { name })}
+          className="-me-2 -mt-1"
+          items={[
+            { label: t('courses.card.edit'), icon: 'edit', onSelect: onEdit },
+            { label: t('courses.card.delete'), icon: 'delete', onSelect: onDelete, danger: true },
+          ]}
+        />
       </div>
 
       <div className="flex flex-1 flex-col gap-2 border-t border-outline-variant pt-4">
@@ -63,21 +78,26 @@ export function CourseCard({ course, onEdit, onDelete }: CourseCardProps) {
         )}
       </div>
 
-      <div className="-mb-2 -ms-2 flex flex-wrap gap-1">
-        <Link
-          to={courseUrl}
-          aria-label={t('courses.card.openLabel', { name: course.course_name })}
-          className={buttonClass({ variant: 'ghost', size: 'sm' })}
-        >
-          <Icon name="arrowForward" size={18} />
-          {t('courses.card.open')}
-        </Link>
-        <Button variant="ghost" size="sm" icon="edit" onClick={onEdit} aria-label={t('courses.card.editLabel', { name: course.course_name })}>
-          {t('courses.card.edit')}
-        </Button>
-        <Button variant="ghost" size="sm" icon="delete" onClick={onDelete} aria-label={t('courses.card.deleteLabel', { name: course.course_name })}>
-          {t('courses.card.delete')}
-        </Button>
+      <div className="flex items-center justify-between gap-3">
+        {count > 0 ? (
+          <span className="rounded-sm bg-surface-container px-2.5 py-1 text-label-md text-on-surface-variant tabular-nums">
+            {t('courses.lectureCount', { count })}
+          </span>
+        ) : (
+          <Link
+            to={courseUrl}
+            state={OPEN_UPLOAD}
+            aria-label={t('courses.card.uploadLabel', { name })}
+            className={buttonClass({ variant: 'secondary', size: 'sm', className: 'relative z-10' })}
+          >
+            <Icon name="upload" size={18} />
+            {t('lectures.upload.action')}
+          </Link>
+        )}
+        <Icon
+          name="arrowForward"
+          className="text-on-surface-variant transition-[translate,color] duration-(--motion-state) group-hover:text-primary motion-safe:group-hover:translate-x-1 motion-safe:rtl:group-hover:-translate-x-1"
+        />
       </div>
     </article>
   );

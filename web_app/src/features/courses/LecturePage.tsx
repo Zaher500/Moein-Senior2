@@ -13,7 +13,7 @@ import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import type { LectureStatus } from './api';
-import { BackLabel, BackLinkTo } from './CoursePage';
+import { BackLabel, BackLinkTo, DeletingNotice } from './CoursePage';
 import { COURSE_PAGE_CLASS } from './layout';
 import { LectureFileCard } from './LectureFileCard';
 import { canCheckAgain, LectureStatusChip, rowStatusOf } from './LectureStatusChip';
@@ -22,7 +22,7 @@ import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
-import { useLectureDelete } from './useLectureDelete';
+import { useUndoableDelete } from './useUndoableDelete';
 import { useLecturePolling } from './useLecturePolling';
 
 /**
@@ -47,7 +47,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const validIds = isUuid(courseId) && isUuid(lectureId);
   const query = useCourseLectures(courseId, validIds);
   const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
-  const removeLecture = useLectureDelete();
+  const removeLecture = useUndoableDelete();
   const [renaming, setRenaming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Content that replaces the loading skeleton fades in (content from the cache does not).
@@ -57,7 +57,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const [summarySettled, setSummarySettled] = useState(false);
 
   const lecture = query.data?.lectures.find((l) => l.lecture_id === lectureId);
-  const deleting = hidden.get(lectureId);
+  // This lecture, or its whole course, waiting for its DELETE (undo window).
+  const deleting = hidden.get(lectureId) ?? hidden.get(courseId);
   const polled = useMemo(() => (lecture && !deleting ? [lecture] : []), [lecture, deleting]);
   const polling = useLecturePolling(courseId, polled, (found, status: LectureStatus) =>
     setAnnouncement(t(status === 'READY' ? 'lectures.announce.ready' : 'lectures.announce.failed', { name: found.lectureName })),
@@ -112,23 +113,10 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const back = <BackLinkTo to={courseUrl} {...backProps} />;
 
   if (deleting) {
-    const undoable = pendingDeletes.isUndoable(lectureId);
     return (
       <div className={COURSE_PAGE_CLASS}>
         {back}
-        <Banner
-          tone="warning"
-          action={
-            undoable ? (
-              <Button variant="secondary" size="sm" onClick={() => pendingDeletes.undo(lectureId)}>
-                {t('lectures.delete.undo')}
-              </Button>
-            ) : undefined
-          }
-        >
-          <p className="font-medium [overflow-wrap:anywhere]">{t('lecture.deleting.title', { name: deleting.lectureName })}</p>
-          <p>{t(undoable ? 'lecture.deleting.undoable' : 'lecture.deleting.tooLate')}</p>
-        </Banner>
+        <DeletingNotice item={deleting} />
       </div>
     );
   }
@@ -199,7 +187,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           onClose={() => setConfirmingDelete(false)}
           onConfirm={() => {
             setConfirmingDelete(false);
-            removeLecture({ courseId, lectureId, lectureName: name });
+            removeLecture({ courseId, lectureId, name });
             void navigate(courseUrl);
           }}
         />

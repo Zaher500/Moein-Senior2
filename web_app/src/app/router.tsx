@@ -11,7 +11,7 @@ import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 // shell does not download the auth forms. Guards, session and API code stay in the main chunk.
 const authChunk = () => import('../features/auth/pages');
 const shellChunk = () => import('./shell');
-const coursesChunk = () => import('../features/courses/pages');
+const coursesChunk = () => import('../features/courses/coursesChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
