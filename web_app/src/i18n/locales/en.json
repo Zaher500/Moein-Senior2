@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "Moein",
-    "tagline": "Your calm study desk"
+    "tagline": "Your study assistant"
   },
   "common": {
     "loading": "Loading…",

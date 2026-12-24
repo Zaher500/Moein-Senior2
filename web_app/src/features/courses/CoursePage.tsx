@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { createPortal, flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { formatLongDate } from '../../i18n/formatDate';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError } from '../../shared/api/messages';
@@ -104,11 +105,6 @@ function CoursePageContent({ courseId }: { courseId: string }) {
       for (const type of types) window.removeEventListener(type, listener);
     };
   }, []);
-
-  const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-u-nu-latn' : 'en', { dateStyle: 'medium' }),
-    [i18n.language],
-  );
 
   const notFound = !validId || (isApiError(query.error) && query.error.status === 404 && !query.data);
   if (notFound) return <CourseNotFound />;
@@ -235,7 +231,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
                 courseId={courseId}
                 lecture={lecture}
                 status={rowStatusOf(lecture, polling)}
-                dateText={dateFormat.format(new Date(lecture.created_at))}
+                dateText={formatLongDate(lecture.created_at, i18n.language)}
                 onCheckAgain={() => polling.checkAgain(lecture.lecture_id)}
                 onRename={() => setDialog({ kind: 'rename', lecture })}
                 onDelete={() => setDialog({ kind: 'deleteLecture', lecture })}

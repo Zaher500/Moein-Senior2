@@ -113,7 +113,12 @@ web_app/
 - Keys are type-checked: `t('typo.key')` fails `tsc`. Both files must have the same keys and placeholders (`parity.test.ts`).
 - Language and theme live in the preferences store (`theme/preferences.ts`, `localStorage["moein.prefs"]`); i18next follows it.
 - Change them only with `setPreferences()`.
+- Dates in the UI are written out with `formatLongDate` (`i18n/formatDate.ts`): "2 December 2026", «2 ديسمبر 2026».
 - Arabic uses Western digits (`intlLocale('ar')` → `ar-u-nu-latn`). User-typed Arabic/Persian digits are converted with `toLatinDigits` / `onlyDigits`.
+
+### Logo
+- In the app: `Logo` (sidebar and drawer), built on `LogoMark` (one colour, follows the text colour). Browser tab: `public/favicon.svg`, white on the green tile.
+- The full-colour emblem (`src/assets/moein-emblem.webp`) is only for the sign-in pages (`AuthLayout`). It is decorative there: the name is real text under it.
 
 ### API calls and errors
 - Every call goes through `request()` (`shared/api/client.ts`):
