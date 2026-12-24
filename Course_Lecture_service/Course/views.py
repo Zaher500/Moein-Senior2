@@ -18,7 +18,7 @@ from django.http import FileResponse, Http404, HttpResponseForbidden ,JsonRespon
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from .utils.text_extractor import extract_text_from_file
 from .services.summarization_client import get_summary
-from .services.summarization_client import send_for_summarization, is_summary_ready
+from .services.summarization_client import send_for_summarization, get_summary_status
 from .services.rag_client import (
     RAGClientError,
     delete_lecture_chunks,
@@ -805,6 +805,25 @@ def delete_student_courses(request, student_id):
     except Exception as e:
         return Response({'error': str(e)}, status=500)
 
+def refresh_lecture_summary_status(lecture):
+
+    if lecture.summary_status != "PROCESSING":
+        return
+
+    try:
+        summary_status = get_summary_status(
+            str(lecture.lecture_id)
+        )
+
+        if summary_status in ("READY", "FAILED"):
+            lecture.summary_status = summary_status
+
+            lecture.save(
+                update_fields=["summary_status"]
+            )
+
+    except Exception as e:
+        print("Summary status check failed:", e)
 
 @api_view(['GET'])
 def get_lecture(request, lecture_id):
@@ -836,16 +855,7 @@ def get_lecture(request, lecture_id):
     except Lecture.DoesNotExist:
         return Response({'error': 'Lecture not found or access denied'}, status=status.HTTP_404_NOT_FOUND)
 
-    # Poll summarization service if still processing
-    if lecture.summary_status == 'PROCESSING':
-        try:
-            if is_summary_ready(str(lecture.lecture_id)):
-                lecture.summary_status = 'READY'
-                lecture.save(update_fields=['summary_status'])
-        except Exception as e:
-            print("Summary readiness check failed:", e)
-            # Do NOT fail the request
-            # Keep PROCESSING and try again next poll
+    refresh_lecture_summary_status(lecture)
             
     
     # 3. Serialize lecture data
@@ -954,7 +964,7 @@ def get_lecture_summary(request, lecture_id):
             {'error': 'Lecture not found or access denied'},
             status=status.HTTP_404_NOT_FOUND
         )
-
+    refresh_lecture_summary_status(lecture)
     # 3. Check summary status
     if lecture.summary_status != 'READY':
         return Response(

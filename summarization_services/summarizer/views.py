@@ -6,7 +6,7 @@ from .export_utils import generate_pdf, generate_word
 
 from .rabbitmq import send_to_queue
 from .serializers import LectureTextSerializer
-from .db.mongo import get_summary_by_lecture_id, is_summary_ready , save_extracted_text
+from .db.mongo import get_summary_by_lecture_id, get_summary_status,  save_extracted_text,set_summary_status
 from .auth_helpers import get_user_from_headers
 
 
@@ -60,12 +60,26 @@ class LectureTextAPIView(APIView):
         print(f"Extracted text saved for lecture {lecture_id}")
 
         # Send text to RabbitMQ for summarization
-        send_to_queue({
-            "lecture_id": str(lecture_id),
-            "text": text,
-            "user_id": user_id,
-            "student_id": str(student_id)
-        })
+        try:
+            send_to_queue({
+                "lecture_id": str(lecture_id),
+                "text": text,
+                "user_id": user_id,
+                "student_id": str(student_id)
+            })
+
+        except Exception as e:
+            print("Failed to send summarization job:", str(e))
+
+            set_summary_status(str(lecture_id), "FAILED")
+
+            return Response(
+                {
+                    "error": "Failed to queue summarization",
+                    "lecture_id": str(lecture_id)
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
 
         return Response(
             {
@@ -80,10 +94,16 @@ class LectureTextAPIView(APIView):
 
 class SummaryStatusAPIView(APIView):
     def get(self, request, lecture_id):
-        ready = is_summary_ready(lecture_id)
+
+        summary_status = get_summary_status(lecture_id)
 
         return Response(
-            {"lecture_id": lecture_id, "ready": ready}, status=status.HTTP_200_OK
+            {
+                "lecture_id": lecture_id,
+                "ready": summary_status == "READY",
+                "status": summary_status
+            },
+            status=status.HTTP_200_OK
         )
 
 

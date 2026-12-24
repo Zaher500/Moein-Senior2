@@ -40,13 +40,16 @@ def send_for_summarization(
 
 
 
-def is_summary_ready(lecture_id: str) -> bool:
+def get_summary_status(lecture_id: str) -> str:
     """
-    Ask summarization service if summary is ready.
-
+    Fetch the current summary status from the
+    summarization service.
     """
 
-    url = f"{settings.SUMMARIZATION_SERVICE['base_url']}/api/summary/status/{lecture_id}/"
+    url = (
+        f"{settings.SUMMARIZATION_SERVICE['base_url']}"
+        f"/api/summary/status/{lecture_id}/"
+    )
 
     response = requests.get(
         url,
@@ -54,10 +57,30 @@ def is_summary_ready(lecture_id: str) -> bool:
     )
 
     print("STATUS:", response.status_code, response.text)
+
     response.raise_for_status()
 
     data = response.json()
-    return data.get('ready', False)
+
+    summary_status = data.get("status")
+
+    if summary_status in (
+        "PENDING",
+        "PROCESSING",
+        "READY",
+        "FAILED"
+    ):
+        return summary_status
+
+    # Backward compatibility with the old API response
+    if "status" not in data:
+        return "READY" if data.get("ready") is True else "PROCESSING"
+
+    raise ValueError("Invalid summary status")
+
+
+def is_summary_ready(lecture_id: str) -> bool:
+    return get_summary_status(lecture_id) == "READY"
 
 def get_summary(lecture_id: str) -> dict:
     """
