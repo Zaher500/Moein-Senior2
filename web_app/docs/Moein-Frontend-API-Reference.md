@@ -122,41 +122,52 @@ Notes for the UI:
 
 ## 5. AI ChatBot (`/api/chat/sessions/...`) — Zaher's service
 
-Two answer paths, chosen per session:
-- **Groq path** (default, `openai/gpt-oss-20b`, max 500 tokens): every message → RAG over **all the student's lectures**; evidence check (dense score ≥ 0.47); follow-up retry with the previous question (below 0.55); if evidence is insufficient the model answers conversational messages naturally and says the lectures don't cover knowledge questions. **No sources/citations returned.** Always 201 (LLM failure → fixed apology text; RAG down → fixed "search unavailable" text).
-- **Claude path** (`claude-haiku-5-5`): a session becomes Claude **permanently** after its first attachment upload. Claude reads the attachments, can call course search (tool, up to 2 calls; prefetch when the message mentions lecture/course/slides/محاضرة/مادة…), answers with `[n]` refs and returns `sources`, `warnings`, `quota`.
+Re-checked against the code on 24 Dec 2026 (`web-app` at `64aeb2c`).
 
-Models: Session `{session_id, student_id, title (default "New Chat"), created_at, updated_at}` (provider is not exposed). Message `{message_id, session, role: user|assistant, content, created_at, sources?}` — `sources` only on Claude answers.
+Two answer paths, chosen per session:
+- **Groq path** (default, `openai/gpt-oss-20b`, max 500 tokens): every message → RAG over **all the student's lectures**; evidence check (dense score ≥ 0.47); follow-up retry with the previous question (below 0.55); if evidence is insufficient the model answers conversational messages naturally and says the lectures don't cover knowledge questions. **No sources/citations returned.** Failures are normal 201 answers, saved in the history, with no flag:
+  - LLM failure, including Groq rate limits: `Sorry, I couldn't generate a response right now. Please try again.` (always English).
+  - RAG down: `Searching your lectures is unavailable right now. Please try again in a moment.` or `البحث في محاضراتك غير متاح حاليًا. يرجى المحاولة مرة أخرى بعد قليل.`
+  - The answer can be **cut at the 500-token limit, or empty** (`content: ""`), also without a flag.
+  - **The user message is saved before the answer is generated**, so a request that fails or times out leaves it in the history, and sending it again duplicates it.
+  - **No total time limit**: up to two RAG calls (15 s each), then Groq (60 s timeout, 2 SDK retries that wait for Groq's Retry-After). The gateway gives up at 60 s with 500 `{"error":"Gateway error: …"}`, but ChatBot carries on and **saves the answer later**: re-read the session before offering to resend.
+- **Claude path** (`claude-haiku-5-5`): a session becomes Claude **permanently** after its first attachment upload. Claude reads the attachments, can call course search (tool, up to 2 searches; prefetch when the message mentions lecture/course/slides/محاضرة/مادة…), answers with `[n]` refs and returns `sources`, `warnings`, `quota`.
+
+Models: Session `{session_id, student_id, title (≤255, default "New Chat"), created_at, updated_at}` (provider is not exposed; **`updated_at` does not move when messages are sent**, so there is no last-activity time). Message `{message_id, session, role: user|assistant, content, created_at, sources?}` — `sources` only on Claude answers.
 
 | Method & path | Input | Output |
 |---|---|---|
 | POST `/api/chat/sessions/create/` | `{title?}` | 201 session |
 | GET `/api/chat/sessions/` | — | `[session…]` newest **created** first (plain array) |
 | GET `/api/chat/sessions/<session_id>/` | — | `{session, messages:[…]}` oldest first; 404 `{"detail"}` |
-| DELETE `/api/chat/sessions/<session_id>/delete/` | — | 204 (messages + attachments + files removed) |
-| POST `/api/chat/sessions/<session_id>/messages/send/` | `{content}` (non-blank) | 201 `{user_message, assistant_message}` (+ Claude: `sources, warnings, quota`) |
+| DELETE `/api/chat/sessions/<session_id>/delete/` | — | 204 (messages + attachments + files removed) · 404 when already gone. Can take about 5 s per attachment (Claude file deletes) |
+| POST `/api/chat/sessions/<session_id>/messages/send/` | `{content}` (non-blank) | 201 `{user_message, assistant_message}` (+ Claude: `sources, warnings, quota`) · 400 `{"content":[…]}` when blank · 404. `content` is trimmed and has **no length limit**. No idempotency key: the same text sent twice is answered twice |
 | POST `/api/chat/sessions/<session_id>/attachments/upload/` | multipart, exactly one field `file` | 202 attachment |
-| GET `/api/chat/sessions/<session_id>/attachments/<attachment_id>/` | — | attachment |
+| GET `/api/chat/sessions/<session_id>/attachments/<attachment_id>/` | — | attachment · 404 also when it expired (see below) |
 | GET `/api/chat/test/` | — | `{message, user}` (connectivity check) |
 
 **Claude message extras:**
-- `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref`. Saved on the message, so history shows them too.
-- `warnings`: `course_search_unavailable`, `answer_truncated`, `refused`, `lecture_names_unavailable`.
-- `quota`: `{limit, used, remaining, resets_at}` (1,000,000 price-weighted units/day, resets midnight Asia/Damascus; `limit/remaining` null if off).
+- `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref` (numbering restarts in every answer). Saved on the message, so history shows them too. **The list is everything Claude was given, not what it cited**: all ready attachments and every passage found. Attachments have no `ref`: the text cites them by name, e.g. `(lec3.pdf, page 7)`.
+- `warnings`: `course_search_unavailable`, `answer_truncated`, `refused` (text: `Sorry, I can't help with that request.`), `lecture_names_unavailable`. **Only in the send response**: not saved, so the history does not have them.
+- `quota`: `{limit, used, remaining, resets_at}` (1,000,000 price-weighted units/day, resets midnight Asia/Damascus; `limit/remaining` null if off; **the whole object is null if it could not be read**). `used` can exceed `limit`. Only in a Claude send response and in the 429 below: there is no endpoint to read it.
 
 **Claude message errors** (nothing saved → the client can resend the same text):
 - 409 `{"code":"attachments_not_ready","attachment_ids":[…]}` — wait for processing.
-- 429 `{"code":"rate_limited","retry_after_seconds"}` — 8 messages/min per student.
+- 429 `{"code":"rate_limited","retry_after_seconds"}` — 8 messages per clock minute per student.
 - 429 `{"code":"daily_quota_exceeded","retry_after_seconds","quota"}` — tell apart from rate_limited by `code`.
 - 503 `{"code":"llm_busy","retry_after_seconds"}`; 502 `{"code":"llm_unavailable"}`.
 - A Claude message can take up to ~50 s (5 s slot wait + 45 s deadline) — show a typing state; under the gateway's 60 s.
 
 **Attachments:**
 - Types by real file bytes: PDF, PNG, JPEG only. Max 15 MB. Max 3 active per session; max 30 pages per session (images = 1). Upload rate 10/hour per student (rejected files count).
-- Upload errors: 400 (not exactly one `file` / empty), 413 too big, 415 type, 409 limit reached, 429 `rate_limited`, 500 storage.
-- Attachment object: `{attachment_id, session_id, original_name, detected_type, size_bytes, status: pending|processing|ready|failed, processing_step, attempts, created_at, updated_at}`. Poll the GET until `ready` or `failed`.
+- Upload errors: 400 (not exactly one `file` / empty), 404 session, 413 too big, 415 type, 409 limit reached, 429 `rate_limited`, 500 storage. **Only the 429 has a `code`**; the others are `{"error"}`, so tell them apart by status. The gateway forwards the whole file before ChatBot can refuse it: check size and type in the browser.
+- Attachment object: `{attachment_id, session_id, original_name, detected_type (application/pdf | image/png | image/jpeg), size_bytes, status: pending|processing|ready|failed, processing_step, attempts, created_at, updated_at}`. Poll the GET until `ready` or `failed`.
 - `processing_step` while working: `validating`, `uploading`, `retry_wait`; when failed: `page_limit`, `encrypted`, `corrupted`, `check_timeout`, `file_missing`, `provider_rejected`, `max_attempts`.
-- Processing needs the RabbitMQ worker `process_chat_attachments` running.
+- `retry_wait` comes with status `pending`: it is retried only when the `reconcile_chat_attachments` command runs, and not before 5 min.
+- The page limit, password and damage checks run in the worker, so they show up as `failed` after a successful upload (202).
+- A file still `pending` or `processing` blocks **every** message of its conversation (409 above). Failed files do not block and do not count toward the 3.
+- **There is no endpoint to remove one attachment.** Ready files are removed after 30 days without activity (`expire_chat_attachments`): the GET then answers 404, while the conversation stays on Claude.
+- Processing needs the RabbitMQ worker `process_chat_attachments` running (`start-dev.ps1` does not start it).
 
 Gaps for the frontend (not in the API today): no rename-session endpoint (title stays as created); no "list attachments of a session" endpoint (keep ids client-side, or infer from `sources`); no per-course chat scope (RAG supports `course_id`/`lecture_id` filters but ChatBot doesn't take them); provider (Groq/Claude) not exposed; Groq answers have no citations; list sorted by created_at not last activity.
 
