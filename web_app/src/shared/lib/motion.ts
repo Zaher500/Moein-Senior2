@@ -2,6 +2,7 @@
 // CSS tokens in theme/tokens.css (--motion-*) and styles/index.css (--ease-*). CSS animations
 // follow the OS "reduce motion" setting by themselves; JS ones must call prefersReducedMotion().
 
+export const MOTION_STATE_MS = 120;
 export const MOTION_ENTER_MS = 220;
 export const MOTION_EXIT_MS = 150;
 /** Page changes: a little shorter than a surface, so moving around never feels slow. */

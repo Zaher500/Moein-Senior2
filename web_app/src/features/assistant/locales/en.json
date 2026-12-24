@@ -1,0 +1,102 @@
+{
+  "assistant": {
+    "newConversation": "New conversation",
+    "conversations": "Conversations",
+    "list": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "empty": "Your conversations appear here.",
+      "loading": "Loading conversations…",
+      "loadError": "Couldn’t load your conversations.",
+      "answering": "Moein is preparing the answer"
+    },
+    "thread": {
+      "label": "Messages",
+      "loading": "Loading the conversation…",
+      "loadError": "Couldn’t load the conversation.",
+      "you": "Your question",
+      "arrived": "The answer is here."
+    },
+    "welcome": {
+      "title": "Hi {{name}}, what are we studying today?",
+      "body": "Ask Moein and get answers from your lectures.",
+      "starters": "Ways to start",
+      "explain": "Explain…",
+      "explainText": "Explain ",
+      "compare": "Compare…",
+      "compareText": "Compare ",
+      "quiz": "Quiz me on…",
+      "quizText": "Quiz me on "
+    },
+    "composer": {
+      "label": "Your question for Moein",
+      "placeholder": "Ask about your lectures…",
+      "send": "Send",
+      "count": "{{count}} of {{max}}",
+      "tooLong": "Your question is too long. Shorten it to send it.",
+      "waitForAnswer": "You can send this once the answer arrives.",
+      "finishFirst": "Send or edit the question above first."
+    },
+    "waiting": {
+      "title": "Moein is preparing the answer",
+      "long": "This can take up to a minute",
+      "still": "Still working",
+      "checking": "Checking that your question arrived"
+    },
+    "problem": {
+      "noAnswer": "No answer arrived for this question.",
+      "notSent": "Your question didn’t arrive.",
+      "unknown": "We don’t know if your question arrived.",
+      "offline": "Couldn’t connect. Check your internet.",
+      "failed": "Couldn’t prepare an answer.",
+      "search": "Couldn’t search your lectures right now.",
+      "refused": "Moein can’t help with this request.",
+      "truncated": "This answer is long and stopped before the end. Ask Moein to continue.",
+      "checkAgain": "Check again",
+      "askAgain": "Ask again",
+      "sendAgain": "Send again",
+      "edit": "Edit question"
+    },
+    "refused": {
+      "busy": "Moein is busy right now. Wait a moment, then send your question.",
+      "busyFor": "Moein is busy right now. You can send your question in {{time}}",
+      "rate": "You’ve sent a lot of questions. Wait a minute, then send this one.",
+      "rateFor": "You’ve sent a lot of questions. You can send this one in {{time}}",
+      "quota": "You’ve reached today’s limit. You can ask again tomorrow.",
+      "quotaUntil": "You’ve reached today’s limit. You can ask again at {{time}}",
+      "files": "Wait until your file is ready, then send your question.",
+      "gone": "That conversation was deleted. Your question is here: send it in a new one."
+    },
+    "answer": {
+      "copy": "Copy",
+      "copyLabel": "Copy answer",
+      "copied": "Copied",
+      "copyFailed": "Couldn’t copy."
+    },
+    "jump": {
+      "latest": "Latest message",
+      "newAnswer": "New answer"
+    },
+    "delete": {
+      "label": "Delete {{name}}",
+      "action": "Delete conversation",
+      "body": "All its messages will be deleted. You can’t get them back.",
+      "pending": "Deleting “{{name}}”…",
+      "done": "“{{name}}” deleted",
+      "failed": "We couldn’t delete “{{name}}”. Try again in a moment.",
+      "busy": "Wait for the answer, then delete the conversation.",
+      "undoable": "You can still undo this.",
+      "tooLate": "It’s too late to undo."
+    },
+    "toast": {
+      "answered": "Moein’s answer is here.",
+      "problem": "Your question wasn’t answered.",
+      "show": "Show"
+    },
+    "notFound": {
+      "title": "We couldn’t find this conversation",
+      "body": "It may have been deleted, or the link is wrong."
+    }
+  }
+}

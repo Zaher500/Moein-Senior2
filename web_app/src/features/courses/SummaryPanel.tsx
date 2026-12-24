@@ -18,7 +18,7 @@ import { setLectureStatus } from './queries';
 import { SummaryProgress, type ProgressStatus } from './SummaryProgress';
 
 // react-markdown and remark-gfm load only when a summary is shown.
-const SummaryMarkdown = lazy(() => import('./SummaryMarkdown'));
+const Markdown = lazy(() => import('../../shared/ui/Markdown'));
 
 const STATUSES: readonly LectureStatus[] = ['PENDING', 'PROCESSING', 'READY', 'FAILED'];
 
@@ -223,7 +223,7 @@ function SummaryBody({ lectureId, reveal, unavailable, onConflict, onSettled }: 
     <div className={reveal ? 'summary-reveal flex flex-col gap-5' : contentEnter}>
       {reveal && <div className="flex flex-wrap justify-end gap-3">{reveal}</div>}
       <Suspense fallback={loading}>
-        <SummaryMarkdown markdown={markdown} onRendered={onSettled} />
+        <Markdown markdown={markdown} onRendered={onSettled} />
       </Suspense>
     </div>
   );

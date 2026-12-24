@@ -90,6 +90,7 @@ export async function mockApi(page: Page): Promise<MockApi> {
   );
   handlers.set('POST /api/resend-otp/', (route, body) => json(route, 200, { message: 'OTP resent successfully', email: body.email }));
   handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
+  handlers.set('GET /api/chat/sessions/', (route) => json(route, 200, []));
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -466,6 +467,144 @@ export function mockLectures(api: MockApi, courses: { courses: MockCourse[] }, i
       body: Buffer.from(lecture.summary),
       headers: { 'Content-Disposition': `attachment; filename="summary_${lectureId}.${ext}"` },
     });
+  });
+  return state;
+}
+
+// ---- Assistant --------------------------------------------------------------------------------
+
+export interface MockMessage {
+  message_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+}
+
+export interface MockConversation {
+  session_id: string;
+  title: string;
+  created_at: string;
+  messages: MockMessage[];
+}
+
+/** An answer with the things that go wrong in RTL: English terms, a nested list, a table and code. */
+export function sampleAnswer(lang: Lang): string {
+  const ar = [
+    'الفهرس (Index) بنية تجعل البحث في الجدول أسرع. أشهر أنواعه **B+ Tree**، وفيه تبقى المفاتيح مرتبة.',
+    '',
+    '### متى نستخدمه؟',
+    '',
+    '- عند البحث المتكرر في عمود واحد:',
+    '  - شرط `WHERE` على المفتاح',
+    '  - الترتيب باستخدام ORDER BY',
+    '- عند ربط الجداول (Join)',
+    '',
+    '| النوع | الأنسب له | مثال |',
+    '|---|---|---|',
+    '| B+ Tree | البحث ضمن مجال | الأسعار بين 10 و 50 |',
+    '| Hash | البحث عن قيمة واحدة | رقم الطالب |',
+    '',
+    '```sql',
+    'CREATE INDEX idx_student ON students (student_no);',
+    '```',
+    '',
+    'لكن كل فهرس إضافي يبطئ الإضافة والتعديل.',
+  ];
+  const en = [
+    'An index is a structure that makes searching a table faster. The most common kind is the **B+ tree**, which keeps its keys sorted.',
+    '',
+    '### When do we use one?',
+    '',
+    '- When one column is searched often:',
+    '  - a `WHERE` condition on the key',
+    '  - sorting with ORDER BY',
+    '- When tables are joined',
+    '',
+    '| Kind | Best for | Example |',
+    '|---|---|---|',
+    '| B+ tree | Ranges | Prices between 10 and 50 |',
+    '| Hash | One exact value | A student number |',
+    '',
+    '```sql',
+    'CREATE INDEX idx_student ON students (student_no);',
+    '```',
+    '',
+    'Every extra index slows down inserts and updates, though.',
+  ];
+  return (lang === 'ar' ? ar : en).join('\n');
+}
+
+export const conversationId = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const messageId = (n: number) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Five conversations: two from today, one from yesterday, two older; the first one has the long answer. */
+export function sampleConversations(lang: Lang): MockConversation[] {
+  const titles =
+    lang === 'ar'
+      ? ['ما هو الفهرس ومتى أستخدمه؟', 'الفرق بين TCP و UDP', 'Normalization: 1NF, 2NF and 3NF with one worked example', 'ملخص أنماط التصميم', 'محاضرة هندسة المتطلبات']
+      : ['What is an index and when do I use one?', 'TCP or UDP', 'التطبيع: الفرق بين 2NF و 3NF مع مثال محلول', 'Design patterns in short', 'Requirements engineering lecture'];
+  const hours = [0.1, 0.3, 24, 72, 200];
+  return titles.map((title, i) => {
+    const created_at = new Date(Date.now() - hours[i] * 3_600_000).toISOString();
+    const answer = i === 0 ? sampleAnswer(lang) : lang === 'ar' ? 'هذه إجابة قصيرة من محاضراتك.' : 'This is a short answer from your lectures.';
+    return {
+      session_id: conversationId(i + 1),
+      title,
+      created_at,
+      messages: [
+        { message_id: messageId(i * 10 + 1), role: 'user' as const, content: title, created_at },
+        { message_id: messageId(i * 10 + 2), role: 'assistant' as const, content: answer, created_at },
+      ],
+    };
+  });
+}
+
+/** An in-memory ChatBot. `reply` writes the answers; `delayMs` is how long they take. */
+export function mockAssistant(api: MockApi, initial: MockConversation[] = []) {
+  const state = {
+    conversations: initial.map((c) => ({ ...c, messages: [...c.messages] })),
+    reply: (content: string): string => `Answer to: ${content}`,
+    delayMs: 0,
+    sent: [] as string[],
+    deletes: [] as string[],
+  };
+  let next = 900;
+  const find = (route: Route) => state.conversations.find((c) => c.session_id === new URL(route.request().url()).pathname.split('/')[4]);
+  const session = (c: MockConversation) => ({ session_id: c.session_id, student_id: STUDENT_ID, title: c.title, created_at: c.created_at, updated_at: c.created_at });
+  const message = (role: MockMessage['role'], content: string): MockMessage => ({ message_id: messageId(next++), role, content, created_at: new Date().toISOString() });
+  const missing = (route: Route) => json(route, 404, { detail: 'No ChatSession matches the given query.' });
+
+  api.on('GET /api/chat/sessions/', (route) =>
+    json(route, 200, [...state.conversations].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).map(session)),
+  );
+  api.on('POST /api/chat/sessions/create/', (route, body) => {
+    const created: MockConversation = { session_id: conversationId(next++), title: String(body.title ?? 'New Chat'), created_at: new Date().toISOString(), messages: [] };
+    state.conversations.push(created);
+    return json(route, 201, session(created));
+  });
+  api.on('GET /api/chat/sessions/:id/', (route) => {
+    const found = find(route);
+    return found ? json(route, 200, { session: session(found), messages: found.messages }) : missing(route);
+  });
+  api.on('DELETE /api/chat/sessions/:id/delete/', (route) => {
+    const found = find(route);
+    if (!found) return missing(route);
+    state.deletes.push(found.session_id);
+    state.conversations = state.conversations.filter((c) => c !== found);
+    return route.fulfill({ status: 204, body: '' });
+  });
+  api.on('POST /api/chat/sessions/:id/messages/send/', async (route, body) => {
+    const found = find(route);
+    if (!found) return missing(route);
+    const content = String(body.content ?? '');
+    state.sent.push(content);
+    // Like the Groq path: the question is saved first, the answer when it is ready.
+    const question = message('user', content);
+    found.messages.push(question);
+    if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
+    const answer = message('assistant', state.reply(content));
+    found.messages.push(answer);
+    return json(route, 201, { user_message: question, assistant_message: answer });
   });
   return state;
 }

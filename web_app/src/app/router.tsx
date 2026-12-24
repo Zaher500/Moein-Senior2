@@ -12,12 +12,17 @@ import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 const authChunk = () => import('../features/auth/pages');
 const shellChunk = () => import('./shell');
 const coursesChunk = () => import('../features/courses/coursesChunk');
+const assistantChunk = () => import('../features/assistant/assistantChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
 const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
+  '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
 };
+
+// One route with and without a conversation: the page stays mounted when moving between them.
+const routePaths: Partial<Record<string, string>> = { '/assistant': '/assistant/:conversationId?' };
 
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
@@ -60,7 +65,7 @@ export const routes: RouteObject[] = [
             children: [
               ...MAIN_NAV.map(
                 (item): RouteObject => ({
-                  path: item.to,
+                  path: routePaths[item.to] ?? item.to,
                   handle: handle(item.titleKey),
                   lazy:
                     featurePages[item.to] ??

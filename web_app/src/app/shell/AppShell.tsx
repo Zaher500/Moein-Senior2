@@ -5,6 +5,7 @@ import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
 import { resetToastSpace } from '../../shared/ui/Toast';
+import { pageOf } from '../pageOf';
 import { usePageTitleKey } from '../routeMeta';
 import { AccountMenu } from './AccountMenu';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
@@ -26,7 +27,7 @@ export function AppShell() {
   const toggle = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  usePageEnter(main, pathname);
+  usePageEnter(main, pageOf(pathname));
   useEffect(resetToastSpace, [pathname]);
 
   const restoreFocus = useRef(false);

@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import Markdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { cn } from '../lib/cn';
+import { dirOf, isArabicAfterEnglish, textDirection } from '../lib/textDirection';
 
-// The lecture summary (Markdown from the Summarizer), loaded only when a summary is shown
-// (React.lazy in SummaryPanel), so react-markdown stays out of every other page.
+// Markdown from the backend: a lecture summary or an answer of the assistant. Loaded only where one
+// is shown (React.lazy in SummaryPanel and AnswerView), so react-markdown stays out of every other page.
 //
 // - Raw HTML in the Markdown is dropped (skipHtml; no rehype-raw), so it never becomes live markup.
 // - Link URLs go through react-markdown's default urlTransform, which empties javascript:,
@@ -12,17 +14,21 @@ import remarkGfm from 'remark-gfm';
 //   without access to this page.
 // - Images are never loaded: an image shows its alt text only.
 // - Table cells keep a minimum width, so a wide table scrolls in its own box on small screens.
-// - Each block reads in its own direction, so an English paragraph inside an Arabic summary (or
+// - Each block reads in its own direction, so an English paragraph inside an Arabic text (or
 //   the reverse) reads its own way. Code is always LTR.
 //   - Paragraphs, headings and cells use dir="auto" (first strong letter of their own text).
+//   - Everywhere: a text that starts with an English word but is mostly Arabic ("TCP ينشئ…") is RTL
+//     (shared/lib/textDirection.ts).
 //   - Lists, blockquotes and tables can't: dir="auto" skips every descendant that has a dir of its
 //     own, so an Arabic list of dir="auto" paragraphs resolved to LTR and its bullets and padding
-//     went to the wrong side. They get dir="rtl"/"ltr" from the first strong letter of their whole
-//     text (code left out), computed here from the syntax tree.
+//     went to the wrong side. They get dir="rtl"/"ltr" from their first item or row (code
+//     left out), computed here from the syntax tree.
+//   - Cells keep to their column's side (the table's start, or the side the Markdown asks for), so an
+//     English cell sits under its Arabic header; only the text inside follows its own direction.
 //   - List items have no dir: the bullet stays on the list's side and the item's lines follow the
 //     list's edge, while unicode-bidi: plaintext orders each item's text by its own first letter.
-// - Headings start at h4: the page already has h1 (app bar), h2 (lecture) and h3 (Summary). The
-//   summary's top level becomes h4 whatever it is (## or #), and the rest keeps its steps.
+// - Headings start at h4: the page already has h1 (app bar), h2 (lecture, conversation) and h3 (Summary, Moein). The
+//   text's top level becomes h4 whatever it is (## or #), and the rest keeps its steps.
 
 interface MdNode {
   type: string;
@@ -54,29 +60,32 @@ interface HastNode {
   children?: HastNode[];
 }
 
-const LETTER = /\p{L}/u;
-const RTL_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 const SKIPPED = new Set(['code', 'pre']);
 
+/** The text of a block, through descendants that set their own dir; code left out. */
+function textOf(node: unknown): string {
+  const walk = (n: HastNode): string => {
+    if (n.type === 'text') return n.value ?? '';
+    if (n.type === 'element' && SKIPPED.has(n.tagName ?? '')) return ' ';
+    return (n.children ?? []).map(walk).join('');
+  };
+  return node ? walk(node as HastNode) : '';
+}
+
+const HOLDERS = new Set(['ul', 'ol', 'blockquote', 'table', 'thead', 'tbody']);
+
 /**
- * The direction of a block's first strong letter, like dir="auto" but looking through
- * descendants that set their own dir. Undefined when there is no letter (the page's direction).
+ * The direction of a whole block (list, quote, table) is that of its first item, paragraph or row,
+ * whatever comes after it. Undefined without letters: the page's direction.
  */
 export function blockDirection(node: unknown): 'rtl' | 'ltr' | undefined {
-  const walk = (n: HastNode): 'rtl' | 'ltr' | undefined => {
-    if (n.type === 'text' && n.value) {
-      const letter = [...n.value].find((ch) => LETTER.test(ch));
-      if (letter) return RTL_LETTER.test(letter) ? 'rtl' : 'ltr';
-      return undefined;
-    }
-    if (n.type === 'element' && SKIPPED.has(n.tagName ?? '')) return undefined;
-    for (const child of n.children ?? []) {
-      const found = walk(child);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  return node ? walk(node as HastNode) : undefined;
+  for (const child of (node as HastNode | undefined)?.children ?? []) {
+    // An item without the lists inside it, unless it holds nothing else.
+    const own = child.tagName === 'li' ? { ...child, children: child.children?.filter((c) => !HOLDERS.has(c.tagName ?? '')) } : child;
+    const found = (HOLDERS.has(child.tagName ?? '') ? undefined : textDirection(textOf(own))) ?? (child.type === 'element' && !SKIPPED.has(child.tagName ?? '') ? blockDirection(child) : undefined);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** react-markdown passes its syntax-tree `node` to every component: keep it off the DOM. */
@@ -88,7 +97,7 @@ function withoutNode<P extends object>(props: P & { node?: unknown }): Omit<P, '
 
 function heading(Tag: 'h4' | 'h5' | 'h6', className: string) {
   return function Heading(props: ComponentProps<'h1'> & { node?: unknown }) {
-    return <Tag {...withoutNode(props)} dir="auto" className={className} />;
+    return <Tag {...withoutNode(props)} dir={dirOf(textOf(props.node))} className={className} />;
   };
 }
 
@@ -141,19 +150,24 @@ const components: Components = {
   h4,
   h5,
   h6,
-  p: (props) => <p {...withoutNode(props)} dir="auto" className="mt-4 first:mt-0" />,
+  p: (props) => <p {...withoutNode(props)} dir={dirOf(textOf(props.node))} className="mt-4 first:mt-0" />,
   ul: (props) => <ul {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-disc')} />,
   ol: (props) => <ol {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-decimal')} />,
-  li: (props) => <li {...withoutNode(props)} className="text-align-match-parent [unicode-bidi:plaintext]" />,
+  li: (props) => (
+    <li
+      {...withoutNode(props)}
+      className={cn('text-align-match-parent [&>ol]:mt-2! [&>ul]:mt-2!', !isArabicAfterEnglish(textOf(props.node)) && '[unicode-bidi:plaintext]')}
+    />
+  ),
   input: TaskCheckbox,
   blockquote: (props) => (
     <blockquote {...withoutNode(props)} dir={blockDirection(props.node)} className="mt-4 border-s-4 border-outline-variant ps-4 text-on-surface-variant" />
   ),
   table: ScrollableTable,
-  th: (props) => <th {...withoutNode(props)} dir="auto" className="min-w-32 border-b border-outline-variant bg-surface-container-low px-4 py-2.5 text-start font-semibold text-on-surface-variant [overflow-wrap:normal]" />,
-  td: (props) => <td {...withoutNode(props)} dir="auto" className="min-w-32 border-b border-outline-variant px-4 py-2.5 align-top [overflow-wrap:normal]" />,
+  th: (props) => <th {...withoutNode(props)} dir={dirOf(textOf(props.node))} className="min-w-32 border-b border-outline-variant bg-surface-container-low px-4 py-2.5 font-semibold text-on-surface-variant text-align-match-parent [overflow-wrap:normal]" />,
+  td: (props) => <td {...withoutNode(props)} dir={dirOf(textOf(props.node))} className="min-w-32 border-b border-outline-variant px-4 py-2.5 align-top text-align-match-parent [overflow-wrap:normal]" />,
   pre: (props) => (
-    <pre {...withoutNode(props)} dir="ltr" className="mt-4 whitespace-pre-wrap break-words rounded-sm bg-surface-container p-3 text-start font-mono text-body-sm" />
+    <pre {...withoutNode(props)} dir="ltr" className="mt-4 whitespace-pre-wrap break-words rounded-sm bg-surface-container p-3 text-start font-mono text-body-sm [&>code]:block [&>code]:bg-transparent [&>code]:p-0" />
   ),
   code: (props) => <code {...withoutNode(props)} dir="ltr" className="rounded-sm bg-surface-container px-1 font-mono text-[0.9em]" />,
   a: NewTabLink,
@@ -161,16 +175,16 @@ const components: Components = {
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
 };
 
-export default function SummaryMarkdown({ markdown, onRendered }: { markdown: string; onRendered?: () => void }): ReactNode {
-  // After the first commit: the summary is in the DOM (the PDF thumbnail waits for this).
+export default function Markdown({ markdown, onRendered }: { markdown: string; onRendered?: () => void }): ReactNode {
+  // After the first commit: the text is in the DOM (the PDF thumbnail waits for this).
   const rendered = useEffectEvent(() => onRendered?.());
   useEffect(() => rendered(), []);
   return (
     // About 70 characters a line, with room between the lines.
     <div className="max-w-[70ch] text-body-lg leading-[1.75] text-on-surface [overflow-wrap:anywhere]">
-      <Markdown remarkPlugins={[remarkGfm, shiftHeadings]} components={components} skipHtml>
+      <ReactMarkdown remarkPlugins={[remarkGfm, shiftHeadings]} components={components} skipHtml>
         {markdown}
-      </Markdown>
+      </ReactMarkdown>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigation } from 'react-router';
+import { pageOf, scrollsItself } from './pageOf';
 import { usePageTitleKey } from './routeMeta';
 
 /** Wraps every route: document title, focus on navigation, and a loading bar for lazy pages. */
@@ -25,20 +26,21 @@ function useDocumentTitle() {
 
 /**
  * After a client-side navigation, move focus to the page's h1 so screen-reader and keyboard users
- * start at the new content (not on the link they just used). Skipped on the first load.
+ * start at the new content (not on the link they just used). Skipped on the first load, and between
+ * two conversations of the assistant (one page: it moves focus to the conversation itself).
  */
 function useFocusHeadingOnNavigation() {
-  const { pathname } = useLocation();
-  const previous = useRef(pathname);
+  const page = pageOf(useLocation().pathname);
+  const previous = useRef(page);
   useEffect(() => {
-    if (previous.current === pathname) return;
-    previous.current = pathname;
+    if (previous.current === page) return;
+    previous.current = page;
     const heading = document.querySelector<HTMLElement>('h1');
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-    window.scrollTo({ top: 0 });
-  }, [pathname]);
+    if (!scrollsItself(page)) window.scrollTo({ top: 0 });
+  }, [page]);
 }
 
 /** Lazy pages load during navigation: show a thin bar and announce it once. */

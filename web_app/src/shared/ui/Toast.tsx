@@ -95,6 +95,12 @@ function setToastSpace(px: number) {
   // transition, so its new padding counts at once, also with the reduced-motion rule in index.css.)
   if (grow > 0 && toPageEnd < px) window.scrollBy(0, toPageEnd + grow);
 }
+/** Makes room for the toasts where they are now. Also for a page whose bottom bar, which they sit above, has just appeared. */
+export function measureToasts() {
+  const node = document.querySelector('.toast-region');
+  toastsHeight = node?.querySelector('[data-toast]') ? window.innerHeight - node.getBoundingClientRect().top : 0;
+  if (toastsHeight > toastSpace) setToastSpace(toastsHeight);
+}
 /** A new page: the room shrinks to what the toasts on screen need. */
 export function resetToastSpace() {
   if (toastSpace !== toastsHeight) setToastSpace(toastsHeight);
@@ -209,11 +215,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   useEffect(() => {
     const node = region.current;
     if (!node || typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(() => {
-      // The region sits 1 rem above the bottom of the screen (more on phones above a bottom bar).
-      toastsHeight = node.querySelector('[data-toast]') ? window.innerHeight - node.getBoundingClientRect().top : 0;
-      if (toastsHeight > toastSpace) setToastSpace(toastsHeight);
-    });
+    const observer = new ResizeObserver(measureToasts);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

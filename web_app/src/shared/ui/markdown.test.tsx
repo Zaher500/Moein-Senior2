@@ -2,13 +2,13 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import '../../i18n';
 import { setPreferences } from '../../theme/preferences';
-import SummaryMarkdown from './SummaryMarkdown';
+import Markdown from './Markdown';
 
 beforeEach(() => setPreferences({ lang: 'en' }));
 
-const renderMd = (markdown: string) => render(<SummaryMarkdown markdown={markdown} />).container;
+const renderMd = (markdown: string) => render(<Markdown markdown={markdown} />).container;
 
-describe('SummaryMarkdown', () => {
+describe('Markdown', () => {
   it('renders GFM tables inside a labelled, focusable scroll area', () => {
     const view = renderMd('| المفهوم | Meaning |\n|---|---|\n| فهرس | Index |\n');
     const region = screen.getByRole('region', { name: 'Table' });
@@ -61,6 +61,15 @@ describe('SummaryMarkdown', () => {
     // Ordinary lists keep their marker and start padding.
     expect(view.querySelector('ul')!.className).toMatch(/list-disc.*ps-6/);
     expect(view.querySelector('ol')!.className).toMatch(/list-decimal.*ps-6/);
+  });
+
+  it('reads Arabic that starts with an English word from right to left: paragraph, list and item', () => {
+    const { container: view } = render(<Markdown markdown={'**TCP** ينشئ اتصالاً أولاً.\n\n- UDP يرسل مباشرة دون أي ضمان\n- HTTP over TCP'} />);
+    expect(view.querySelector('p')).toHaveAttribute('dir', 'rtl');
+    expect(view.querySelector('ul')).toHaveAttribute('dir', 'rtl');
+    const [arabic, english] = view.querySelectorAll('li');
+    expect(arabic).not.toHaveClass('[unicode-bidi:plaintext]'); // follows its list
+    expect(english).toHaveClass('[unicode-bidi:plaintext]');
   });
 
   it('leaves the direction to the page when a list has no letters', () => {

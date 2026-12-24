@@ -174,6 +174,16 @@ html:has(dialog:modal) [data-bottom-bar] {
   margin-block: -0.3em;
 }
 
+/* The scrollbar of a box inside the page: thin, the colour of the lines around it, no track. It is
+   clearer while the pointer is over the box. */
+@utility scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-outline-variant) transparent;
+  &:hover {
+    scrollbar-color: color-mix(in srgb, var(--color-outline) 55%, transparent) transparent;
+  }
+}
+
 /* Text with its own dir (an English name in the Arabic UI) keeps the alignment of the surrounding
    UI. Chromium supports only the prefixed value (measured: CSS.supports('text-align',
    'match-parent') is false), so it is the fallback. */
@@ -214,6 +224,14 @@ html:has(dialog:modal) [data-bottom-bar] {
 /* Native modal dialogs and their scrim fade and rise in. */
 dialog[open] {
   animation: dialog-in var(--motion-enter) var(--ease-enter);
+}
+dialog[open].dialog-sheet {
+  animation-name: sheet-in;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
 }
 dialog[open]::backdrop {
   animation: scrim-in var(--motion-enter) var(--ease-enter);
@@ -289,6 +307,127 @@ dialog[open]::backdrop {
   from {
     opacity: 0;
     transform: translateY(0.75rem);
+  }
+}
+
+/* Assistant page. The page itself scrolls; the title bar sticks under the shell's header (4.3125rem),
+   the composer to the bottom, the list of conversations beside them. The page takes the shell's
+   bottom padding away, so the composer sits at the same place at every scroll position. */
+.assistant-page {
+  --bar-top: 4.3125rem;
+  min-height: calc(100dvh - var(--bar-top) - 1.5rem);
+}
+.assistant-bar {
+  top: var(--bar-top);
+  background: var(--color-background);
+}
+/* Up to and under the header, whose height is not a whole number of pixels on every screen. */
+.assistant-bar::before {
+  content: '';
+  position: absolute;
+  inset: -1rem 0 100%;
+  background: inherit;
+}
+.assistant-panel {
+  top: calc(var(--bar-top) + 2rem);
+  height: calc(100dvh - var(--bar-top) - 4rem);
+}
+@media (width >= 64rem) {
+  .assistant-page {
+    min-height: calc(100dvh - var(--bar-top) - 2rem);
+  }
+}
+html:has(.assistant-page) main {
+  padding-bottom: 0;
+}
+html:has([data-composer]) .toast-region {
+  bottom: calc(var(--composer-height, 6rem) + 0.5rem);
+}
+/* Room for the toasts at the end of the thread (--toast-space includes what is under them). */
+.assistant-thread {
+  padding-bottom: max(2rem, calc(var(--toast-space, 0px) - var(--composer-height, 6rem) + 1rem));
+}
+/* Messages fade out just above the composer instead of being cut by its edge. */
+.composer {
+  background: linear-gradient(to top, var(--color-background) calc(100% - 1rem), transparent);
+  padding-top: 1rem;
+}
+.composer ::placeholder {
+  opacity: 1;
+}
+
+/* What was open, leaving (stageMotion.ts): a still copy under the header and the composer. */
+.leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+}
+.leaving * {
+  animation: none !important;
+}
+/* The waiting line comes in once the question is on its way to its place above it. */
+.waiting-enter {
+  animation: item-in var(--motion-enter) var(--ease-enter) calc(var(--motion-state) * 1.5) backwards;
+}
+
+/* An answer takes over from the waiting line: it is readable from its first frame, never blank. */
+.answer-arrive {
+  animation: answer-arrive calc(var(--motion-enter) * 2) var(--ease-enter);
+}
+@keyframes answer-arrive {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* Preparing an answer: the mark breathes, a soft halo leaves its tile, three dots take turns. With
+   reduced motion the rule at the end stops all of it. */
+.moein-breathe {
+  animation: moein-breathe 2.4s ease-in-out infinite;
+}
+@keyframes moein-breathe {
+  50% {
+    transform: scale(0.88);
+  }
+}
+.moein-halo {
+  opacity: 0;
+  animation: moein-halo 2.4s ease-out infinite;
+}
+@keyframes moein-halo {
+  from {
+    opacity: 0.35;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.waiting-dots i {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: var(--color-primary);
+  animation: waiting-dot 1.2s ease-in-out infinite;
+}
+.waiting-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.waiting-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes waiting-dot {
+  0%,
+  60%,
+  to {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.1875rem);
   }
 }
 

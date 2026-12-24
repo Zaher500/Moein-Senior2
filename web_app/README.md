@@ -13,7 +13,9 @@ Card 1 ("Frontend Foundation") delivers:
 
 Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with confirmation and undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
 
-The other feature pages (assistant, quizzes, progress, study plans, transcription) are placeholders for now.
+Card 3 (in progress) adds the AI assistant: conversations, asking, and recovering a question whose answer got lost. See [Assistant](#assistant-card-3).
+
+The other feature pages (quizzes, progress, study plans, transcription) are placeholders for now.
 
 ## Requirements
 
@@ -81,11 +83,13 @@ web_app/
 │  ├─ features/           one folder per product area
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
+│  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
 │  │  ├─ api/             request(), ApiError, error messages, QueryClient, query keys
 │  │  ├─ ui/              design-system components (Button, TextField, Banner, Toast, Icon…)
+│  │  ├─ undo/            delete queue + undo toast (lectures, conversations)
 │  │  └─ lib/             small helpers (digits, safeRedirect, focus trap…)
 │  ├─ i18n/               i18next setup, locales/ar.json + en.json
 │  ├─ theme/              tokens.css, preferences store
@@ -143,7 +147,7 @@ web_app/
 
 ### Deleting
 - **Every delete asks first, with `ConfirmDeleteDialog`** (`shared/ui/ConfirmDeleteDialog.tsx`), on every page, now and in future cards: the item's name, one short sentence about what will be lost, and "Delete" / "Cancel" with Cancel focused. Say only what the backend really deletes (it keeps summaries).
-- A delete that offers Undo (lectures) shows its undo toast after the confirmation.
+- A delete that offers Undo (lectures, conversations) shows its undo toast after the confirmation. Both use `shared/undo/`: `createDeleteQueue()` (what is waiting, sending or done) and `useUndoDelete()` (the toast).
 
 ### Messages
 - **No message announces success before the server confirms it.** Show "Deleting…", "Uploading…" or a busy button while a request runs, and "deleted", "saved" or "uploaded" only in the success handler. When the outcome is unknown, say so (see `lectures.upload.unknown`).
@@ -161,7 +165,7 @@ web_app/
 
 ### Pages and routes
 - Routes are in `app/router.tsx`. Each page is a lazy chunk with a `handle: { titleKey }`. That key gives the document title and, in the shell, the header h1.
-- One h1 per page. Inside the shell the h1 is in the header, so page sections start at h2. After a navigation, focus moves to the h1.
+- One h1 per page. Inside the shell the h1 is in the header, so page sections start at h2. After a navigation, focus moves to the h1. `app/pageOf.ts` says which paths are one page: moving between conversations plays no page motion and focuses the conversation's title instead.
 - A new section: add it to `app/shell/navItems.ts` (sidebar and routes are built from it). Swap the "coming soon" page for the real one when it exists.
 
 ## Testing
@@ -176,6 +180,7 @@ web_app/
   - Courses (`courses.spec.ts`, `lecture.spec.ts`, `journey.spec.ts`): one full journey in Arabic and English (create a course, upload, Processing → Ready, open the lecture, read the summary, rename, delete with undo, delete for real); real pdf.js on a real Arabic PDF (thumbnail, viewer, fit modes, keyboard, download); the same page drawn in Arabic and English must give identical canvas pixels; list bullets, padding and quote borders on their own start side; truncated text tall enough for Arabic dots; which lazy chunks load where; rows at 320 px.
   - Also covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, the Arabic-only font preload, the Arabic OTP boxes (left to right on screen, with typing, arrows, Backspace and paste in that order), the shell layout at 1440 px and the direction of the back-to-home arrow.
   - Playwright output goes to `test-results/e2e/` (emptied on every run); the rest of `test-results/` is left alone.
+  - Assistant (`assistant.spec.ts`): ask, wait, read, reload, delete and undo in both languages; a mixed Arabic/English answer; what scrolls and what must not; lost questions with a moved clock; the motion between conversations, read frame by frame; 320 and 375 px; reduced motion; its own axe checks.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page and a lecture page (READY, real two-page PDF, Markdown summary) on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
@@ -184,17 +189,18 @@ web_app/
   - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
-- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in card 2 where noted):
+- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (courses stage 2B) | Limit |
+  | Budget | Measured (assistant, checkpoint A) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 154.4 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 186.8 kB | 192 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.4 kB | 25 kB |
-  | Markdown (`SummaryMarkdown-*.js`, lecture page with a summary only) | 48.9 kB | 55 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 155.8 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 206.5 kB | 215 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 16.5 kB | 25 kB |
+  | Markdown (`Markdown-*.js`, summaries and answers) | 49.0 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 11.2 kB | 12 kB |
+  | CSS | 12.8 kB | 13 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -251,7 +257,7 @@ web_app/
   - A summary that answers 409 although the lecture said READY sends it back to Processing once per visit; a second 409 shows "The summary isn't available right now" with Retry, so the page can't loop.
 - **Uploads.** PDF, DOCX and PPTX up to 50 MB (checked in the browser; the backend has no size limit). Duplicate names in a course are refused in the browser (the backend allows them on upload). Progress comes from the XHR upload events; after the last byte the row says "File sent, waiting for the server".
 - **Delete: confirm, then undo.** After the confirmation the lecture hides at once and one toast follows the real state: "Deleting “X”…" with Undo and a 10 s countdown bar (hovering or focusing the toast pauses it; the time left then continues), then "Deleting “X”…" with a spinner while the DELETE runs, then "“X” deleted" only when the server confirms, or "We couldn't delete “X”" with Retry. Closing the toast during the countdown sends the DELETE at once. Leaving the page keeps the queue; closing or reloading the tab drops it (nothing is sent); ending the session cancels what isn't in flight. A 503 (RAG or Milvus down: nothing was deleted on the server) shows the lecture again with the error.
-- **Summary.** Markdown from the Summarizer, rendered by react-markdown + remark-gfm in a lazy chunk. Raw HTML is dropped, `javascript:`/`data:` links become plain text, other links open in a new tab with `noopener`, images show only their alt text, headings start at h4. Paragraphs, headings and cells use `dir="auto"`; lists, quotes and tables take the direction of their first strong letter (see `SummaryMarkdown.tsx`), so Arabic and English blocks each read their own way. Exports (PDF, Word) are named after the lecture.
+- **Summary.** Markdown from the Summarizer, rendered by react-markdown + remark-gfm in a lazy chunk. Raw HTML is dropped, `javascript:`/`data:` links become plain text, other links open in a new tab with `noopener`, images show only their alt text, headings start at h4. Paragraphs, headings and cells use `dir="auto"`; lists, quotes and tables take the direction of their first strong letter (see `shared/ui/Markdown.tsx`), so Arabic and English blocks each read their own way. Exports (PDF, Word) are named after the lecture.
 - **PDF preview.** pdf.js 6.5 in a lazy chunk with its worker. PDFs up to 20 MB load a thumbnail automatically, but only once the summary has rendered (or after 3 s, or at once when there is no summary to wait for), the card is near the viewport, fonts are ready and the browser is idle, so the PDF never competes with the title and the summary. "Open" and "Download" start at once. Bigger PDFs load on request. The viewer shows one page: on desktop the whole page fits in 85% of the window height, with a "Fit width" toggle; on smaller screens it fits the width. Keys: arrows (reading direction), Page Up/Down, Home/End. The canvas is always `dir="ltr"`: pdf.js draws text with `fillText`, and an inherited RTL direction garbled every line in the Arabic UI. DOCX and PPTX show an icon and the download only.
 - **Hosting the pdf.js files.** The build copies pdf.js's `cmaps/`, `standard_fonts/`, `wasm/` and `iccs/` from `node_modules/pdfjs-dist` into `dist/pdfjs/` (Vite plugin `pdfjsAssets` in `vite.config.ts`; the dev server serves the same files). pdf.js loads them from `/pdfjs/…` at run time, never from a CDN. The hosting server must:
   - serve `*.mjs` as `text/javascript` (the worker is `assets/pdf.worker.min-<hash>.mjs`; browsers refuse a module worker served as `application/octet-stream`),
@@ -271,3 +277,26 @@ web_app/
     - Dropping the IBM Plex Sans Arabic 500 files (about 65 kB before the first text): kept, see "Labels render at weight 400".
     - Not tried: a plain-text first paragraph before the Markdown code, font changes.
     - The Arabic 600 font swap moves the first summary paragraph by about 0.0003 CLS.
+
+## Assistant (card 3)
+
+- **Pages.** `/assistant` (a new conversation) and `/assistant/:conversationId`: one route, one mounted page, so the composer keeps its text and focus when the first question creates the conversation. Its strings are in `features/assistant/locales/` and load with the chunk.
+- **Sending** (`sendStore.ts`; the phases are listed at its top). The backend can save a question and still answer with an error (the gateway gives up after 60 s), and it has no idempotency, so the app **never re-sends by itself**:
+  - a clear refusal (4xx, or a 5xx with a ChatBot code): nothing was saved, the text returns to the composer at once with the reason. With `retry_after_seconds` the notice counts down (the daily limit shows the time it ends) and Send stays off until then; the notice goes when the time is up, or with the next edit when there is no time;
+  - anything else: the history is read every 5 s. The question is recognised by a message id that was not there before the send (and its text), never by the text alone;
+  - still no question 60 s after the send, in a fresh read: "Send again" (reads once more first) and "Edit";
+  - question saved but no answer after 3 minutes: "Check again" and "Ask again" (fills the composer, sends nothing).
+- **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut is known only from the send response (`answer_truncated`), so the notice is remembered in this tab only.
+- **Per student.** Drafts, the question being sent and the notices are in `sessionStorage` under the user id, and are cleared on logout and when the session ends.
+- **Title.** It is usually the first question, so the bar shows it only once that question has scrolled away. The h2 is always there for screen readers. From 1200 px the bar takes no room in the page and lies over the thread.
+- **Moving between conversations** (`stageMotion.ts`, `useListMotion.ts`). Everything is at its final place at once; only the drawing moves, so nothing waits and a second click starts from where things are:
+  - the old messages leave as a still copy under the header and the composer; the new ones in view rise in, 20 ms apart. While the new ones load, the copy stays, dimmed; the skeleton comes after 400 ms and then stays at least 350 ms (`useLateSkeleton.ts`). The composer never leaves;
+  - in the list, the selected background glides, and rows slide to make room for a new row or to close the place of a deleted one;
+  - a conversation is loaded when the pointer rests on its row, or on focus or press;
+  - a sent question moves from the composer to its place. The conversation it creates continues the same screen (`stage` in `AssistantPage.tsx`), so nothing is drawn again when the URL changes;
+  - phones: the list is a sheet from the bottom (`<Dialog sheet>`). It shows the choice for 120 ms, then slides away.
+- **Delete** is in the list only (on smaller screens: in the conversations panel).
+- **Waiting.** Moein's mark stays where it is when the answer arrives; only the text changes. The real time since the send, no fake progress and no stop button (the backend offers neither). The next question can be typed meanwhile.
+- **Scrolling.** A conversation opens at its latest message. An answer never moves a student who scrolled up: the button says "New answer" instead.
+- **Direction.** Arabic text that starts with an English word ("TCP ينشئ…") is laid out right to left everywhere (answers, summaries, questions, names): `shared/lib/textDirection.ts`. Any other text keeps the browser's rule, its first letter.
+- **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.
