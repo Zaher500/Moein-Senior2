@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { connectApiToSession, resetSessionForTests } from '../features/auth/session';
 import { clearPendingSignup } from '../features/auth/pendingSignup';
@@ -8,6 +8,10 @@ import { pendingDeletes } from '../features/courses/pendingDeletes';
 import { resetPreferencesForTests } from '../theme/preferences';
 import { resetCourseDb } from './msw/courses';
 import { server } from './msw/server';
+
+// findBy*/waitFor wait up to 3 s (default 1 s). The first test of a file loads route chunks
+// and the lazy Markdown renderer cold, which took just over 1 s on a busy machine.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom has <dialog> but not showModal()/close(). Enough of them for our Dialog: the open
 // attribute (which puts the dialog in the accessibility tree) and the "close" event.

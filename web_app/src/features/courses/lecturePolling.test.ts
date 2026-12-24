@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LectureStatus } from './api';
-import { LecturePoller, MAX_FAILED_CHECKS, ROUND_SIZE, STUCK_AFTER_MS, checkInterval, planRound, type Pollable } from './lecturePolling';
+import { LATE_AFTER_MS, LecturePoller, MAX_FAILED_CHECKS, ROUND_SIZE, STUCK_AFTER_MS, checkInterval, planRound, type Pollable } from './lecturePolling';
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
@@ -217,6 +217,56 @@ describe('LecturePoller', () => {
     poller.resume();
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toEqual(['a']);
+    poller.stop();
+  });
+
+  it('late from a check made at 10 minutes: a check just before says Processing, one just after says late', async () => {
+    const { poller } = setup(async () => 'PROCESSING');
+    poller.setItems([lecture('before', LATE_AFTER_MS - 1_000), lecture('after', LATE_AFTER_MS)]);
+    poller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poller.isStuck('before')).toBe(false);
+    expect(poller.isStuck('after')).toBe(true);
+    poller.stop();
+  });
+
+  it('a late lecture is still checked (every 30 s) until a check made at 30 minutes, then never again', async () => {
+    const ages: number[] = [];
+    const created = NOW - (LATE_AFTER_MS - 10_000); // 9 min 50 s old
+    const { poller } = setup(async () => {
+      ages.push(Date.now() - created);
+      return 'PROCESSING';
+    });
+    poller.setItems([{ id: 'x', createdAt: created }]);
+    poller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poller.isStuck('x')).toBe(false); // checked at 9:50
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(ages.at(-1)).toBe(LATE_AFTER_MS + 5_000); // checked at 10:05: late
+    expect(poller.isStuck('x')).toBe(true);
+    await vi.advanceTimersByTimeAsync(60 * MIN);
+    // After 10 min, one check every 30 s; the last one made at 30 min or a little later.
+    expect(ages.slice(1).every((age, i, all) => i === 0 || age - all[i - 1] === 30_000)).toBe(true);
+    expect(ages.at(-1)).toBeGreaterThanOrEqual(STUCK_AFTER_MS);
+    expect(ages.at(-1)).toBeLessThan(STUCK_AFTER_MS + 30_000);
+    expect(ages.at(-2)).toBeLessThan(STUCK_AFTER_MS);
+    expect(poller.isStuck('x')).toBe(true);
+    poller.stop();
+  });
+
+  it('a late lecture that turns READY at a later automatic check is no longer late (and no longer checked)', async () => {
+    let status: LectureStatus = 'PROCESSING';
+    const { poller, calls } = setup(async () => status);
+    poller.setItems([lecture('x', 12 * MIN)]);
+    poller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poller.isStuck('x')).toBe(true);
+    status = 'READY';
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toEqual(['x', 'x']);
+    expect(poller.isStuck('x')).toBe(false);
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(calls).toHaveLength(2);
     poller.stop();
   });
 

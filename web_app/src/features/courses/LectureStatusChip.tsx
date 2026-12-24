@@ -5,8 +5,9 @@ import { Spinner } from '../../shared/ui/Spinner';
 import type { CourseLecture, LectureStatus } from './api';
 
 /**
- * What a lecture row or page shows. STUCK: still PROCESSING after 30 min ("Taking longer than
- * usual"). CHECK_FAILED: the last status checks failed (the lecture itself may be fine).
+ * What a lecture row or page shows. STUCK: still PROCESSING after 10 min ("Delayed"; checked
+ * automatically until 30 min). CHECK_FAILED: the last status checks failed (the lecture itself may
+ * be fine).
  */
 export type RowStatus = LectureStatus | 'STUCK' | 'CHECK_FAILED';
 
@@ -32,8 +33,11 @@ export function rowStatusOf(
   return lecture.summary_status;
 }
 
-/** "Check again" is offered for these: automatic checks have stopped. */
+/** "Check again" is offered for these: late, or automatic checks have stopped. */
 export const canCheckAgain = (status: RowStatus) => status === 'STUCK' || status === 'CHECK_FAILED';
+
+/** "Upload again" next to "Check again": the summary is late (a failed lecture has it as its main action). */
+export const canReplaceLate = (status: RowStatus) => status === 'STUCK';
 
 /** The hint shown under the lecture name, for the states that need one. */
 export function statusHintKey(status: RowStatus): 'lectures.hint.failed' | 'lectures.hint.slow' | null {

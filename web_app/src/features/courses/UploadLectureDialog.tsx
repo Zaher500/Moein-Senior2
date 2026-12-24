@@ -199,7 +199,7 @@ export function UploadLectureDialog({
   const chosenId = `${fileId}-chosen`;
   const replaceId = `${fileId}-replace`;
   const fileDescribedBy = [file ? chosenId : null, fileError ? errorId : null, hintId].filter(Boolean).join(' ');
-  // Upload again (a failed lecture) has its own title.
+  // Upload again (a failed or late lecture) has its own title.
   const title = t(replacing === undefined ? 'lectures.upload.title' : 'lectures.replace.action');
 
   if (phase === 'unknown') {

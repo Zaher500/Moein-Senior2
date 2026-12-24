@@ -243,7 +243,7 @@
       "processing": "Processing",
       "ready": "Ready",
       "failed": "Processing failed",
-      "stuck": "Taking longer than usual",
+      "stuck": "Delayed",
       "pending": "Not processed",
       "checkFailed": "Couldn't check the status"
     },
@@ -299,7 +299,7 @@
     },
     "hint": {
       "failed": "We couldn’t process this file. Upload it again.",
-      "slow": "It may still finish. You can check again any time."
+      "slow": "The summary is taking longer than usual. Wait a little, or upload the lecture again."
     },
     "open": "Open",
     "openLabel": "Open {{name}}",
@@ -414,8 +414,7 @@
         "days_many": "{{count}} days ago",
         "days_other": "{{count}} days ago"
       },
-      "prepared": "Summary prepared",
-      "lateHint": "It may still finish. You can check any time."
+      "prepared": "Summary prepared"
     },
     "failed": {
       "title": "We couldn’t prepare the summary",

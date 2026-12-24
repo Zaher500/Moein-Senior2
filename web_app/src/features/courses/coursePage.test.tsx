@@ -518,6 +518,36 @@ describe('Course page: processing status', () => {
     expect(screen.getByText(t('lectures.announce.failed', { name: 'Normal forms' }))).toBeInTheDocument();
   });
 
+  it('late after 10 minutes: Processing at 9:50, "Delayed" at 10:05, still checked; ready later → row and toast', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { course, lectures } = seed([{ lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: new Date(Date.now() - 9 * 60_000 - 50_000).toISOString() }]);
+    let checks = 0;
+    server.use(
+      http.get('*/api/lectures/:lectureId/', () => {
+        checks += 1;
+        return undefined;
+      }),
+    );
+    await openCourse(course.course_id);
+    const row = await screen.findByRole('link', { name: 'Normal forms' }).then(() => rowOf('Normal forms'));
+    await waitFor(() => expect(checks).toBe(1));
+    expect(within(row).getByText(t('lectures.status.processing'))).toBeInTheDocument();
+    expect(within(row).queryByText(t('lectures.hint.slow'))).not.toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000)); // the next check, at 10:05
+    expect(await within(row).findByText(t('lectures.status.stuck'))).toBeInTheDocument();
+    expect(within(row).getByText(t('lectures.hint.slow'))).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: t('lectures.replace.label', { name: 'Normal forms' }) })).toBeInTheDocument();
+    expect(checks).toBe(2);
+
+    // No click: the next automatic check (30 s later) finds it ready.
+    onNextCheck(lectures[0].lecture_id);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(await within(rowOf('Normal forms')).findByText(t('lectures.status.ready'))).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000)); // the ready toast's batching window
+    expect(await screen.findByText(t('lectures.readyToast.one', { name: 'Normal forms' }))).toBeInTheDocument();
+  });
+
   it('an old processing lecture shows "Taking longer" only after a check still says PROCESSING; "Check again" re-checks', async () => {
     const { course, lectures } = seed([{ lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: minutesAgo(3 * 60) }]);
     let release!: () => void;
@@ -538,8 +568,16 @@ describe('Course page: processing status', () => {
     expect(within(row).getByText(t('lectures.status.processing'))).toBeInTheDocument();
     release();
     expect(await within(row).findByText(t('lectures.status.stuck'))).toBeInTheDocument();
-    expect(within(row).getByText('Taking longer than usual')).toBeInTheDocument();
-    expect(within(row).getByText(t('lectures.hint.slow'))).toBeInTheDocument();
+    // A short chip, and the sentence once (under the name), not the same words twice.
+    expect(within(row).getByText('Delayed')).toBeInTheDocument();
+    expect(within(row).getByText('The summary is taking longer than usual. Wait a little, or upload the lecture again.')).toBeInTheDocument();
+    expect(within(row).getAllByText(/longer than usual/)).toHaveLength(1);
+    // "Upload again" next to "Check again"; the main action is still "Open".
+    const checkAgain = within(row).getByRole('button', { name: t('lectures.checkAgainLabel', { name: 'Normal forms' }) });
+    const uploadAgain = within(row).getByRole('button', { name: t('lectures.replace.label', { name: 'Normal forms' }) });
+    expect(checkAgain.compareDocumentPosition(uploadAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checkAgain.parentElement).toBe(uploadAgain.parentElement);
+    expect(within(row).getByRole('link', { name: t('lectures.openLabel', { name: 'Normal forms' }) })).toBeInTheDocument();
 
     onNextCheck(lectures[0].lecture_id);
     await userEvent.click(within(row).getByRole('button', { name: t('lectures.checkAgainLabel', { name: 'Normal forms' }) }));
@@ -839,6 +877,43 @@ describe('Course page: upload again (failed lecture)', () => {
     expect(await screen.findByText(t('errors.lectureFileType'))).toBeInTheDocument();
     expect(writes).toEqual(['upload']);
     expect(storedLectures().map((l) => l.summary_status)).toEqual(['FAILED']);
+  });
+
+  it('late lecture: "Upload again" opens the same dialog, which does not say it failed; the old one goes after the upload', async () => {
+    const writes = watchWrites();
+    const { course, lectures } = seed([{ lecture_name: 'Trees', summary_status: 'PROCESSING', created_at: minutesAgo(15) }]);
+    await openCourse(course.course_id);
+    await screen.findByRole('link', { name: 'Trees' });
+    expect(await within(rowOf('Trees')).findByText(t('lectures.status.stuck'))).toBeInTheDocument();
+    const { user, dialog, file, name, submit } = await openReplace('Trees');
+    expect(dialog).toHaveAccessibleDescription(t('lectures.replace.body'));
+    for (const failedText of [t('lectures.hint.failed'), t('lecture.failed.title'), t('lecture.failed.body'), t('lectures.status.failed')]) {
+      expect(within(dialog).queryByText(failedText)).not.toBeInTheDocument();
+    }
+    expect(name).toHaveValue('Trees');
+    await user.upload(file, pdf('trees-v2.pdf'));
+    await user.click(submit);
+
+    await waitFor(() => expect(writes).toEqual(['upload', 'delete']));
+    await waitFor(() => expect(storedLectures()).toHaveLength(1));
+    expect(storedLectures()[0].lecture_id).not.toBe(lectures[0].lecture_id);
+    expect(storedLectures()[0]).toMatchObject({ lecture_name: 'Trees', summary_status: 'PROCESSING' });
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Trees' })).toHaveLength(1));
+  });
+
+  it('late lecture: the upload fails, so the old lecture stays (nothing is deleted)', async () => {
+    const writes = watchWrites();
+    const { course, lectures } = seed([{ lecture_name: 'Trees', summary_status: 'PROCESSING', created_at: minutesAgo(15) }]);
+    server.use(http.post('*/api/courses/:courseId/lectures/upload/', () => HttpResponse.json({ error: 'Only PDF, Word, and PowerPoint files are allowed' }, { status: 400 })));
+    await openCourse(course.course_id);
+    await screen.findByRole('link', { name: 'Trees' });
+    expect(await within(rowOf('Trees')).findByText(t('lectures.status.stuck'))).toBeInTheDocument();
+    const { user, file, submit } = await openReplace('Trees');
+    await user.upload(file, pdf('x.pdf'));
+    await user.click(submit);
+    expect(await screen.findByText(t('errors.lectureFileType'))).toBeInTheDocument();
+    expect(writes).toEqual(['upload']);
+    expect(storedLectures().map((l) => [l.lecture_id, l.summary_status])).toEqual([[lectures[0].lecture_id, 'PROCESSING']]);
   });
 
   it('deleting the old one fails: both stay, and a short message says so', async () => {

@@ -205,7 +205,21 @@ describe('Summary ready: on the lecture page itself', () => {
     expect(progress()).toBeNull();
   });
 
-  it('"Taking longer": said once (the chip); the preparing step says only what to do, with "Check again", which checks at once', async () => {
+  it('late (10 min): the notice in the preparing step; the next automatic check still reveals the summary, without a toast', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { lectures } = seed([{ lecture_name: 'Joins', created_at: new Date(Date.now() - 12 * 60_000).toISOString() }]);
+    await open(lectureUrl(lectures[0]));
+    const notice = await within(await screen.findByRole('list', { name: t('lecture.progress.label') })).findByText(t('lectures.hint.slow'));
+    finishOnCheck([lectures[0].lecture_id]);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(await screen.findByText('Summary text.')).toBeInTheDocument();
+    expect(notice).not.toBeInTheDocument();
+    expect(within(progress()!).getAllByRole('listitem')[1]).toHaveTextContent(t('lecture.progress.prepared'));
+    await act(() => vi.advanceTimersByTimeAsync(READY_BATCH_MS + 300));
+    expect(toasts()).toHaveLength(0); // its own page reveals it instead
+  });
+
+  it('late: a short chip ("Delayed") and the sentence once, in the preparing step, with "Check again" (checks at once) and "Upload again"', async () => {
     const { lectures } = seed([{ lecture_name: 'Joins', created_at: new Date(Date.now() - 3 * 3_600_000).toISOString() }]);
     let checks = 0;
     server.use(
@@ -215,9 +229,14 @@ describe('Summary ready: on the lecture page itself', () => {
       }),
     );
     await open(lectureUrl(lectures[0]));
-    const preparing = await within(await screen.findByRole('list', { name: t('lecture.progress.label') })).findByText(t('lecture.progress.lateHint'));
+    const preparing = await within(await screen.findByRole('list', { name: t('lecture.progress.label') })).findByText(t('lectures.hint.slow'));
     const step = preparing.closest('li') as HTMLElement;
     expect(screen.getAllByText(t('lectures.status.stuck'))).toHaveLength(1); // the status chip only
+    expect(t('lectures.status.stuck')).toBe('Delayed');
+    expect(screen.getAllByText(/longer than usual/)).toHaveLength(1); // the notice only
+    expect(t('lectures.hint.slow')).toBe('The summary is taking longer than usual. Wait a little, or upload the lecture again.');
+    expect(i18n.t('lectures.hint.slow', { lng: 'ar' })).toBe('تأخّر الملخص أكثر من المعتاد. انتظر قليلاً أو ارفع المحاضرة من جديد.');
+    expect(within(step).getByRole('button', { name: t('lectures.replace.action') })).toBeInTheDocument();
     expect(within(step).getByText(t('lecture.progress.since.hours', { count: 3 }))).toBeInTheDocument();
     finishOnCheck([lectures[0].lecture_id]);
     const before = checks;
@@ -253,6 +272,48 @@ describe('Lecture page: failed, then "Upload again"', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Joins' })).toBeInTheDocument();
     await waitFor(() => expect(storedLectures().map((l) => l.lecture_id)).toEqual([fresh.lecture_id]));
     expect(screen.getByText(t('lectures.upload.done', { name: 'Joins' }))).toBeInTheDocument();
+  });
+});
+
+describe('Lecture page: late, then "Upload again"', () => {
+  it('the same replacement: no "failed" words in the dialog; the old lecture goes after the upload and the new one opens', async () => {
+    const user = userEvent.setup();
+    const { lectures } = seed([{ lecture_name: 'Joins', created_at: new Date(Date.now() - 15 * 60_000).toISOString() }]);
+    const deletes: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'DELETE') deletes.push(request.url);
+    });
+    const { router } = await open(lectureUrl(lectures[0]));
+    const step = (await within(await screen.findByRole('list', { name: t('lecture.progress.label') })).findByText(t('lectures.hint.slow'))).closest('li') as HTMLElement;
+    await user.click(within(step).getByRole('button', { name: t('lectures.replace.action') }));
+    const dialog = screen.getByRole('dialog', { name: t('lectures.replace.action') });
+    expect(dialog).toHaveAccessibleDescription(t('lectures.replace.body'));
+    expect(within(dialog).queryByText(t('lecture.failed.title'))).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(t('lecture.failed.body'))).not.toBeInTheDocument();
+    await user.upload(within(dialog).getByLabelText(t('lectures.upload.file')), new File(['%PDF-1.4'], 'joins.pdf', { type: 'application/pdf' }));
+    expect(deletes).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: t('lectures.upload.submit') }));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(lectureUrl(lectures[0])), { timeout: 5_000 });
+    const fresh = storedLectures().find((l) => l.lecture_id !== lectures[0].lecture_id)!;
+    expect(router.state.location.pathname).toBe(lectureUrl(fresh));
+    await waitFor(() => expect(storedLectures().map((l) => l.lecture_id)).toEqual([fresh.lecture_id]));
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]).toContain(lectures[0].lecture_id);
+  });
+
+  it('the upload fails: the dialog says why and the late lecture stays', async () => {
+    const user = userEvent.setup();
+    const { lectures } = seed([{ lecture_name: 'Joins', created_at: new Date(Date.now() - 15 * 60_000).toISOString() }]);
+    server.use(http.post('*/api/courses/:courseId/lectures/upload/', () => HttpResponse.json({ error: 'Only PDF, Word, and PowerPoint files are allowed' }, { status: 400 })));
+    const { router } = await open(lectureUrl(lectures[0]));
+    const step = (await within(await screen.findByRole('list', { name: t('lecture.progress.label') })).findByText(t('lectures.hint.slow'))).closest('li') as HTMLElement;
+    await user.click(within(step).getByRole('button', { name: t('lectures.replace.action') }));
+    const dialog = screen.getByRole('dialog', { name: t('lectures.replace.action') });
+    await user.upload(within(dialog).getByLabelText(t('lectures.upload.file')), new File(['%PDF-1.4'], 'joins.pdf', { type: 'application/pdf' }));
+    await user.click(within(dialog).getByRole('button', { name: t('lectures.upload.submit') }));
+    expect(await within(dialog).findByText(t('errors.lectureFileType'))).toBeInTheDocument();
+    expect(storedLectures().map((l) => [l.lecture_id, l.summary_status])).toEqual([[lectures[0].lecture_id, 'PROCESSING']]);
+    expect(router.state.location.pathname).toBe(lectureUrl(lectures[0]));
   });
 });
 

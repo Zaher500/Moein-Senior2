@@ -5,7 +5,7 @@ import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { Menu } from '../../shared/ui/Menu';
 import type { CourseLecture } from './api';
-import { canCheckAgain, LectureStatusChip, statusHintKey, type RowStatus } from './LectureStatusChip';
+import { canCheckAgain, canReplaceLate, LectureStatusChip, statusHintKey, type RowStatus } from './LectureStatusChip';
 
 export type { RowStatus } from './LectureStatusChip';
 
@@ -17,7 +17,7 @@ interface LectureRowProps {
   onCheckAgain: () => void;
   onRename: () => void;
   onDelete: () => void;
-  /** Failed lectures: upload a new file in its place. */
+  /** Failed or late lectures: upload a new file in its place. */
   onReplace: () => void;
   className?: string;
 }
@@ -62,6 +62,11 @@ export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, 
         {canCheckAgain(status) && (
           <Button variant="ghost" size="sm" icon="refresh" onClick={onCheckAgain} aria-label={t('lectures.checkAgainLabel', { name })}>
             {t('lectures.checkAgain')}
+          </Button>
+        )}
+        {canReplaceLate(status) && (
+          <Button variant="ghost" size="sm" icon="upload" onClick={onReplace} aria-label={t('lectures.replace.label', { name })}>
+            {t('lectures.replace.action')}
           </Button>
         )}
       </div>

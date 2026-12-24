@@ -6,14 +6,19 @@ import type { LectureStatus } from './api';
 // - One queue: one request at a time, at most ROUND_SIZE per round.
 // - Never-checked lectures go first, so every PROCESSING lecture is checked once on page open.
 // - After that, the gap depends on the lecture's age at its last check (young ones change soon).
-// - A check made when the lecture was STUCK_AFTER_MS old or more that still says PROCESSING makes it
-//   Stuck: no more automatic checks, and the row offers "Check again".
+// - A check made when the lecture was LATE_AFTER_MS old or more that still says PROCESSING makes it
+//   Stuck, shown as late ("Delayed"): the row and the lecture page offer "Check again" and "Upload
+//   again", and the automatic checks go on (every 30 s), so a summary that is ready later is found.
+// - A check made at STUCK_AFTER_MS or later that still says PROCESSING: no more automatic checks.
 // - Failed checks back off (2 s, 4 s … 60 s) and do not count as a check. After MAX_FAILED_CHECKS
 //   failures in a row for one lecture, its automatic checks stop and the row offers "Check again".
 //   A successful check resets the count.
 // - Nothing runs while the tab is hidden.
 
 export const ROUND_SIZE = 3;
+/** From this age a check that still says PROCESSING shows the lecture as late. */
+export const LATE_AFTER_MS = 10 * 60_000;
+/** From this age a check that still says PROCESSING is the last automatic one. */
 export const STUCK_AFTER_MS = 30 * 60_000;
 export const MAX_FAILED_CHECKS = 3;
 const MIN_ROUND_GAP_MS = 1_000;
@@ -115,11 +120,14 @@ export class LecturePoller {
     this.schedule(0);
   }
 
-  /** Stuck: a check on this visit, made when the lecture was 30 min old or more, still said PROCESSING. */
+  /**
+   * Stuck (shown as late): a check on this visit, made when the lecture was 10 min old or more, still
+   * said PROCESSING. Until it was 30 min old at a check, it is still checked automatically.
+   */
   isStuck(id: string): boolean {
     const item = this.items.find((i) => i.id === id);
     const last = this.lastChecked.get(id);
-    return item !== undefined && last !== undefined && this.confirmed.has(id) && last - item.createdAt >= STUCK_AFTER_MS;
+    return item !== undefined && last !== undefined && this.confirmed.has(id) && last - item.createdAt >= LATE_AFTER_MS;
   }
 
   /** The last MAX_FAILED_CHECKS checks of this lecture failed: no more automatic checks. */

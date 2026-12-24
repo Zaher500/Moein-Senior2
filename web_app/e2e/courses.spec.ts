@@ -98,6 +98,18 @@ test('a lecture processing for hours shows Stuck after its check, and "Check aga
   await expect(stuckRow.getByText(en.lectures.status.ready)).toBeVisible();
 });
 
+test('a late lecture: "Upload again" next to "Check again" opens the replace dialog, which does not say it failed', async ({ page }) => {
+  await openCourse(page, (id) => sampleLectures('en', id));
+  const late = sampleLectures('en', '')[3];
+  const lateRow = row(page, late.lecture_name);
+  await expect(lateRow.getByText(en.lectures.hint.slow)).toBeVisible();
+  await lateRow.getByRole('button', { name: fill(en.lectures.replace.label, late.lecture_name) }).click();
+  const dialog = page.getByRole('dialog', { name: en.lectures.replace.action });
+  await expect(dialog.getByText(en.lectures.replace.body)).toBeVisible();
+  await expect(dialog.getByLabel(en.lectures.upload.name)).toHaveValue(late.lecture_name);
+  await expect(dialog.getByText(/fail|couldn/i)).toHaveCount(0);
+});
+
 for (const lang of ['ar', 'en'] as const) {
   test(`rows at 320 px (${lang}): name, date, hint; then status and actions; nothing overflows or overlaps`, async ({ page }) => {
     const t = locales[lang];

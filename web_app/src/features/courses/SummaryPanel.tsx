@@ -30,7 +30,7 @@ interface SummaryPanelProps {
   /** The lecture's created_at: the steps say how long ago the file was uploaded. */
   uploadedAt: string;
   onCheckAgain: () => void;
-  /** "Upload again" (failed or never processed): the replacement flow of the course page. */
+  /** "Upload again" (failed, never processed, or late): the replacement flow of the course page. */
   onReplace: () => void;
   className?: string;
   /**
@@ -111,7 +111,7 @@ export function SummaryPanel({ courseId, lectureId, lectureName, status, uploade
         {ready && !waited && <SummaryExports lectureId={lectureId} lectureName={lectureName} />}
       </div>
       {(waiting || (ready && waited)) && (
-        <SummaryProgress status={status as ProgressStatus} uploadedAt={uploadedAt} onCheckAgain={onCheckAgain} />
+        <SummaryProgress status={status as ProgressStatus} uploadedAt={uploadedAt} onCheckAgain={onCheckAgain} onReplace={onReplace} />
       )}
       {ready && (
         <SummaryBody

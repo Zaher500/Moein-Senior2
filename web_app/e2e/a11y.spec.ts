@@ -82,12 +82,14 @@ const CASES: PageCase[] = [
     },
   },
   {
-    name: 'course page (every status, Stuck after its check)',
+    name: 'course page (every status, late after its check, with Check again and Upload again)',
     path: COURSE_PATH,
     session: 'student',
     mock: mockCoursePage,
     setup: async (page, lang) => {
       await expect(page.getByText(locales[lang].lectures.status.stuck)).toBeVisible();
+      // Late: its sentence, with "Check again" and "Upload again" beside the status.
+      await expect(page.getByText(locales[lang].lectures.hint.slow)).toBeVisible();
     },
   },
   { name: 'course page (empty)', path: EMPTY_COURSE_PATH, session: 'student', mock: mockCoursePage },
@@ -240,7 +242,7 @@ function lectureCases(): PageCase[] {
       },
     },
     {
-      name: 'lecture page: taking longer (check again in the preparing step)',
+      name: 'lecture page: late (Check again and Upload again in the preparing step)',
       path: lectureUrl(processing),
       session: 'student',
       mock: (api: MockApi, lang: Lang) => {
@@ -251,6 +253,7 @@ function lectureCases(): PageCase[] {
       },
       setup: async (page, lang) => {
         await expect(page.getByRole('button', { name: locales[lang].lectures.checkAgain })).toBeVisible();
+        await expect(page.getByRole('button', { name: locales[lang].lectures.replace.action, exact: true })).toBeVisible();
       },
     },
     {

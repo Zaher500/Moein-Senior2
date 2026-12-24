@@ -16,15 +16,17 @@ interface SummaryProgressProps {
   /** Upload time (the lecture's created_at): "Preparing the summary" says how long ago. */
   uploadedAt: string;
   onCheckAgain: () => void;
+  /** "Upload again" when the summary is late: the replacement flow (the old lecture goes only once the new file is saved). */
+  onReplace: () => void;
 }
 
 /**
  * The summary's steps, from real states only: "File uploaded" (done once the lecture exists),
  * "Preparing the summary" (current while PROCESSING, with how long ago the file was uploaded) and
  * "Summary ready". No percentage and no invented step. "Taking longer" and "Couldn't check" sit in
- * the current step, with "Check again".
+ * the current step: late with "Check again" and "Upload again", couldn't check with "Check again".
  */
-export function SummaryProgress({ status, uploadedAt, onCheckAgain }: SummaryProgressProps) {
+export function SummaryProgress({ status, uploadedAt, onCheckAgain, onReplace }: SummaryProgressProps) {
   const { t } = useTranslation();
   const ready = status === 'READY';
   const late = status === 'STUCK' || status === 'CHECK_FAILED';
@@ -36,7 +38,22 @@ export function SummaryProgress({ status, uploadedAt, onCheckAgain }: SummaryPro
       {/* Done, it reads as done: "Summary prepared". */}
       <ProgressStep state={ready ? 'done' : 'current'} late={late} title={t(ready ? 'lecture.progress.prepared' : 'lecture.progress.preparing')}>
         {!ready && <p className="text-body-md text-on-surface-variant">{since}</p>}
-        {late && (
+        {/* Late: the chip says "Delayed", the notice says what happened and what to do; its two
+            actions under the text (side by side they would squeeze it on phones). */}
+        {status === 'STUCK' && (
+          <Banner tone="warning" className="mt-3">
+            <p>{t('lectures.hint.slow')}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" icon="refresh" onClick={onCheckAgain}>
+                {t('lectures.checkAgain')}
+              </Button>
+              <Button variant="secondary" size="sm" icon="upload" onClick={onReplace}>
+                {t('lectures.replace.action')}
+              </Button>
+            </div>
+          </Banner>
+        )}
+        {status === 'CHECK_FAILED' && (
           <Banner
             tone="warning"
             className="mt-3"
@@ -46,8 +63,7 @@ export function SummaryProgress({ status, uploadedAt, onCheckAgain }: SummaryPro
               </Button>
             }
           >
-            {/* The status chip already says "Taking longer than usual": here only what to do. */}
-            <p>{t(status === 'STUCK' ? 'lecture.progress.lateHint' : 'lecture.summary.checkFailed')}</p>
+            <p>{t('lecture.summary.checkFailed')}</p>
           </Banner>
         )}
       </ProgressStep>
