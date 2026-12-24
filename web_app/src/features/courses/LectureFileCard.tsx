@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { describeError } from '../../shared/api/messages';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Icon, type IconName } from '../../shared/ui/Icon';
+import { cn } from '../../shared/lib/cn';
+import { prefersReducedMotion } from '../../shared/lib/motion';
 import { Spinner } from '../../shared/ui/Spinner';
 import { fetchLectureFile, type CourseLecture } from './api';
 import { downloadName, fileExtension, fileKind, mediaPath, PREVIEW_MAX_BYTES, saveBlob, type FileKind } from './lectureFiles';
@@ -12,12 +15,15 @@ import type { PdfDocument } from './pdfDocument';
 import { PdfPageCanvas, PdfViewer } from './PdfViewer';
 import { usePdfDocument } from './usePdfDocument';
 import { useStartWhenSettled } from './useStartWhenSettled';
+import { useWideLayout } from './useWideLayout';
 
 const KIND_ICON: Record<FileKind, IconName> = { pdf: 'pictureAsPdf', docx: 'description', pptx: 'slideshow', other: 'description' };
 // The thumbnail box is reserved from the first paint (an A4 page at 120 px wide), so nothing
-// below it moves when the page arrives; any page shape is fitted inside it.
-const THUMBNAIL_WIDTH = 120;
-const THUMBNAIL_HEIGHT = 170;
+// below it moves when the page arrives; any page shape is fitted inside it. On phones the box is
+// 80 × 114 and the canvas (drawn at 120) is scaled into it, so the card stays short above the summary.
+// From 1200 px the card is in the side column: the page is drawn at 240 × 340, actions below it.
+const THUMBNAIL = { width: 120, height: 170 };
+const WIDE_THUMBNAIL = { width: 240, height: 340 };
 
 /**
  * The lecture's file: "Download original" for every type. PDFs also get a first-page thumbnail
@@ -29,19 +35,32 @@ const THUMBNAIL_HEIGHT = 170;
  * the page's fonts have loaded, the page has painted, the browser is idle and the card is near
  * the viewport (useStartWhenSettled), so they never compete with the lecture's title and summary.
  * "Open" and "Download original" do not wait.
+ *
+ * `viewerSlot`: where "Open" shows the viewer (the lecture page puts it above both columns, full
+ * width); without it the viewer opens inside the card.
  */
-export function LectureFileCard({ lecture, thumbnailAllowed = true }: { lecture: CourseLecture; thumbnailAllowed?: boolean }) {
+export function LectureFileCard({
+  lecture,
+  thumbnailAllowed = true,
+  viewerSlot,
+  className,
+}: {
+  lecture: CourseLecture;
+  thumbnailAllowed?: boolean;
+  viewerSlot?: HTMLElement | null;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const path = mediaPath(lecture.file_url);
   const missing = !lecture.has_file || !lecture.file_exists || !path;
 
   return (
-    <section aria-labelledby="lecture-file-title" className="flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6">
+    <section aria-labelledby="lecture-file-title" className={cn('flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6', className)}>
       <h3 id="lecture-file-title" className="font-headline text-headline-sm text-on-surface">
         {t('lecture.file.title')}
       </h3>
       {missing ? (
-        <div className="flex items-start gap-4">
+        <div className="flex items-start gap-4 max-[22.5rem]:gap-3">
           <FileIcon name="description" />
           <div>
             <p className="text-body-lg font-medium text-on-surface">{t('lecture.file.missing.title')}</p>
@@ -49,13 +68,13 @@ export function LectureFileCard({ lecture, thumbnailAllowed = true }: { lecture:
           </div>
         </div>
       ) : (
-        <FileContent lecture={lecture} path={path} thumbnailAllowed={thumbnailAllowed} />
+        <FileContent lecture={lecture} path={path} thumbnailAllowed={thumbnailAllowed} viewerSlot={viewerSlot ?? null} />
       )}
     </section>
   );
 }
 
-function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLecture; path: string; thumbnailAllowed: boolean }) {
+function FileContent({ lecture, path, thumbnailAllowed, viewerSlot }: { lecture: CourseLecture; path: string; thumbnailAllowed: boolean; viewerSlot: HTMLElement | null }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const kind = fileKind(lecture.filename);
@@ -64,6 +83,9 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
   const [viewerOpen, setViewerOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  // Where the page was when "Open" was pressed: closing the viewer goes back there.
+  const returnTo = useRef(0);
+  const box = useWideLayout() ? WIDE_THUMBNAIL : THUMBNAIL;
   const download = useDownload(path, downloadName(name, fileExtension(lecture.filename)), pdf.blob);
   const state = pdf.state;
   // How the thumbnail's first draw went, for the document it was drawn from (a reload after "Retry"
@@ -78,6 +100,7 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
   });
 
   const open = () => {
+    returnTo.current = window.scrollY;
     setViewerOpen(true);
     // Not loaded yet, still loading the size-limited thumbnail, or too big for it: (re)start now,
     // without the limit.
@@ -85,25 +108,44 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
   };
   const closeViewer = () => {
     setViewerOpen(false);
-    requestAnimationFrame(() => openButton.current?.focus());
+    requestAnimationFrame(() => {
+      if (viewerSlot) window.scrollTo({ top: returnTo.current });
+      openButton.current?.focus({ preventScroll: viewerSlot !== null });
+    });
   };
 
+  // Opened in the slot above the columns (maybe far above a sticky card): bring it into view.
+  useEffect(() => {
+    if (viewerOpen && viewerSlot) viewerSlot.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [viewerOpen, viewerSlot]);
+
   const canOpen = kind === 'pdf' && state.kind !== 'unreadable' && state.kind !== 'failed';
+  const viewer =
+    state.kind === 'ready' ? (
+      <PdfViewer doc={state.doc} name={name} onClose={closeViewer} />
+    ) : state.kind === 'loading' ? (
+      <div role="status" className="flex items-center gap-2 rounded-md border border-outline-variant bg-surface p-4 text-body-md text-on-surface-variant">
+        <Spinner />
+        {t('lecture.viewer.loading')}
+      </div>
+    ) : null;
 
   return (
     <div ref={card} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+      {/* Thumbnail beside the text (stacked, it pushed the summary down on phones); in the side
+          column from 1200 px, thumbnail on top and actions below. */}
+      <div className="flex items-start gap-4 max-[22.5rem]:gap-3 wide:flex-col wide:items-stretch">
         {kind === 'pdf' ? (
-          <div className="flex h-[170px] w-[120px] shrink-0 items-center justify-center">
+          <div className="flex h-[170px] w-[120px] shrink-0 items-center justify-center max-sm:h-[114px] max-sm:w-20 wide:h-[340px] wide:w-[240px]">
             {state.kind === 'ready' && thumbnailStatus !== 'failed' ? (
               <>
                 <PdfPageCanvas
                   doc={state.doc}
                   pageNumber={1}
-                  width={THUMBNAIL_WIDTH}
-                  maxHeight={THUMBNAIL_HEIGHT}
+                  width={box.width}
+                  maxHeight={box.height}
                   label={t('lecture.file.thumbnail', { name })}
-                  className="rounded-sm border border-outline-variant bg-white"
+                  className="rounded-sm border border-outline-variant bg-white max-sm:!h-auto max-sm:!max-h-full max-sm:!w-auto max-sm:!max-w-full"
                   hidden={thumbnailStatus !== 'drawn'}
                   onDrawn={() => setThumbnail({ doc: state.doc, status: 'drawn' })}
                   onFailed={() => setThumbnail({ doc: state.doc, status: 'failed' })}
@@ -113,11 +155,15 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
             ) : state.kind === 'idle' || state.kind === 'loading' ? (
               <ThumbnailPlaceholder label={t('lecture.file.preparing')} />
             ) : (
-              <FileIcon name={KIND_ICON.pdf} />
+              // No thumbnail (too large, unreadable, failed): the icon in the same framed page as the
+              // placeholder, so the reserved box is not an empty area and nothing moves.
+              <div className="flex size-full items-center justify-center rounded-sm border border-outline-variant bg-surface-container-low">
+                <FileIcon name={KIND_ICON.pdf} />
+              </div>
             )}
           </div>
         ) : (
-          <div className="flex w-[120px] shrink-0 justify-center">
+          <div className="flex w-[120px] shrink-0 justify-center max-sm:w-20 wide:w-auto wide:justify-start">
             <FileIcon name={KIND_ICON[kind]} />
           </div>
         )}
@@ -142,7 +188,8 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
             </Banner>
           )}
 
-          <div className="-ms-3 flex flex-wrap gap-1">
+          {/* One line each: at 320 px "Download original" just fits beside the 80 px thumbnail. */}
+          <div className="-ms-3 flex flex-wrap gap-x-1 whitespace-nowrap">
             {canOpen && !viewerOpen && (
               <Button ref={openButton} variant="ghost" size="sm" icon="openInFull" onClick={open}>
                 {t('lecture.file.open')}
@@ -158,15 +205,7 @@ function FileContent({ lecture, path, thumbnailAllowed }: { lecture: CourseLectu
         </div>
       </div>
 
-      {viewerOpen &&
-        (state.kind === 'ready' ? (
-          <PdfViewer doc={state.doc} name={name} onClose={closeViewer} />
-        ) : state.kind === 'loading' ? (
-          <div role="status" className="flex items-center gap-2 text-body-md text-on-surface-variant">
-            <Spinner />
-            {t('lecture.viewer.loading')}
-          </div>
-        ) : null)}
+      {viewerOpen && (viewerSlot ? createPortal(viewer, viewerSlot) : viewer)}
     </div>
   );
 }

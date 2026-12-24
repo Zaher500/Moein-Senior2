@@ -11,14 +11,15 @@ import type { CourseLecture, LectureStatus } from './api';
 export type RowStatus = LectureStatus | 'STUCK' | 'CHECK_FAILED';
 
 // Each status has its own words and icon, so colour is never the only signal. Ready is the
-// usual state, so it is quiet: no filled background (a filled green read like the "Open" button).
+// usual state, so it is quiet: no filled background (a filled green read like the "Open" button),
+// and no padding either, so its icon lines up with the text above and beside it.
 const chip = {
-  PROCESSING: { className: 'bg-primary-container text-on-primary-container', icon: 'spinner', key: 'lectures.status.processing' },
+  PROCESSING: { className: 'px-2.5 bg-primary-container text-on-primary-container', icon: 'spinner', key: 'lectures.status.processing' },
   READY: { className: 'text-on-surface-variant', iconColor: 'text-success', icon: 'checkCircle', key: 'lectures.status.ready' },
-  FAILED: { className: 'bg-error-container text-on-error-container', icon: 'error', key: 'lectures.status.failed' },
-  STUCK: { className: 'bg-warning-container text-on-warning-container', icon: 'warning', key: 'lectures.status.stuck' },
-  CHECK_FAILED: { className: 'bg-surface-container text-on-surface', icon: 'warning', key: 'lectures.status.checkFailed' },
-  PENDING: { className: 'bg-surface-container text-on-surface-variant', icon: 'info', key: 'lectures.status.pending' },
+  FAILED: { className: 'px-2.5 bg-error-container text-on-error-container', icon: 'error', key: 'lectures.status.failed' },
+  STUCK: { className: 'px-2.5 bg-warning-container text-on-warning-container', icon: 'warning', key: 'lectures.status.stuck' },
+  CHECK_FAILED: { className: 'px-2.5 bg-surface-container text-on-surface', icon: 'warning', key: 'lectures.status.checkFailed' },
+  PENDING: { className: 'px-2.5 bg-surface-container text-on-surface-variant', icon: 'info', key: 'lectures.status.pending' },
 } as const satisfies Record<RowStatus, { className: string; iconColor?: string; icon: IconName | 'spinner'; key: string }>;
 
 /** The status to show, from the lecture and what the poller found (useLecturePolling). */
@@ -45,7 +46,7 @@ export function LectureStatusChip({ status }: { status: RowStatus }) {
   const { t } = useTranslation();
   const style: { className: string; iconColor?: string; icon: IconName | 'spinner'; key: (typeof chip)[RowStatus]['key'] } = chip[status];
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-label-md', style.className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-sm py-1 text-label-md', style.className)}>
       {style.icon === 'spinner' ? <Spinner /> : <Icon name={style.icon} size={16} className={style.iconColor} />}
       {t(style.key)}
     </span>

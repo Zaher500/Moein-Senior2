@@ -302,7 +302,18 @@
       "slow": "It may still finish. You can check again any time."
     },
     "open": "Open",
-    "openLabel": "Open {{name}}"
+    "openLabel": "Open {{name}}",
+    "readyToast": {
+      "one": "The summary of “{{name}}” is ready",
+      "many_zero": "{{count}} summaries are ready",
+      "many_one": "1 summary is ready",
+      "many_two": "2 summaries are ready",
+      "many_few": "{{count}} summaries are ready",
+      "many_many": "{{count}} summaries are ready",
+      "many_other": "{{count}} summaries are ready",
+      "read": "Read it",
+      "show": "Show them"
+    }
   },
   "lecture": {
     "back": "Back to {{name}}",
@@ -357,8 +368,6 @@
       "title": "Summary",
       "processing": "The summary is being prepared and can take a few minutes. You can come back later.",
       "checkFailed": "We couldn’t check the summary. Select “Check again”.",
-      "failed": "We couldn’t summarise this file. Delete the lecture and upload it again.",
-      "pending": "This lecture has no summary. Delete it and upload it again.",
       "loading": "Loading the summary…",
       "loadError": "Couldn’t load the summary.",
       "empty": "The summary is empty.",
@@ -373,6 +382,45 @@
         "fileName": "{{name}} - summary"
       },
       "unavailable": "The summary isn’t available right now."
+    },
+    "progress": {
+      "label": "Summary progress",
+      "uploaded": "File uploaded",
+      "preparing": "Preparing the summary",
+      "ready": "Summary ready",
+      "state": {
+        "done": "done",
+        "current": "in progress",
+        "todo": "not started yet"
+      },
+      "since": {
+        "now": "Started just now",
+        "minutes_zero": "{{count}} minutes ago",
+        "minutes_one": "1 minute ago",
+        "minutes_two": "2 minutes ago",
+        "minutes_few": "{{count}} minutes ago",
+        "minutes_many": "{{count}} minutes ago",
+        "minutes_other": "{{count}} minutes ago",
+        "hours_zero": "{{count}} hours ago",
+        "hours_one": "1 hour ago",
+        "hours_two": "2 hours ago",
+        "hours_few": "{{count}} hours ago",
+        "hours_many": "{{count}} hours ago",
+        "hours_other": "{{count}} hours ago",
+        "days_zero": "{{count}} days ago",
+        "days_one": "1 day ago",
+        "days_two": "2 days ago",
+        "days_few": "{{count}} days ago",
+        "days_many": "{{count}} days ago",
+        "days_other": "{{count}} days ago"
+      },
+      "prepared": "Summary prepared",
+      "lateHint": "It may still finish. You can check any time."
+    },
+    "failed": {
+      "title": "We couldn’t prepare the summary",
+      "pendingTitle": "This file wasn’t processed",
+      "body": "Upload the file again to replace this one."
     }
   }
 }

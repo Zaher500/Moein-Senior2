@@ -57,7 +57,7 @@ for (const lang of ['ar', 'en'] as const) {
     await expect(page.getByRole('img', { name: fill(t.lecture.file.thumbnail, { name: lectureName }) })).toBeVisible();
 
     // 5. Rename it on the lecture page.
-    await page.getByRole('button', { name: t.lectures.rename.action }).click();
+    await fromMenu(page, lang, lectureName, t.lectures.rename.action);
     const rename = page.getByRole('dialog', { name: t.lectures.rename.title });
     await rename.getByLabel(t.lectures.rename.name).fill(renamed);
     await rename.getByRole('button', { name: t.lectures.rename.submit }).click();
@@ -66,7 +66,7 @@ for (const lang of ['ar', 'en'] as const) {
     expect(stored.lecture_name).toBe(renamed);
 
     // 6. Delete from the lecture page: back on the course page, Undo brings it back, nothing is sent.
-    await page.getByRole('button', { name: t.courses.card.delete, exact: true }).click();
+    await fromMenu(page, lang, renamed, t.courses.card.delete);
     await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
     await expect(page.getByRole('heading', { level: 2, name: courseName })).toBeVisible();
     await expect(page.getByRole('link', { name: renamed, exact: true })).toBeHidden();

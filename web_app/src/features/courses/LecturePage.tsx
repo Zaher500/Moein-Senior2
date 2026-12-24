@@ -1,4 +1,5 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -16,14 +17,19 @@ import type { LectureStatus } from './api';
 import { BackLabel, BackLinkTo, DeletingNotice } from './CoursePage';
 import { COURSE_PAGE_CLASS } from './layout';
 import { LectureFileCard } from './LectureFileCard';
-import { canCheckAgain, LectureStatusChip, rowStatusOf } from './LectureStatusChip';
+import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
+import { lectureWatch } from './lectureWatch';
 import { isUuid } from './names';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { Menu } from '../../shared/ui/Menu';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
+import { UploadLectureDialog } from './UploadLectureDialog';
 import { useUndoableDelete } from './useUndoableDelete';
+import { useWideLayout } from './useWideLayout';
 import { useLecturePolling } from './useLecturePolling';
+import { useReplaceLecture } from './useReplaceLecture';
 
 /**
  * /courses/:courseId/lectures/:lectureId. Keyed by both ids: switching lectures unmounts the old
@@ -50,6 +56,13 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const removeLecture = useUndoableDelete();
   const [renaming, setRenaming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [viewerSlot, setViewerSlot] = useState<HTMLDivElement | null>(null);
+  // From 1200 px the viewer opens full width above both columns; below, inside the file card.
+  const wide = useWideLayout();
+  const replaceLecture = useReplaceLecture();
+  // Open here: its summary turning ready is shown on this page (no "summary ready" toast).
+  useEffect(() => lectureWatch.view(lectureId), [lectureId]);
   // Content that replaces the loading skeleton fades in (content from the cache does not).
   const contentEnter = useContentEnter(!!query.data);
   const [announcement, setAnnouncement] = useState('');
@@ -60,8 +73,12 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   // This lecture, or its whole course, waiting for its DELETE (undo window).
   const deleting = hidden.get(lectureId) ?? hidden.get(courseId);
   const polled = useMemo(() => (lecture && !deleting ? [lecture] : []), [lecture, deleting]);
-  const polling = useLecturePolling(courseId, polled, (found, status: LectureStatus) =>
-    setAnnouncement(t(status === 'READY' ? 'lectures.announce.ready' : 'lectures.announce.failed', { name: found.lectureName })),
+  const polling = useLecturePolling(
+    courseId,
+    polled,
+    (found, status: LectureStatus) =>
+      setAnnouncement(t(status === 'READY' ? 'lectures.announce.ready' : 'lectures.announce.failed', { name: found.lectureName })),
+    'lecture',
   );
   const dateFormat = useMemo(
     () => new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-u-nu-latn' : 'en', { dateStyle: 'medium' }),
@@ -132,47 +149,59 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
     <div className={COURSE_PAGE_CLASS}>
       {back}
 
+      {/* Same order as the course page: the name, then the date and the state on one line; Rename and
+          Delete in "⋯". */}
       <section
         aria-labelledby="lecture-title"
-        className={cn(
-          'flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6 sm:flex-row sm:items-start sm:justify-between',
-          contentEnter,
-        )}
+        className={cn('flex items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
       >
         <div className="min-w-0">
-          <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere]">
+          <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
             {name}
           </h2>
-          <p className="mt-1 text-body-md text-on-surface-variant">
-            {t('lectures.uploadedOn', { date: dateFormat.format(new Date(lecture.created_at)) })}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <p className="text-body-md text-on-surface-variant">
+              {t('lectures.uploadedOn', { date: dateFormat.format(new Date(lecture.created_at)) })}
+            </p>
             <LectureStatusChip status={status} />
-            {canCheckAgain(status) && (
-              <Button variant="ghost" size="sm" icon="refresh" onClick={() => polling.checkAgain(lectureId)}>
-                {t('lectures.checkAgain')}
-              </Button>
-            )}
           </div>
         </div>
-        <div className="-ms-3 flex shrink-0 flex-wrap items-center gap-1 sm:ms-0">
-          <Button variant="ghost" size="sm" icon="edit" onClick={() => setRenaming(true)}>
-            {t('lectures.rename.action')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="delete"
-            onClick={() => setConfirmingDelete(true)}
-          >
-            {t('courses.card.delete')}
-          </Button>
-        </div>
+        <Menu
+          label={t('common.optionsFor', { name })}
+          className="-me-2 shrink-0"
+          items={[
+            { label: t('lectures.rename.action'), icon: 'edit', onSelect: () => setRenaming(true) },
+            { label: t('courses.card.delete'), icon: 'delete', onSelect: () => setConfirmingDelete(true), danger: true },
+          ]}
+        />
       </section>
 
-      <div className={cn('flex flex-col gap-6', contentEnter)}>
-        <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} />
-        <SummaryPanel courseId={courseId} lectureId={lectureId} lectureName={name} status={status} onSettled={() => setSummarySettled(true)} />
+      {/* "Open": the PDF viewer, full width above the columns (empty, it takes no room). */}
+      <div ref={setViewerSlot} className="scroll-mt-24 empty:hidden" />
+
+      {/* Under 1200 px one column: the file card (compact, fixed height from the first paint, so the
+          summary arriving never moves it) above the summary. From 1200 px two columns, both right
+          under the header: the summary in the main one, the file card in a narrow side column
+          (inline end) that stays in view while reading. The card comes first in the DOM, as it is
+          shown under 1200 px, so the keyboard order matches what is seen there. */}
+      <div className={cn('flex flex-col gap-6 wide:grid wide:grid-cols-[minmax(0,1fr)_18rem] wide:items-start', contentEnter)}>
+        <LectureFileCard
+          lecture={lecture}
+          thumbnailAllowed={summarySettled}
+          viewerSlot={wide ? viewerSlot : null}
+          className="wide:col-start-2 wide:row-start-1 wide:tall:sticky wide:tall:top-24"
+        />
+        <SummaryPanel
+          className="wide:col-start-1 wide:row-start-1"
+          courseId={courseId}
+          lectureId={lectureId}
+          lectureName={name}
+          status={status}
+          uploadedAt={lecture.created_at}
+          onCheckAgain={() => polling.checkAgain(lectureId)}
+          onReplace={() => setReplacing(true)}
+          onSettled={() => setSummarySettled(true)}
+        />
       </div>
 
       {/* READY / FAILED found by polling. */}
@@ -190,6 +219,23 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
             removeLecture({ courseId, lectureId, name });
             void navigate(courseUrl);
           }}
+        />
+      )}
+      {replacing && (
+        <UploadLectureDialog
+          courseId={courseId}
+          existingNames={otherNames}
+          replacing={name}
+          onClose={() => setReplacing(false)}
+          onUploaded={(newName, newId) => {
+            toast.show({ tone: 'success', message: t('lectures.upload.done', { name: newName }) });
+            // The new file is saved: now this lecture goes, and the page moves to the new one.
+            replaceLecture({ courseId, lectureId, name });
+            // Closed first: while open, the dialog's "leave during an upload?" guard would block this.
+            flushSync(() => setReplacing(false));
+            void navigate(newId ? `${courseUrl}/lectures/${newId}` : courseUrl, { replace: true });
+          }}
+          onCancelledAfterSend={(sentName) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name: sentName }) })}
         />
       )}
       {renaming && (

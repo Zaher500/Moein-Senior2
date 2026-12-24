@@ -16,6 +16,7 @@ import {
   prepare,
   sampleCourses,
   sampleLectures,
+  sampleSummary,
   type Lang,
   type MockApi,
   type Theme,
@@ -235,7 +236,36 @@ function lectureCases(): PageCase[] {
       session: 'student',
       mock,
       setup: async (page, lang) => {
-        await expect(page.getByText(locales[lang].lecture.summary.failed)).toBeVisible();
+        await expect(page.getByRole('heading', { level: 4, name: locales[lang].lecture.failed.title })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: taking longer (check again in the preparing step)',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock: (api: MockApi, lang: Lang) => {
+        const courses = mockCourses(api, sampleCourses(lang));
+        const lectures = lecturePageLectures(lang, courseId, lecturePdf);
+        lectures[3].created_at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+        mockLectures(api, courses, lectures);
+      },
+      setup: async (page, lang) => {
+        await expect(page.getByRole('button', { name: locales[lang].lectures.checkAgain })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: summary ready while open (steps done, summary revealed)',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock: (api: MockApi, lang: Lang) => {
+        const courses = mockCourses(api, sampleCourses(lang));
+        const lectures = lecturePageLectures(lang, courseId, lecturePdf);
+        lectures[3].summary = sampleSummary(lang);
+        mockLectures(api, courses, lectures).nextStatus.set(lectures[3].lecture_id, ['READY']);
+      },
+      setup: async (page, lang) => {
+        await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible({ timeout: 10_000 });
+        await page.waitForTimeout(600);
       },
     },
     {
@@ -244,7 +274,7 @@ function lectureCases(): PageCase[] {
       session: 'student',
       mock,
       setup: async (page, lang) => {
-        await expect(page.getByText(locales[lang].lecture.summary.processing)).toBeVisible();
+        await expect(page.getByText(locales[lang].lecture.progress.preparing)).toBeVisible();
       },
     },
   ];

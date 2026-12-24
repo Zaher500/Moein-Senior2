@@ -250,7 +250,7 @@ test('DOCX and PPTX: icon only, the file is not fetched and pdf.js is never load
 
   await page.goto(urlOf(lecture(course.course_id, 2, {})));
   await expect(page.getByText(en.lecture.file.type.pptx)).toBeVisible();
-  await expect(page.getByText(en.lecture.summary.processing)).toBeVisible();
+  await expect(page.getByText(en.lecture.progress.preparing)).toBeVisible();
   expect(loaded('pdfjs') || loaded('worker')).toBe(false);
 });
 
@@ -268,7 +268,7 @@ test('markdown and pdf.js load only on the lecture page that needs them; pdf.js 
 
   // A PDF lecture that is still processing: pdf.js for the thumbnail, but no summary, so no markdown.
   await page.goto(urlOf(lecture(course.course_id, 1, {})));
-  await expect(page.getByText(locales.en.lecture.summary.processing)).toBeVisible();
+  await expect(page.getByText(locales.en.lecture.progress.preparing)).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(loaded('pdfjs')).toBe(true);
   expect(loaded('markdown')).toBe(false);
@@ -409,3 +409,25 @@ test('"Open" before the page has settled starts the PDF at once', async ({ page,
   await expect.poll(() => inkedPixels(page, page1)).toBeGreaterThan(500);
   expect(media).toHaveLength(1);
 });
+
+// Stage 2B review: the export buttons used to appear in the title row at that moment, pushing the
+// steps down (6 px on desktop; on phones they wrap under the title: 40–80 px).
+for (const [lang, viewport] of [['en', { width: 320, height: 640 }], ['ar', { width: 375, height: 812 }], ['en', { width: 1440, height: 900 }]] as const) {
+  test(`${lang} ${viewport.width}px: a summary that turns ready on screen does not move the steps above it`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const t = locales[lang];
+    const { course, state } = await setup(page, lang, (courseId) => [
+      lecture(courseId, 1, { summary_status: 'PROCESSING', created_at: new Date().toISOString(), summary: sampleSummary(lang), file: { ext: 'docx', body: Buffer.from('PK docx') } }),
+    ]);
+    state.nextStatus.set(lecture(course.course_id, 1, {}).lecture_id, ['PROCESSING', 'READY']);
+    await page.goto(urlOf(lecture(course.course_id, 1, {})));
+    const steps = page.getByRole('list', { name: t.lecture.progress.label });
+    await expect(steps).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await steps.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    await expect(page.getByRole('region', { name: t.lecture.summary.table })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: t.lecture.summary.export.pdf })).toBeVisible();
+    const after = await steps.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    expect(after).toBeCloseTo(before, 0);
+  });
+}

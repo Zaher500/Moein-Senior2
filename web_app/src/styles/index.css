@@ -10,6 +10,10 @@
 @import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* The lecture page's two columns (summary + file card), from 1200 px: useWideLayout.ts matches it.
+   tall: the side column sticks only when the window is tall enough to show it whole. */
+@custom-variant wide (@media (width >= 75rem));
+@custom-variant tall (@media (height >= 40rem));
 
 @theme {
   /* Only design-system colors exist; the default Tailwind palette is removed. */
@@ -254,6 +258,37 @@ dialog[open]::backdrop {
 @keyframes content-in {
   from {
     opacity: 0;
+  }
+}
+
+/* Summary steps (lecture page). The running step's dot breathes slowly; with reduced motion the
+   rule at the end stops it on its last frame, a still dot. A step that turns done on screen pops in
+   once; the summary that became ready on this visit rises in, a little slower than other content. */
+.step-pulse {
+  animation: step-pulse 2.4s ease-in-out infinite;
+}
+@keyframes step-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+.step-done {
+  animation: step-done var(--motion-enter) var(--ease-enter);
+}
+@keyframes step-done {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.summary-reveal {
+  animation: summary-reveal calc(var(--motion-enter) * 2) var(--ease-enter);
+}
+@keyframes summary-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
   }
 }
 

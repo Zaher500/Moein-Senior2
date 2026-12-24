@@ -17,6 +17,7 @@ import { DeleteCourseDialog } from './DeleteCourseDialog';
 import { COURSE_PAGE_CLASS } from './layout';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourses } from './queries';
+import { useSummaryWatch } from './useLecturePolling';
 
 type OpenDialog = { kind: 'create' } | { kind: 'edit'; course: CourseSummary } | { kind: 'delete'; course: CourseSummary } | null;
 
@@ -26,6 +27,8 @@ export function MyCoursesPage() {
   const errorText = useErrorText();
   const toast = useToast();
   const courses = useCourses();
+  // Summaries seen processing during this visit: their checks go on here, with a toast when ready.
+  useSummaryWatch();
   const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
   // Courses waiting for their DELETE (undo window) are not shown.
   const shown = useMemo(() => courses.data?.filter((c) => !hidden.has(c.course_id)), [courses.data, hidden]);

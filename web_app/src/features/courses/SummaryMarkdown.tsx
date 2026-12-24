@@ -92,9 +92,10 @@ function heading(Tag: 'h4' | 'h5' | 'h6', className: string) {
   };
 }
 
-const h4 = heading('h4', 'mt-6 font-headline text-headline-sm text-on-surface first:mt-0');
-const h5 = heading('h5', 'mt-5 font-headline text-title-md text-on-surface first:mt-0');
-const h6 = heading('h6', 'mt-4 text-body-lg font-semibold text-on-surface first:mt-0');
+// Three clear levels: the top one in primary (as in the design), then on-surface, smaller each time.
+const h4 = heading('h4', 'mt-8 font-headline text-headline-sm text-primary first:mt-0');
+const h5 = heading('h5', 'mt-6 font-headline text-title-md text-on-surface first:mt-0');
+const h6 = heading('h6', 'mt-5 text-body-lg font-semibold text-on-surface first:mt-0');
 
 function NewTabLink(props: ComponentProps<'a'> & { node?: unknown }) {
   const { t } = useTranslation();
@@ -114,15 +115,16 @@ function ScrollableTable(props: ComponentProps<'table'> & { node?: unknown }) {
   // A focusable, labelled scroll area: keyboard users can scroll a wide table too. Its direction
   // (column order, scroll start) follows the table's text.
   return (
-    <div role="region" aria-label={t('lecture.summary.table')} tabIndex={0} dir={blockDirection(props.node)} className="my-4 max-w-full overflow-x-auto rounded-sm border border-outline-variant">
-      <table {...withoutNode(props)} className="w-full border-collapse text-body-md" />
+    <div role="region" aria-label={t('lecture.summary.table')} tabIndex={0} dir={blockDirection(props.node)} className="my-5 max-w-full overflow-x-auto rounded-md border border-outline-variant">
+      {/* Rows divided by a line, no line under the last one (the box has its border). */}
+      <table {...withoutNode(props)} className="w-full border-collapse text-body-md leading-normal [&_tr:last-child>td]:border-b-0" />
     </div>
   );
 }
 
 /** GFM task lists ("- [x] done") have a checkbox in place of the bullet. */
 function listClass(gfmClass: string | undefined, marker: string): string {
-  const base = 'mt-3 space-y-1 first:mt-0';
+  const base = 'mt-4 space-y-2 first:mt-0 marker:text-primary';
   return gfmClass?.includes('contains-task-list') ? `${base} list-none ps-0` : `${base} ${marker} ps-6`;
 }
 
@@ -139,19 +141,19 @@ const components: Components = {
   h4,
   h5,
   h6,
-  p: (props) => <p {...withoutNode(props)} dir="auto" className="mt-3 first:mt-0" />,
+  p: (props) => <p {...withoutNode(props)} dir="auto" className="mt-4 first:mt-0" />,
   ul: (props) => <ul {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-disc')} />,
   ol: (props) => <ol {...withoutNode(props)} dir={blockDirection(props.node)} className={listClass(props.className, 'list-decimal')} />,
   li: (props) => <li {...withoutNode(props)} className="text-align-match-parent [unicode-bidi:plaintext]" />,
   input: TaskCheckbox,
   blockquote: (props) => (
-    <blockquote {...withoutNode(props)} dir={blockDirection(props.node)} className="mt-3 border-s-4 border-outline-variant ps-4 text-on-surface-variant" />
+    <blockquote {...withoutNode(props)} dir={blockDirection(props.node)} className="mt-4 border-s-4 border-outline-variant ps-4 text-on-surface-variant" />
   ),
   table: ScrollableTable,
-  th: (props) => <th {...withoutNode(props)} dir="auto" className="min-w-32 border border-outline-variant bg-surface-container px-3 py-2 text-start font-semibold [overflow-wrap:normal]" />,
-  td: (props) => <td {...withoutNode(props)} dir="auto" className="min-w-32 border border-outline-variant px-3 py-2 align-top [overflow-wrap:normal]" />,
+  th: (props) => <th {...withoutNode(props)} dir="auto" className="min-w-32 border-b border-outline-variant bg-surface-container-low px-4 py-2.5 text-start font-semibold text-on-surface-variant [overflow-wrap:normal]" />,
+  td: (props) => <td {...withoutNode(props)} dir="auto" className="min-w-32 border-b border-outline-variant px-4 py-2.5 align-top [overflow-wrap:normal]" />,
   pre: (props) => (
-    <pre {...withoutNode(props)} dir="ltr" className="mt-3 whitespace-pre-wrap break-words rounded-sm bg-surface-container p-3 text-start font-mono text-body-sm" />
+    <pre {...withoutNode(props)} dir="ltr" className="mt-4 whitespace-pre-wrap break-words rounded-sm bg-surface-container p-3 text-start font-mono text-body-sm" />
   ),
   code: (props) => <code {...withoutNode(props)} dir="ltr" className="rounded-sm bg-surface-container px-1 font-mono text-[0.9em]" />,
   a: NewTabLink,
@@ -164,7 +166,8 @@ export default function SummaryMarkdown({ markdown, onRendered }: { markdown: st
   const rendered = useEffectEvent(() => onRendered?.());
   useEffect(() => rendered(), []);
   return (
-    <div className="text-body-lg text-on-surface [overflow-wrap:anywhere]">
+    // About 70 characters a line, with room between the lines.
+    <div className="max-w-[70ch] text-body-lg leading-[1.75] text-on-surface [overflow-wrap:anywhere]">
       <Markdown remarkPlugins={[remarkGfm, shiftHeadings]} components={components} skipHtml>
         {markdown}
       </Markdown>

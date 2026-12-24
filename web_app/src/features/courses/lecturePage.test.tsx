@@ -100,6 +100,14 @@ function watchRequests() {
 }
 const mediaRequests = (seen: string[]) => seen.filter((r) => r.includes('/api/media/'));
 
+/** Rename and Delete are in the header's "⋯" menu. */
+async function fromMenu(name: string, item: string) {
+  await userEvent.click(await screen.findByRole('button', { name: t('common.optionsFor', { name }) }));
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
+/** The summary's steps (shown while it is being prepared). */
+const progress = () => screen.getByRole('list', { name: t('lecture.progress.label') });
+
 describe('Lecture page: states', () => {
   it('renders from the course list while the lecture detail call (status check) hangs', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: new Date().toISOString() }]);
@@ -115,7 +123,7 @@ describe('Lecture page: states', () => {
     await open(pageUrl(lectures[0]));
     expect(await screen.findByRole('heading', { level: 2, name: 'Normal forms' })).toBeInTheDocument();
     expect(screen.getByText(t('lectures.status.processing'))).toBeInTheDocument();
-    expect(screen.getByText(t('lecture.summary.processing'))).toBeInTheDocument();
+    expect(within(progress()).getByText(t('lecture.progress.preparing'))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: t('lecture.back', { name: 'Databases' }) })).toHaveAttribute('href', `/courses/${lectures[0].course_id}`);
     await waitFor(() => expect(detailCalls).toBe(1)); // the poller's check, still pending
     expect(seen.some((r) => r.endsWith('/summary/'))).toBe(false);
@@ -161,7 +169,7 @@ describe('Lecture page: states', () => {
   it('Delete asks first; Cancel keeps the lecture and sends nothing', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms' }]);
     const { router } = await open(pageUrl(lectures[0]));
-    await userEvent.click(await screen.findByRole('button', { name: t('courses.card.delete') }));
+    await fromMenu('Normal forms', t('courses.card.delete'));
     const dialog = screen.getByRole('alertdialog', { name: t('common.deleteTitle', { name: 'Normal forms' }) });
     expect(within(dialog).getByText(t('lectures.delete.confirmBody'))).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: t('common.cancel') })).toHaveFocus();
@@ -175,7 +183,7 @@ describe('Lecture page: states', () => {
   it('Delete returns to the course page with the undo toast; the lecture page meanwhile says "being deleted" with Undo', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms' }, { lecture_name: 'Joins' }]);
     const { router } = await open(pageUrl(lectures[0]));
-    await userEvent.click(await screen.findByRole('button', { name: t('courses.card.delete') }));
+    await fromMenu('Normal forms', t('courses.card.delete'));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/courses/${lectures[0].course_id}`));
     expect(await screen.findByText(t('lectures.delete.pending', { name: 'Normal forms' }))).toBeInTheDocument();
@@ -209,7 +217,7 @@ describe('Lecture page: states', () => {
   it('renames from the page', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms' }]);
     await open(pageUrl(lectures[0]));
-    await userEvent.click(await screen.findByRole('button', { name: t('lectures.rename.action') }));
+    await fromMenu('Normal forms', t('lectures.rename.action'));
     const field = screen.getByRole('textbox', { name: t('lectures.rename.name') });
     await userEvent.clear(field);
     await userEvent.type(field, 'Normalisation');
@@ -245,7 +253,7 @@ describe('Lecture page: summary', () => {
     );
     await open(pageUrl(lectures[0]));
     await waitFor(() => expect(checks).toBe(1));
-    expect(screen.getByText(t('lecture.summary.processing'))).toBeInTheDocument();
+    expect(within(progress()).getByText(t('lecture.progress.preparing'))).toBeInTheDocument();
     expect(screen.getByText(t('lectures.status.processing'))).toBeInTheDocument();
   });
 
@@ -291,13 +299,17 @@ describe('Lecture page: summary', () => {
   });
 
   it.each([
-    ['FAILED', 'lecture.summary.failed'],
-    ['PENDING', 'lecture.summary.pending'],
-  ] as const)('%s: explains why there is no summary, without asking for it', async (status, key) => {
+    ['FAILED', 'lecture.failed.title'],
+    ['PENDING', 'lecture.failed.pendingTitle'],
+  ] as const)('%s: says what happened and offers "Upload again", without asking for the summary', async (status, key) => {
     const { lectures } = seed([{ lecture_name: 'Joins', summary_status: status }]);
     const seen = watchRequests();
     await open(pageUrl(lectures[0]));
-    expect(await screen.findByText(t(key))).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 4, name: t(key) })).toBeInTheDocument();
+    expect(screen.getByText(t('lecture.failed.body'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('lectures.replace.action') })).toBeInTheDocument();
+    // The original file can still be opened and downloaded.
+    expect(screen.getByRole('button', { name: t('lecture.file.download') })).toBeInTheDocument();
     expect(seen.some((r) => r.endsWith('/summary/'))).toBe(false);
     expect(screen.queryByRole('button', { name: t('lecture.summary.export.pdf') })).not.toBeInTheDocument();
   });

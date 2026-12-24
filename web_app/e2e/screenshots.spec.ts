@@ -14,6 +14,7 @@ import {
   prepare,
   sampleCourses,
   sampleLectures,
+  sampleSummary,
   type Lang,
   type MockApi,
   type Theme,
@@ -257,8 +258,40 @@ STATES.push(
     viewports: ['desktop'],
     mock: lecturePage,
     ready: async (page, lang) => {
-      await expect(page.getByText(locales[lang].lecture.summary.processing)).toBeVisible();
+      await expect(page.getByText(locales[lang].lecture.progress.preparing)).toBeVisible();
       await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+    },
+  },
+  {
+    // Uploaded 3 hours ago and a check still says PROCESSING: "Taking longer" in the preparing step.
+    name: 'lecture-taking-longer',
+    path: lectureUrl(PROCESSING_LECTURE),
+    mock: (api, lang) => {
+      const courses = mockCourses(api, sampleCourses(lang));
+      const lectures = lecturePageLectures(lang, courses.courses[0].course_id, lecturePdf);
+      lectures[3].created_at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+      mockLectures(api, courses, lectures);
+    },
+    ready: async (page, lang) => {
+      await expect(page.getByText(locales[lang].lecture.progress.preparing)).toBeVisible();
+      await expect(page.getByText(locales[lang].lectures.status.stuck).last()).toBeVisible();
+    },
+  },
+  {
+    // The summary became ready while the page was open: every step done, the summary below.
+    name: 'lecture-ready-reveal',
+    path: lectureUrl(PROCESSING_LECTURE),
+    mock: (api, lang) => {
+      const courses = mockCourses(api, sampleCourses(lang));
+      const lectures = lecturePageLectures(lang, courses.courses[0].course_id, lecturePdf);
+      lectures[3].summary = sampleSummary(lang);
+      const state = mockLectures(api, courses, lectures);
+      state.nextStatus.set(lectures[3].lecture_id, ['READY']);
+    },
+    ready: async (page, lang) => {
+      await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(locales[lang].lecture.progress.ready)).toBeVisible();
+      await page.waitForTimeout(600); // the reveal's end
     },
   },
   {
@@ -267,7 +300,7 @@ STATES.push(
     viewports: ['desktop'],
     mock: lecturePage,
     ready: async (page, lang) => {
-      await expect(page.getByText(locales[lang].lecture.summary.failed)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 4, name: locales[lang].lecture.failed.title })).toBeVisible();
       await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
     },
   },

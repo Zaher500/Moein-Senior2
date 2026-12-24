@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { connectApiToSession, resetSessionForTests } from '../features/auth/session';
 import { clearPendingSignup } from '../features/auth/pendingSignup';
+import { lectureWatch } from '../features/courses/lectureWatch';
 import { pendingDeletes } from '../features/courses/pendingDeletes';
 import { resetPreferencesForTests } from '../theme/preferences';
 import { resetCourseDb } from './msw/courses';
@@ -47,6 +48,7 @@ afterEach(() => {
   server.resetHandlers();
   resetCourseDb();
   pendingDeletes.cancelAll(); // lecture deletes still in their undo window
+  lectureWatch.reset(); // lectures watched during the test (and its pending "ready" toast)
   resetSessionForTests();
   clearPendingSignup();
   vi.useRealTimers();

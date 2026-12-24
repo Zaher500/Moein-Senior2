@@ -73,11 +73,11 @@ for (const width of [1440, 375]) {
         await expect(rowOther).toBeVisible();
         expect(await startEdge(lang, rowOther)).toBe(await startEdge(lang, rowOwn));
 
-        // Lecture page: the title starts where the date line under it starts.
+        // Lecture page: the title starts where the date (first in the line under it) starts.
         await page.goto(`/courses/${course.course_id}/lectures/${lectures[0].lecture_id}`);
         const title = page.locator('#lecture-title');
         await expect(title).toHaveText(SHORT[other(lang)]);
-        expect(await startEdge(lang, title)).toBe(await startEdge(lang, title.locator('xpath=following-sibling::p[1]')));
+        expect(await startEdge(lang, title)).toBe(await startEdge(lang, title.locator('xpath=following-sibling::div[1]/p[1]')));
 
         // Back link: the course name comes right after "Back to", not pushed to the far side.
         const back = page.getByRole('link', { name: t.lecture.back.replace('{{name}}', SHORT[other(lang)]) });

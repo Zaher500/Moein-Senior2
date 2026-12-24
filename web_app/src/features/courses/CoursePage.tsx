@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -25,9 +24,10 @@ import { LectureRow } from './LectureRow';
 import { rowStatusOf } from './LectureStatusChip';
 import { isUuid } from './names';
 import { deleteKey, pendingDeletes, type PendingDelete } from './pendingDeletes';
-import { removeLectureFromCaches, useCourseLectures } from './queries';
+import { useCourseLectures } from './queries';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { UploadLectureDialog } from './UploadLectureDialog';
+import { useReplaceLecture } from './useReplaceLecture';
 import { useUndoableDelete } from './useUndoableDelete';
 import { useLecturePolling } from './useLecturePolling';
 
@@ -51,11 +51,11 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const queryClient = useQueryClient();
   const validId = isUuid(courseId);
   const query = useCourseLectures(courseId, validId);
   const hidden = useSyncExternalStore(pendingDeletes.subscribe, pendingDeletes.getSnapshot);
   const removeLecture = useUndoableDelete();
+  const replaceLecture = useReplaceLecture();
   // "Upload lecture" on an empty course card opens the page with the upload dialog.
   const openedForUpload = (location.state as typeof OPEN_UPLOAD | null)?.upload === true;
   const [dialog, setDialog] = useState<OpenDialog>(openedForUpload ? { kind: 'upload' } : null);
@@ -164,15 +164,6 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const names = lectures.filter((l) => l.lecture_id !== replacing?.lecture_id).map((l) => l.lecture_name);
   const openUpload = () => setDialog({ kind: 'upload' });
 
-  /** The new file is saved: now delete the failed lecture it replaces (never before). */
-  const deleteReplaced = (old: CourseLecture) => {
-    const item = { courseId, lectureId: old.lecture_id, name: old.lecture_name };
-    pendingDeletes.hide(item);
-    pendingDeletes.send(item.lectureId, {
-      onDone: () => removeLectureFromCaches(queryClient, courseId, item.lectureId),
-      onFailed: () => toast.show({ tone: 'error', message: t('lectures.replace.failed', { name: item.name }) }),
-    });
-  };
 
   return (
     <div className={COURSE_PAGE_CLASS}>
@@ -312,7 +303,8 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           onUploaded={(name) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name }) });
             if (!replacing) return close();
-            deleteReplaced(replacing);
+            // The new file is saved: now the failed lecture it replaces goes (never before).
+            replaceLecture({ courseId, lectureId: replacing.lecture_id, name: replacing.lecture_name });
             // Its row (and "Upload again", which opened the dialog) is gone: continue from the heading,
             // once the dialog is closed (the page behind it is inert until then).
             flushSync(close);

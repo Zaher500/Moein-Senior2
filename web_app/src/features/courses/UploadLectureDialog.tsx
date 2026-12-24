@@ -35,7 +35,8 @@ interface UploadLectureDialogProps {
   /** Names already in the course: the same name is refused (ignoring case). */
   existingNames: readonly string[];
   onClose: () => void;
-  onUploaded: (name: string) => void;
+  /** `lectureId` is the new lecture's (undefined if the answer left it out). */
+  onUploaded: (name: string, lectureId: string | undefined) => void;
   /** Cancelled after the file was sent: it may still be saved. */
   onCancelledAfterSend: (name: string) => void;
   /** Files dropped on the page: opens with the file chosen (more than one: says one at a time). */
@@ -135,7 +136,7 @@ export function UploadLectureDialog({
     setPercent(0);
     setPhase('sending');
     try {
-      await uploadLecture(
+      const saved = await uploadLecture(
         courseId,
         { lectureName: value, file },
         {
@@ -150,7 +151,7 @@ export function UploadLectureDialog({
       upload.current = null;
       // Stay open until the list shows the new lecture.
       await queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
-      onUploaded(value);
+      onUploaded(value, saved.lecture?.lecture_id);
     } catch (error) {
       if (upload.current !== current) return; // cancelled: handled by cancel()
       upload.current = null;

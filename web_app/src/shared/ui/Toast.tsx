@@ -28,7 +28,7 @@ export type ToastCloseReason = 'expired' | 'dismissed' | 'action' | 'replaced' |
 export interface ToastAction {
   label: string;
   onClick: () => void;
-  /** Shown as a filled button with this icon: the one action the student should not miss (Undo). */
+  /** Shown as a filled button with this icon: an action the student should not miss (Undo, Read it). */
   icon?: IconName;
   /** The toast stays open after the click, because the owner updates it (e.g. Retry). */
   keepOpen?: boolean;

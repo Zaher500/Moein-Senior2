@@ -90,8 +90,9 @@ export function PdfViewer({ doc, name, onClose }: PdfViewerProps) {
   const total = doc.numPages;
   const rtl = i18n.dir() === 'rtl';
 
+  // No scroll from the focus: the page brings the viewer into view itself (smoothly, at its top).
   useEffect(() => {
-    region.current?.focus();
+    region.current?.focus({ preventScroll: true });
   }, []);
 
   // Follow the frame's width and the window's height (resize, sidebar, rotation).
