@@ -13,7 +13,7 @@ Card 1 ("Frontend Foundation") delivers:
 
 Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with confirmation and undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
 
-Card 3 (in progress) adds the AI assistant: conversations, asking, and recovering a question whose answer got lost. See [Assistant](#assistant-card-3).
+Card 3 (in progress) adds the AI assistant: conversations, asking, recovering a question whose answer got lost, files, sources and the daily limit. See [Assistant](#assistant-card-3).
 
 The other feature pages (quizzes, progress, study plans, transcription) are placeholders for now.
 
@@ -181,6 +181,7 @@ web_app/
   - Also covers: login → shell → Settings with reload persistence, sign-up → OTP → home, 401 handling, the drawer by keyboard at 768 px, the admin route, no horizontal scroll at 375 px, the Arabic-only font preload, the Arabic OTP boxes (left to right on screen, with typing, arrows, Backspace and paste in that order), the shell layout at 1440 px and the direction of the back-to-home arrow.
   - Playwright output goes to `test-results/e2e/` (emptied on every run); the rest of `test-results/` is left alone.
   - Assistant (`assistant.spec.ts`): ask, wait, read, reload, delete and undo in both languages; a mixed Arabic/English answer; what scrolls and what must not; lost questions with a moved clock; the motion between conversations, read frame by frame; 320 and 375 px; reduced motion; its own axe checks.
+  - Assistant files and sources (`assistantFiles.spec.ts`): add, paste, drop, remove and send; a connection lost before and after the file has left (a small local server that hangs up); reload, logout and another conversation during an upload; source chips, card, sheet and Copy; the daily limit; axe.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page and a lecture page (READY, real two-page PDF, Markdown summary) on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
@@ -191,16 +192,16 @@ web_app/
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (assistant, checkpoint A) | Limit |
+  | Budget | Measured (assistant, checkpoint B) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 155.8 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 206.5 kB | 215 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 153.5 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 215.4 kB | 220 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 16.5 kB | 25 kB |
-  | Markdown (`Markdown-*.js`, summaries and answers) | 49.0 kB | 55 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 24.7 kB | 27 kB |
+  | Markdown (`Markdown-*.js`, summaries and answers) | 49.3 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 12.8 kB | 13 kB |
+  | CSS | 13.3 kB | 14 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -286,17 +287,28 @@ web_app/
   - anything else: the history is read every 5 s. The question is recognised by a message id that was not there before the send (and its text), never by the text alone;
   - still no question 60 s after the send, in a fresh read: "Send again" (reads once more first) and "Edit";
   - question saved but no answer after 3 minutes: "Check again" and "Ask again" (fills the composer, sends nothing).
-- **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut is known only from the send response (`answer_truncated`), so the notice is remembered in this tab only.
+- **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut (`answer_truncated`) and one whose lecture search failed (`course_search_unavailable`) are known only from the send response, so these notices are remembered in this tab only.
+  - `course_search_unavailable` means that **at least one** search failed, not all of them: another one may have found passages, and earlier answers are given to the model too. So "this answer isn’t based on them" is said only for a first answer without lecture sources; otherwise the notice says that something may be missing.
 - **Per student.** Drafts, the question being sent and the notices are in `sessionStorage` under the user id, and are cleared on logout and when the session ends.
 - **Title.** It is usually the first question, so the bar shows it only once that question has scrolled away. The h2 is always there for screen readers. From 1200 px the bar takes no room in the page and lies over the thread.
 - **Moving between conversations** (`stageMotion.ts`, `useListMotion.ts`). Everything is at its final place at once; only the drawing moves, so nothing waits and a second click starts from where things are:
   - the old messages leave as a still copy under the header and the composer; the new ones in view rise in, 20 ms apart. While the new ones load, the copy stays, dimmed; the skeleton comes after 400 ms and then stays at least 350 ms (`useLateSkeleton.ts`). The composer never leaves;
   - in the list, the selected background glides, and rows slide to make room for a new row or to close the place of a deleted one;
   - a conversation is loaded when the pointer rests on its row, or on focus or press;
+  - a question that was not asked (a refusal, "Edit question", a file that failed) moves back to the composer, and the messages above it glide to their new place;
   - a sent question moves from the composer to its place. The conversation it creates continues the same screen (`stage` in `AssistantPage.tsx`), so nothing is drawn again when the URL changes;
   - phones: the list is a sheet from the bottom (`<Dialog sheet>`). It shows the choice for 120 ms, then slides away.
 - **Delete** is in the list only (on smaller screens: in the conversations panel).
 - **Waiting.** Moein's mark stays where it is when the answer arrives; only the text changes. The real time since the send, no fake progress and no stop button (the backend offers neither). The next question can be typed meanwhile.
 - **Scrolling.** A conversation opens at its latest message. An answer never moves a student who scrolled up: the button says "New answer" instead.
 - **Direction.** Arabic text that starts with an English word ("TCP ينشئ…") is laid out right to left everywhere (answers, summaries, questions, names): `shared/lib/textDirection.ts`. Any other text keeps the browser's rule, its first letter.
+- **Files** (`files.ts`, `uploads.ts`, `sendStore.ts`). PDF, PNG and JPEG, 15 MB, 3 in a conversation:
+  - they are checked in the browser first, by content: the backend counts refused uploads toward its 10 an hour;
+  - they wait beside the message box until Send, because an uploaded file cannot be taken back. Send creates the conversation if needed, uploads one after another, waits until all are ready, then asks;
+  - when one fails, the question is not sent without it. "Taking longer" after 2 minutes; "Check again" and "Start a new conversation" after 15. "Edit question" brings back the files that did not fail; one that was already uploaded is marked "In this conversation" and has no remove button;
+  - the backend cannot list a conversation's files, so an upload that lost its answer is never repeated without telling the student. If it did arrive, the send answers 409 with its id, and the app waits for it;
+  - the ids of uploaded files survive a reload, the files themselves do not: the text comes back and the student chooses them again;
+  - which question a file came with is known in this tab only. The answer's own "Your files" line comes from the backend.
+- **Sources** (`citations.ts`, `Sources.tsx`, loaded with the Markdown code by `AnswerText.tsx`). A `[n]` becomes a chip only when the answer has a source with that number, never in code. The lectures below are listed by their numbers, in the page's direction. The card asks for the lecture's present name; a lecture missing from that reply was deleted.
+- **Daily limit.** Shown only in a conversation whose answers returned it, and only until its reset time.
 - **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.

@@ -36,13 +36,21 @@
       "count": "{{count}} of {{max}}",
       "tooLong": "Your question is too long. Shorten it to send it.",
       "waitForAnswer": "You can send this once the answer arrives.",
-      "finishFirst": "Send or edit the question above first."
+      "finishFirst": "Send or edit the question above first.",
+      "needQuestion": "Write your question about the file to send it.",
+      "waitForFile": "You can send this once your file is ready."
     },
     "waiting": {
       "title": "Moein is preparing the answer",
       "long": "This can take up to a minute",
       "still": "Still working",
-      "checking": "Checking that your question arrived"
+      "checking": "Checking that your question arrived",
+      "uploading": "Uploading your file",
+      "uploadingOf": "Uploading file {{n}} of {{count}}",
+      "preparing": "Getting your file ready for Moein",
+      "preparingMany": "Getting your files ready for Moein",
+      "slowFile": "This is taking longer than usual",
+      "offline": "No connection. Trying again"
     },
     "problem": {
       "noAnswer": "No answer arrived for this question.",
@@ -53,6 +61,8 @@
       "search": "Couldn’t search your lectures right now.",
       "refused": "Moein can’t help with this request.",
       "truncated": "This answer is long and stopped before the end. Ask Moein to continue.",
+      "searchNone": "Couldn’t search your lectures, so this answer isn’t based on them.",
+      "searchPart": "Couldn’t finish searching your lectures, so this answer may be missing something from them.",
       "checkAgain": "Check again",
       "askAgain": "Ask again",
       "sendAgain": "Send again",
@@ -65,8 +75,8 @@
       "rateFor": "You’ve sent a lot of questions. You can send this one in {{time}}",
       "quota": "You’ve reached today’s limit. You can ask again tomorrow.",
       "quotaUntil": "You’ve reached today’s limit. You can ask again at {{time}}",
-      "files": "Wait until your file is ready, then send your question.",
-      "gone": "That conversation was deleted. Your question is here: send it in a new one."
+      "gone": "That conversation was deleted. Your question is here: send it in a new one.",
+      "uploads": "You’ve uploaded a lot of files. You can upload more at {{time}}, or send your question without a file."
     },
     "answer": {
       "copy": "Copy",
@@ -80,7 +90,6 @@
     },
     "delete": {
       "label": "Delete {{name}}",
-      "action": "Delete conversation",
       "body": "All its messages will be deleted. You can’t get them back.",
       "pending": "Deleting “{{name}}”…",
       "done": "“{{name}}” deleted",
@@ -97,6 +106,54 @@
     "notFound": {
       "title": "We couldn’t find this conversation",
       "body": "It may have been deleted, or the link is wrong."
+    },
+    "files": {
+      "add": "Add a file",
+      "label": "Files for your question",
+      "remove": "Remove {{name}}",
+      "inside": "In this conversation",
+      "drop": "Drop the file here",
+      "dropHint": "PDF or image, up to 15 MB",
+      "pasted": "Pasted image",
+      "hint": "Up to 3 files in each conversation. A file can’t be removed once it’s sent.",
+      "lost": "Your question is saved. Choose your files again before you send it: {{names}}",
+      "lostMaybe": "Your question is saved, but the file may have arrived before the page reloaded. If you choose it again, it may count twice toward your 3 files: {{names}}",
+      "choose": "Choose files",
+      "notAdded": {
+        "type": "“{{name}}” isn’t a PDF or a PNG or JPEG image.",
+        "size": "“{{name}}” is larger than 15 MB.",
+        "empty": "“{{name}}” is empty.",
+        "unreadable": "Couldn’t open “{{name}}”. Try another file.",
+        "count": "“{{name}}” wasn’t added. Each conversation has room for 3 files."
+      },
+      "failed": {
+        "notUploaded": "The connection was lost before “{{name}}” was uploaded.",
+        "unknown": "The connection was lost, and we don’t know if “{{name}}” arrived. If you upload it again, it may count twice toward your 3 files.",
+        "limit": "This conversation already has 3 files, so there’s no room for “{{name}}”.",
+        "pages": "“{{name}}” has too many pages. The limit is 30 pages for all files in a conversation.",
+        "password": "“{{name}}” is protected by a password.",
+        "damaged": "“{{name}}” is damaged and can’t be opened.",
+        "unreadable": "Couldn’t prepare “{{name}}”."
+      },
+      "notSent": "Your question hasn’t been sent yet.",
+      "another": "Choose another file",
+      "retry": "Upload it again",
+      "without": "Send without it",
+      "newConversation": "Start a new conversation",
+      "stuck": "Your file still isn’t ready, and you can’t ask here until it is. Check again, or take your question to a new conversation."
+    },
+    "sources": {
+      "title": "From your lectures",
+      "files": "Your files in this conversation",
+      "chip": "Source {{n}}: {{name}}",
+      "unnamed": "One of your lectures",
+      "card": "Source",
+      "open": "Open lecture",
+      "deleted": "This lecture was deleted."
+    },
+    "quota": {
+      "left": "{{percent}} of today’s limit left. It resets at {{time}}",
+      "low": "Only {{percent}} of today’s limit left. It resets at {{time}}"
     }
   }
 }

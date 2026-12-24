@@ -7,6 +7,7 @@ import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
+import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { cn } from '../../shared/lib/cn';
 import { MOTION_STATE_MS, prefersReducedMotion } from '../../shared/lib/motion';
 import { isUuid } from '../../shared/lib/uuid';
@@ -21,7 +22,7 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import { useUndoDelete } from '../../shared/undo/useUndoDelete';
 import { useSession } from '../auth/session';
-import { preloadMarkdown } from './AnswerView';
+import { preloadAnswerText } from './AnswerView';
 import type { Conversation } from './api';
 import { Composer, isTouch } from './Composer';
 import { conversationDeletes, type DeletedConversation } from './conversationDeletes';
@@ -32,6 +33,7 @@ import { useStageMotion, useTitleMotion } from './stageMotion';
 import { isolate, shorten } from './text';
 import { Thread } from './Thread';
 import { useLateSkeleton } from './useLateSkeleton';
+import { useFileIntake } from './useFileIntake';
 import { useThreadScroll } from './useThreadScroll';
 
 const NEW_URL = '/assistant';
@@ -88,7 +90,7 @@ export function AssistantPage() {
   const bar = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLDivElement>(null);
 
-  useEffect(preloadMarkdown, []);
+  useEffect(preloadAnswerText, []);
   useEffect(
     () =>
       sendStore.connect({
@@ -145,9 +147,24 @@ export function AssistantPage() {
     // After React has put the text in the box: the caret goes to its end.
     requestAnimationFrame(() => {
       const node = box.current;
-      node?.focus();
+      node?.focus({ preventScroll: true });
       node?.setSelectionRange(node.value.length, node.value.length);
     });
+  };
+
+  const addFiles = (files: File[]) => {
+    void sendStore.addFiles(current, files);
+    if (!isTouch()) box.current?.focus({ preventScroll: true });
+  };
+  const dropping = useFileIntake(open, t('assistant.files.pasted'), addFiles);
+  const onOtherFile = () => {
+    fill(() => sendStore.edit(current));
+    composer.current?.querySelector<HTMLInputElement>('[type=file]')?.click();
+  };
+  const onStartOver = () => {
+    sendStore.startOver(current);
+    void navigate(NEW_URL, { flushSync: true });
+    fill(() => {});
   };
 
   const removeConversation = useUndoDelete(conversationDeletes);
@@ -220,6 +237,8 @@ export function AssistantPage() {
           pending={pending}
           onAskAgain={(question) => fill(() => sendStore.giveBack(current, question))}
           onEdit={() => fill(() => sendStore.edit(current))}
+          onOtherFile={onOtherFile}
+          onStartOver={onStartOver}
           onShown={scroll.open}
         />
       </Suspense>
@@ -264,7 +283,8 @@ export function AssistantPage() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {dropping && <DropHere />}
         <div
           ref={bar}
           className={cn(
@@ -330,8 +350,15 @@ export function AssistantPage() {
               onSend={send}
               ready={open}
               refusal={sendStore.refusal(current)}
+              files={sendStore.tray(current)}
+              notes={sendStore.notes(current)}
+              lost={sendStore.lost(current)}
+              onFiles={addFiles}
+              onRemoveFile={(key) => sendStore.removeFile(current, key)}
+              onDismissNotes={() => sendStore.dismissNotes(current)}
+              quota={sendStore.quota(current)}
               blockedReason={
-                isActive(pending) ? t('assistant.composer.waitForAnswer') : blocksSending(pending) ? t('assistant.composer.finishFirst') : null
+                pending?.phase === 'stuck' ? t('assistant.composer.waitForFile') : isActive(pending) ? t('assistant.composer.waitForAnswer') : blocksSending(pending) ? t('assistant.composer.finishFirst') : null
               }
             />
           </>
@@ -419,6 +446,28 @@ function BarTitle({ name, shown, enter }: { name: string; shown: boolean; enter:
     <span ref={root} className="flex min-w-0 font-headline text-title-md text-on-surface sm:text-headline-sm">
       <NameText className="min-w-0">{name}</NameText>
     </span>
+  );
+}
+
+/** Files are over the page: the whole chat takes them. */
+function DropHere() {
+  const { t } = useTranslation();
+  const area = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = area.current;
+    return () => {
+      const copy = createExitGhost(node, node?.getBoundingClientRect() ?? null);
+      if (copy) animateGhostOut(copy, copy, [{ opacity: getComputedStyle(node!.parentElement!).opacity }, { opacity: 0 }]);
+    };
+  }, []);
+  return (
+    <div className="drop-here content-enter pointer-events-none absolute -inset-x-2 inset-y-0 z-20">
+      <div ref={area} className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary-container text-center text-on-primary-container">
+        <Icon name="upload" size={36} />
+        <p className="font-headline text-headline-sm">{t('assistant.files.drop')}</p>
+        <p className="text-body-md">{t('assistant.files.dropHint')}</p>
+      </div>
+    </div>
   );
 }
 

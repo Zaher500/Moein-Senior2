@@ -111,22 +111,23 @@ describe('sending', () => {
     expect(messagesOf(id).at(-1)!.content).toBe('Answer to Bye');
   });
 
-  it('remembers an answer that stopped at the limit, also after a reload', async () => {
+  it('remembers an answer that stopped at the limit, and one whose search failed, also after a reload', async () => {
     const id = openConversation();
-    db.onSend = (to, text) => db.answer(to, text, 'Long', { warnings: ['answer_truncated'] });
+    db.onSend = (to, text) => db.answer(to, text, 'Long', { warnings: ['course_search_unavailable', 'answer_truncated'] });
     send(id, 'Tell me all');
     await until(() => expect(sendStore.pending(id)).toBeUndefined());
     const answer = messagesOf(id).at(-1)!.message_id;
     expect(sendStore.isTruncated(answer)).toBe(true);
+    expect(sendStore.searchFailed(answer)).toBe(true);
     reload();
     sendStore.getVersion();
     expect(sendStore.isTruncated(answer)).toBe(true);
+    expect(sendStore.searchFailed(answer)).toBe(true);
   });
 });
 
 describe('clear refusals: nothing was saved, the text comes back at once', () => {
   it.each([
-    [409, { error: 'x', code: 'attachments_not_ready', attachment_ids: [] }, 'files'],
     [429, { error: 'x', code: 'rate_limited', retry_after_seconds: 30 }, 'rate'],
     [429, { error: 'x', code: 'daily_quota_exceeded', retry_after_seconds: 3000, quota: {} }, 'quota'],
     [503, { error: 'x', code: 'llm_busy', retry_after_seconds: 5 }, 'busy'],

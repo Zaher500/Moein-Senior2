@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { measureToasts, resetToastSpace } from '../../shared/ui/Toast';
-import { prefersReducedMotion } from '../../shared/lib/motion';
+import { canAnimate, EASE_ENTER, MOTION_ENTER_MS, prefersReducedMotion } from '../../shared/lib/motion';
 import { setCoveredTo } from './stageMotion';
 
 /** Closer to the end than this counts as "reading the latest message". */
@@ -56,6 +56,7 @@ interface ThreadScroll {
 export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, composer, bar }: ThreadScroll) {
   const [away, setAway] = useState(false);
   const nearEnd = useRef(true);
+  const lastScroll = useRef(0);
   const opened = useRef<string | null>(null);
   const [stuck, setStuck] = useState(false);
   const [questionGone, setQuestionGone] = useState(false);
@@ -78,6 +79,7 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
     setCoveredTo(gone || !takesNoRoom ? node.getBoundingClientRect().bottom : 0);
   }, [bar]);
 
+  const isWaiting = useEffectEvent(() => waiting);
   const onGrowth = useEffectEvent(() => {
     if (waiting && nearEnd.current) scrollTo(page().scrollHeight, false);
     setAway(toEnd() >= NEAR_END_PX);
@@ -87,6 +89,7 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
   useEffect(() => {
     const measure = () => {
       const distance = toEnd();
+      lastScroll.current = window.scrollY;
       nearEnd.current = distance < NEAR_END_PX;
       setAway(distance >= NEAR_END_PX);
       measureBar();
@@ -110,11 +113,32 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
     let height = node.offsetHeight;
     page().style.setProperty('--composer-height', `${height}px`);
     measureToasts();
+    // offsetTop: the place itself, also while something is still moving there.
+    const places = () => {
+      const thread = document.querySelector<HTMLElement>('.assistant-thread > *');
+      const form = node.querySelector('form')!;
+      return [
+        { el: thread, y: (thread?.offsetTop ?? 0) - window.scrollY, scroll: window.scrollY },
+        { el: form, y: form.offsetTop - node.offsetHeight, scroll: 0 }, // from the end of the window, where the composer stays
+      ];
+    };
+    let before = places();
     const observer = new ResizeObserver(() => {
       const grown = node.offsetHeight - height;
       height = node.offsetHeight;
       page().style.setProperty('--composer-height', `${height}px`);
+      const from = lastScroll.current;
       if (grown > 0 && nearEnd.current) window.scrollBy({ top: grown, behavior: 'instant' });
+      const now = places();
+      now.forEach(({ el, y }, i) => {
+        const was = before[i];
+        // The messages: also by what the page has scrolled since. Not while a question is on its way up (stageMotion.ts).
+        const moved = was.y - y - (i === 0 ? from - was.scroll : 0);
+        // Added to a glide that has just begun (backToComposer).
+        if (el === was.el && Math.abs(moved) > 1 && !isWaiting() && canAnimate(el)) el.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: MOTION_ENTER_MS, easing: EASE_ENTER, composite: 'add' }).onfinish = () => window.dispatchEvent(new Event('scroll'));
+      });
+      before = now;
+      lastScroll.current = window.scrollY;
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -146,6 +170,14 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
     nearEnd.current = true;
     scrollTo(page().scrollHeight, true);
   }, [sent]);
+
+  // No answer: what happened and its buttons take the waiting line's place, and are taller than it.
+  const wasWaiting = useRef(waiting);
+  useEffect(() => {
+    const stopped = wasWaiting.current && !waiting && sent !== undefined;
+    wasWaiting.current = waiting;
+    if (stopped && nearEnd.current) scrollTo(page().scrollHeight, true);
+  }, [waiting, sent]);
 
   // An answer that arrives while the end is being read.
   useEffect(() => {

@@ -96,6 +96,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), arabicFontPreload(), pdfjsAssets()],
     // Only index.html is an entry: keeps design-reference/*.html out of the dep scan and build.
+    // Every browser this app runs in knows <link rel=modulepreload>; without it, code still loads.
+    build: { modulePreload: { polyfill: false } },
     optimizeDeps: { entries: ['index.html'] },
     server: { port: 5173, strictPort: true, proxy },
     preview: { port: 4173, strictPort: true, proxy },

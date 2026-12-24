@@ -9,7 +9,7 @@
     "name": "App JS (entry + lazy pages, without the markdown and pdf.js chunks; it adds all pages, so it grows with every feature)",
     "path": ["dist/assets/*.js", "!dist/assets/Markdown-*.js", "!dist/assets/pdfDocument-*.js"],
     "gzip": true,
-    "limit": "215 kB"
+    "limit": "220 kB"
   },
   {
     "name": "Courses chunk (My courses, course page, lecture page)",
@@ -18,10 +18,10 @@
     "limit": "25 kB"
   },
   {
-    "name": "Assistant chunk (conversation list, thread, composer)",
+    "name": "Assistant chunk (conversation list, thread, composer, files)",
     "path": "dist/assets/assistantChunk-*.js",
     "gzip": true,
-    "limit": "25 kB"
+    "limit": "27 kB"
   },
   {
     "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary and assistant answers)",
@@ -45,6 +45,6 @@
     "name": "CSS (measured 9.6 kB at the lecture page)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "13 kB"
+    "limit": "14 kB"
   }
 ]

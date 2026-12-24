@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -29,11 +29,39 @@ import { dirOf, isArabicAfterEnglish, textDirection } from '../lib/textDirection
 //     list's edge, while unicode-bidi: plaintext orders each item's text by its own first letter.
 // - Headings start at h4: the page already has h1 (app bar), h2 (lecture, conversation) and h3 (Summary, Moein). The
 //   text's top level becomes h4 whatever it is (## or #), and the rest keeps its steps.
+// - `marks`: numbers in the text ("[1]") that are drawn as something else, never inside code or links.
 
 interface MdNode {
   type: string;
   depth?: number;
+  value?: string;
+  label?: string;
+  data?: object;
   children?: MdNode[];
+}
+
+export interface Marks {
+  /** The text cut at its marks: strings, and the numbers of each mark. */
+  split: (text: string) => Array<string | number[]>;
+  Mark: ComponentType<{ n: number }>;
+}
+
+/** Remark plugin: a mark becomes a <cite> with its number, on the line of the word before it. Code has no text nodes, so it is left alone. */
+function drawMarks({ split }: Marks) {
+  const nodesOf = (text: string) =>
+    split(text).flatMap((part): MdNode[] =>
+      typeof part === 'string' ? [{ type: 'text', value: part.replace(/ $/, '\u00a0') }] : part.map((n) => ({ type: 'mark', data: { hName: 'cite', hProperties: { id: String(n) } }, children: [] })),
+    );
+  const walk = (node: MdNode) => {
+    node.children = node.children?.flatMap((child) => {
+      // "[1]" is a link when the text also defines it ("[1]: …"), as some answers do at their end.
+      if (child.type === 'linkReference' && typeof split(`[${child.label}]`)[0] !== 'string') return nodesOf(`[${child.label}]`);
+      if (child.type === 'text') return nodesOf(child.value ?? '');
+      if (child.type !== 'link' && child.type !== 'linkReference') walk(child);
+      return [child];
+    });
+  };
+  return () => walk;
 }
 
 const FIRST_LEVEL = 4;
@@ -175,14 +203,19 @@ const components: Components = {
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
 };
 
-export default function Markdown({ markdown, onRendered }: { markdown: string; onRendered?: () => void }): ReactNode {
+export default function Markdown({ markdown, onRendered, marks }: { markdown: string; onRendered?: () => void; marks?: Marks }): ReactNode {
   // After the first commit: the text is in the DOM (the PDF thumbnail waits for this).
   const rendered = useEffectEvent(() => onRendered?.());
   useEffect(() => rendered(), []);
+  const [plugins, parts] = useMemo(() => {
+    if (!marks) return [[remarkGfm, shiftHeadings], components];
+    const { Mark } = marks;
+    return [[remarkGfm, shiftHeadings, drawMarks(marks)], { ...components, cite: ({ id }: ComponentProps<'cite'>) => <Mark n={Number(id)} /> } satisfies Components];
+  }, [marks]);
   return (
     // About 70 characters a line, with room between the lines.
     <div className="max-w-[70ch] text-body-lg leading-[1.75] text-on-surface [overflow-wrap:anywhere]">
-      <ReactMarkdown remarkPlugins={[remarkGfm, shiftHeadings]} components={components} skipHtml>
+      <ReactMarkdown remarkPlugins={plugins} components={parts} skipHtml>
         {markdown}
       </ReactMarkdown>
     </div>

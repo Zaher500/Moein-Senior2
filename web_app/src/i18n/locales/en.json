@@ -8,7 +8,6 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "close": "Close",
-    "save": "Save",
     "delete": "Delete",
     "deleteTitle": "Delete “{{name}}”?",
     "optionsFor": "Options for {{name}}",
@@ -122,8 +121,7 @@
       "changeEmail": "Use a different email",
       "backToSignup": "Back to sign up",
       "success": "Your email is confirmed.",
-      "signingIn": "Signing you in…",
-      "usernameTaken": "Someone took this username meanwhile. Go back and choose another."
+      "signingIn": "Signing you in…"
     }
   },
   "boot": {
@@ -171,7 +169,6 @@
     "home": "Go to home"
   },
   "settings": {
-    "title": "Settings",
     "appearanceHint": "Applied right away and saved on this device.",
     "account": "Account",
     "logoutHint": "You will need to log in again on this device."
@@ -257,7 +254,6 @@
       "action": "Upload lecture",
       "title": "Upload a lecture",
       "file": "Lecture file",
-      "choose": "Choose file",
       "drop": "Drag the file here or choose it from your device",
       "dropHere": "Drop the file to upload it",
       "fileHint": "PDF, Word (.docx) or PowerPoint (.pptx), up to {{max}} MB.",

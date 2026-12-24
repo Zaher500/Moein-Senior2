@@ -70,12 +70,11 @@ describe('a new conversation', () => {
     expect(db.conversations).toEqual([]);
   });
 
-  it('has no control for what is not there yet (stop, rename, attach)', async () => {
+  it('has no control for what is not there yet (stop, rename)', async () => {
     db.add('Chat', ['Q', 'A']);
     await open(`/assistant/${chatId(1)}`);
     await screen.findByText('A');
-    expect(screen.queryByRole('button', { name: /stop|rename|attach|file/i })).toBeNull();
-    expect(document.querySelector('input[type=file]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /stop|rename/i })).toBeNull();
   });
 });
 
@@ -182,6 +181,21 @@ describe('answers that are not answers', () => {
     await user.type(box(), 'More{Enter}');
     expect(await screen.findByText('Half of it')).toBeInTheDocument();
     expect(screen.getByText(t('assistant.problem.truncated'))).toBeInTheDocument();
+  });
+
+  // The backend warns when any one of its searches failed; it is also given the earlier answers.
+  it.each([
+    ['first answer, nothing found', [], false, 'searchNone'],
+    ['another search found passages', [], true, 'searchPart'],
+    ['a follow-up', ['Q', 'A'], false, 'searchPart'],
+  ] as const)('the lecture search failed (%s): a note that is true', async (_name, before, found, text) => {
+    db.add('Chat', [...before]);
+    const passage = { type: 'course' as const, ref: 1, lecture_id: null, course_id: null, lecture_name: null, course_name: null };
+    db.onSend = (id, question) => db.answer(id, question, 'An answer', { warnings: ['course_search_unavailable'] }, found ? [passage] : undefined);
+    const { user } = await open(`/assistant/${chatId(1)}`);
+    await waitFor(() => expect(box()).toBeEnabled());
+    await user.type(box(), 'More{Enter}');
+    expect(await screen.findByText(t(`assistant.problem.${text}`))).toBeInTheDocument();
   });
 
   it('a refusal brings the text back with its reason', async () => {

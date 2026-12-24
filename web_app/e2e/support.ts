@@ -478,6 +478,21 @@ export interface MockMessage {
   role: 'user' | 'assistant';
   content: string;
   created_at: string;
+  sources?: MockSource[];
+}
+
+export type MockSource =
+  | { type: 'attachment'; attachment_id: string; original_name: string }
+  | { type: 'course'; ref: number; lecture_id: string | null; course_id: string | null; lecture_name: string | null; course_name: string | null };
+
+export interface MockAttachment {
+  attachment_id: string;
+  session_id: string;
+  original_name: string;
+  detected_type: string;
+  size_bytes: number;
+  status: 'pending' | 'processing' | 'ready' | 'failed';
+  processing_step: string | null;
 }
 
 export interface MockConversation {
@@ -534,6 +549,20 @@ export function sampleAnswer(lang: Lang): string {
   return (lang === 'ar' ? ar : en).join('\n');
 }
 
+/** What an answer was given: two lectures (one of them twice), one that it does not cite, and one deleted since. */
+export function sampleSources(lang: Lang): MockSource[] {
+  const [first, second, third, gone] = lang === 'ar' ? ['الفهارس وأشجار B+', 'لغة SQL', 'التطبيع', 'المعاملات'] : ['Indexes and B+ trees', 'The SQL language', 'Normalization', 'Transactions'];
+  const course = { course_id: uuid(1), course_name: lang === 'ar' ? 'قواعد البيانات' : 'Databases' };
+  const lecture = (ref: number, n: number, lecture_name: string): MockSource => ({ type: 'course', ref, lecture_id: `70000000-0000-4000-8000-${String(n).padStart(12, '0')}`, lecture_name, ...course });
+  return [lecture(1, 1, first), lecture(2, 2, second), lecture(3, 1, first), lecture(4, 3, third), lecture(5, 4, gone)];
+}
+
+/** Cites 1, 2, 3 and 5 of sampleSources(); [9] has no source, and the one in the code is code. */
+export const sampleCitedAnswer = (lang: Lang) =>
+  lang === 'ar'
+    ? 'الفهرس (Index) بنية مرتبة تسرّع البحث في عمود [1]. تُنشئه بالأمر `CREATE INDEX` [2, 3]، ولا يستخدمه الاستعلام إلا إذا وفّر قراءة الصفحات [5].\n\n```\nrows[1] = 20\n```\n\nأما [9] فليس مصدراً.'
+    : 'An index is a sorted structure that speeds up searching a column [1]. You create one with `CREATE INDEX` [2, 3], and a query uses it only when that saves reading pages [5].\n\n```\nrows[1] = 20\n```\n\nAnd [9] is not a source.';
+
 export const conversationId = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const messageId = (n: number) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -567,6 +596,26 @@ export function mockAssistant(api: MockApi, initial: MockConversation[] = []) {
     delayMs: 0,
     sent: [] as string[],
     deletes: [] as string[],
+    /** What the course search gives the answer. */
+    sources: (() => []) as (content: string) => MockSource[],
+    /** Returned with every answer when set. */
+    quota: undefined as object | undefined,
+    warnings: undefined as string[] | undefined,
+    attachments: [] as MockAttachment[],
+    /** Names of the uploaded files, refused ones too. */
+    uploads: [] as string[],
+    uploadMs: 0,
+    /** Answers an upload in the backend's place; false: the upload goes on as usual. */
+    onUpload: (async () => false) as (route: Route, name: string) => Promise<boolean>,
+    /** Every look at a file being prepared; by default it is ready. */
+    onLook: (file: MockAttachment): void => void (file.status = 'ready'),
+    attach(session_id: string, original_name: string): MockAttachment {
+      const file: MockAttachment = { attachment_id: crypto.randomUUID(), session_id, original_name, detected_type: 'application/pdf', size_bytes: 1000, status: 'pending', processing_step: 'queued' };
+      state.attachments.push(file);
+      return file;
+    },
+    /** Lectures that were deleted since. */
+    goneLectures: ['70000000-0000-4000-8000-000000000004'],
   };
   let next = 900;
   const find = (route: Route) => state.conversations.find((c) => c.session_id === new URL(route.request().url()).pathname.split('/')[4]);
@@ -597,14 +646,46 @@ export function mockAssistant(api: MockApi, initial: MockConversation[] = []) {
     const found = find(route);
     if (!found) return missing(route);
     const content = String(body.content ?? '');
+    const files = state.attachments.filter((a) => a.session_id === found.session_id);
+    const blocking = files.filter((a) => a.status === 'pending' || a.status === 'processing');
+    if (blocking.length > 0) return json(route, 409, { error: 'Attachments are not ready.', code: 'attachments_not_ready', attachment_ids: blocking.map((a) => a.attachment_id) });
     state.sent.push(content);
     // Like the Groq path: the question is saved first, the answer when it is ready.
     const question = message('user', content);
     found.messages.push(question);
     if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
     const answer = message('assistant', state.reply(content));
+    const sources = [...files.filter((a) => a.status === 'ready').map(({ attachment_id, original_name }) => ({ type: 'attachment' as const, attachment_id, original_name })), ...state.sources(content)];
+    if (sources.length > 0) answer.sources = sources;
     found.messages.push(answer);
-    return json(route, 201, { user_message: question, assistant_message: answer });
+    return json(route, 201, { user_message: question, assistant_message: answer, ...(state.quota && { quota: state.quota }), ...(state.warnings && { warnings: state.warnings }) });
+  });
+  api.on('POST /api/chat/sessions/:id/attachments/upload/', async (route) => {
+    const found = find(route);
+    const data = route.request().postDataBuffer()?.toString('utf8') ?? '';
+    const name = /name="file"; filename="([^"]*)"/.exec(data)?.[1] ?? '';
+    state.uploads.push(name);
+    if (state.uploadMs) await new Promise((resolve) => setTimeout(resolve, state.uploadMs));
+    if (await state.onUpload(route, name)) return;
+    if (!found) return missing(route);
+    return json(route, 202, state.attach(found.session_id, name));
+  });
+  api.on('GET /api/chat/sessions/:id/attachments/:file/', (route) => {
+    const file = state.attachments.find((a) => a.attachment_id === new URL(route.request().url()).pathname.split('/')[6]);
+    if (!file) return json(route, 404, { detail: 'No ChatAttachment matches the given query.' });
+    if (file.status !== 'ready') state.onLook(file);
+    return json(route, 200, file);
+  });
+  api.on('GET /api/lectures/names/', (route) => {
+    const ids = new URL(route.request().url()).searchParams.get('ids')?.split(',') ?? [];
+    const known = state.conversations.flatMap((c) => c.messages.flatMap((m) => m.sources ?? []));
+    const lectures = ids.flatMap((id) => {
+      const source = known.find((s) => s.type === 'course' && s.lecture_id === id);
+      return source?.type === 'course' && !state.goneLectures.includes(id)
+        ? [{ lecture_id: id, lecture_name: source.lecture_name ?? '-', course_id: source.course_id, course_name: source.course_name ?? '-' }]
+        : [];
+    });
+    return json(route, 200, { lectures });
   });
   return state;
 }

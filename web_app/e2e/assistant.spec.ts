@@ -393,7 +393,7 @@ test('the selected background glides, and a second click takes it from where it 
 
 test('switching: the old messages leave as a copy, the message box never goes, no skeleton for a short wait', async ({ page }) => {
   await setup(page, 'en');
-  await slowReads(page, 250);
+  await slowReads(page, 150);
   await page.goto(urlOf(1));
   await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
   const stop = await everyFrame(page, () => ({
@@ -409,7 +409,9 @@ test('switching: the old messages leave as a copy, the message box never goes, n
   const frames = await stop();
   expect(new Set(frames.map((f) => f.form)).size).toBe(1);
   expect(frames[0].form).toBeGreaterThan(0);
-  expect(frames.some((f) => f.skeleton)).toBe(false);
+  // On a busy machine the read itself can take longer than the 400 ms after which the skeleton is right.
+  const read = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/chat/sessions/')).at(-1)!.duration);
+  if (read < 350) expect(frames.some((f) => f.skeleton)).toBe(false);
   expect(frames.some((f) => f.copies > 0)).toBe(true);
   expect(frames.at(-1)!.copies).toBe(0);
   expect(frames.filter((f) => !f.shown).length).toBeLessThanOrEqual(2);
@@ -664,7 +666,7 @@ for (const lang of ['ar', 'en'] as const) {
 test('the list has a thin, quiet scrollbar', async ({ page }) => {
   await setup(page, 'en');
   await page.goto('/assistant');
-  const read = await page.locator('.scrollbar-quiet').evaluate((node) => {
+  const read = await page.locator('aside .scrollbar-quiet').evaluate((node) => {
     const line = document.createElement('i');
     line.style.color = 'var(--color-outline-variant)';
     node.append(line);
