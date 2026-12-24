@@ -1,6 +1,8 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { focusableIn, trapTab } from '../../shared/lib/focusable';
+import { inlineSign } from '../../shared/lib/motion';
 import { Icon } from '../../shared/ui/Icon';
 
 export const DRAWER_ID = 'nav-drawer';
@@ -14,11 +16,13 @@ interface NavDrawerProps {
 
 /**
  * Modal navigation below 1024 px. Focus moves in and is trapped, Escape and the scrim close it,
- * and the page behind is made inert by the shell. Slides in from the inline-start side.
+ * and the page behind is made inert by the shell. Slides in from the inline-start side, and out
+ * again as a copy (the real drawer is gone at once, so focus and the next click never wait).
  */
 export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const close = useEffectEvent((returnFocus: boolean) => onClose(returnFocus));
 
   useEffect(() => {
@@ -45,11 +49,30 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
     };
   }, [open]);
 
+  // Exit: when it closes, a copy slides out towards the inline start while its scrim fades.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const node = root.current;
+    return () => {
+      queueMicrotask(() => {
+        if (!node || node.isConnected) return; // still open (StrictMode's extra run in development)
+        const ghost = createExitGhost(node, new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+        if (!ghost) return;
+        const ghostPanel = ghost.querySelector<HTMLElement>('.drawer-panel');
+        const ghostScrim = ghost.querySelector<HTMLElement>('.drawer-scrim');
+        ghostPanel?.classList.remove('drawer-panel'); // no enter animation on the copy
+        ghostScrim?.classList.remove('drawer-scrim');
+        if (ghostPanel) animateGhostOut(ghost, ghostPanel, [{ transform: 'none' }, { transform: `translateX(${-100 * inlineSign(ghost)}%)` }]);
+        if (ghostScrim) animateGhostOut(ghost, ghostScrim, [{ opacity: 1 }, { opacity: 0 }]);
+      });
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 lg:hidden">
-      <div aria-hidden="true" className="drawer-scrim absolute inset-0 bg-on-surface/40" onClick={() => onClose(true)} />
+    <div ref={root} className="fixed inset-0 z-40 lg:hidden">
+      <div aria-hidden="true" className="drawer-scrim absolute inset-0 bg-scrim" onClick={() => onClose(true)} />
       <div
         ref={panel}
         id={DRAWER_ID}

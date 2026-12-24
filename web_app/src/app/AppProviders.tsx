@@ -8,7 +8,7 @@ export function AppProviders({ queryClient, children }: { queryClient: QueryClie
   const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
-      <ToastProvider dismissLabel={t('common.dismiss')}>
+      <ToastProvider dismissLabel={t('common.dismiss')} secondsLabel={(seconds) => t('common.seconds', { seconds })}>
         <SessionEndedNotifier />
         {children}
       </ToastProvider>

@@ -77,6 +77,12 @@
   --moein-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.4);
 }
 
+/* Scrim behind modal dialogs and the nav drawer: one dark value for both themes, so the page
+   behind always dims (a light on-surface tint would brighten it in dark mode). */
+:root {
+  --moein-scrim: rgb(0 0 0 / 0.5);
+}
+
 /* Motion tokens (design system "Motion & Micro-interaction"). */
 :root {
   --motion-state: 120ms;

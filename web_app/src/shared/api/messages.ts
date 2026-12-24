@@ -33,10 +33,25 @@ const EXACT: Record<string, ErrorKey> = {
   'token validation service unavailable': 'errors.serviceUnavailable',
   'token validation unavailable': 'errors.serviceUnavailable',
   'cannot connect to service': 'errors.serviceUnavailable',
+  // Course & Lecture
+  'course not found': 'errors.courseNotFound',
+  'course not found or access denied': 'errors.courseNotFound',
+  // 503 from a course or lecture delete: RAG could not remove the chunks, so nothing was deleted.
+  'could not remove lecture content from search. try again': 'errors.deleteSearchUnavailable',
+  'lecture not found or access denied': 'errors.lectureNotFound',
+  'lecture_name field is required': 'errors.required',
+  'new name is identical to current name': 'errors.lectureNameSame',
+  'no file submitted': 'errors.lectureFileMissing',
+  'only pdf, word, and powerpoint files are allowed': 'errors.lectureFileType',
+  // Summarizer export (404).
+  'summary not ready': 'errors.summaryNotReady',
+  'summary is empty': 'errors.summaryEmpty',
 };
 
-// Django REST Framework's built-in field messages.
+// Django REST Framework's built-in field messages, and Course messages that contain a value.
 const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => ErrorText]> = [
+  [/^lecture name ".*" already exists in this course$/s, () => ({ key: 'errors.lectureNameTaken' })],
+  [/^lecture name cannot exceed (\d+) characters$/, (m) => ({ key: 'errors.tooLong', params: { max: Number(m[1]) } })],
   [/^(a )?user with (this|that) username already exists$/, () => ({ key: 'errors.usernameTaken' })],
   [/^(a )?user with (this|that) email already exists$/, () => ({ key: 'errors.emailTaken' })],
   [/^enter a valid email address$/, () => ({ key: 'errors.emailInvalid' })],

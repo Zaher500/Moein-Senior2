@@ -39,4 +39,20 @@ export const queryKeys = {
     /** Current user; keyed by user id so another account never reuses the cache. */
     me: (userId: string) => ['auth', 'me', userId] as const,
   },
+  courses: {
+    /** Prefix of every course query: invalidating it refreshes the list and every course page. */
+    all: ['courses'] as const,
+    list: () => ['courses', 'list'] as const,
+    /** Prefix of everything about one course. */
+    one: (courseId: string) => ['courses', courseId] as const,
+    /** GET /api/courses/<id>/lectures/: the course header and its lectures (the course page's only source). */
+    lectures: (courseId: string) => ['courses', courseId, 'lectures'] as const,
+  },
+  lectures: {
+    /** Prefix of everything about one lecture (detail, summary, file). */
+    all: (lectureId: string) => ['lectures', lectureId] as const,
+    detail: (lectureId: string) => ['lectures', lectureId, 'detail'] as const,
+    /** GET /api/lectures/<id>/summary/ (only requested while the lecture is READY). */
+    summary: (lectureId: string) => ['lectures', lectureId, 'summary'] as const,
+  },
 };

@@ -105,10 +105,16 @@ describe('describeFieldMessage', () => {
 });
 
 describe('Arabic error texts', () => {
-  it('contain no Latin letters (no raw backend English in the Arabic UI)', () => {
-    for (const [key, text] of Object.entries(ar.errors)) {
-      const withoutPlaceholders = text.replace(/\{\{\w+\}\}/g, '');
-      expect(/[A-Za-z]/.test(withoutPlaceholders), key).toBe(false);
-    }
+  // File type names stay in Latin letters (that is how students know them); nothing else may.
+  const hasOtherLatin = (text: string) =>
+    /[A-Za-z]/.test(text.replace(/\{\{\w+\}\}/g, '').replace(/\b(PDF|Word|PowerPoint)\b/g, ''));
+
+  it('contain no Latin letters (no raw backend English in the Arabic UI), except file type names', () => {
+    for (const [key, text] of Object.entries(ar.errors)) expect(hasOtherLatin(text), key).toBe(false);
+  });
+
+  it('the exception covers only the file type names', () => {
+    expect(hasOtherLatin('اختر ملف PDF أو Word أو PowerPoint.')).toBe(false);
+    expect(hasOtherLatin('Unsupported file type: PDF')).toBe(true);
   });
 });

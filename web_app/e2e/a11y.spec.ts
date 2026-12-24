@@ -1,6 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, locales, makeToken, mockApi, prepare, type Lang, type Theme } from './support';
+import {
+  fromMenu,
+  ADMIN,
+  RAG_DOWN_503,
+  fulfillJson,
+  lecturePageLectures,
+  lectureUrl,
+  locales,
+  makeLecturePdf,
+  makeToken,
+  mockApi,
+  mockCourses,
+  mockLectures,
+  prepare,
+  sampleCourses,
+  sampleLectures,
+  sampleSummary,
+  type Lang,
+  type MockApi,
+  type Theme,
+} from './support';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -13,14 +33,138 @@ interface PageCase {
   viewport?: { width: number; height: number };
   /** Open something before scanning. */
   setup?: (page: Page, lang: Lang) => Promise<void>;
+  /** Extra API mocks, set before the page loads. */
+  mock?: (api: MockApi, lang: Lang) => void;
 }
+
+// The first sample course, with one lecture per status (or none).
+const COURSE_PATH = `/courses/${sampleCourses('en')[0].course_id}`;
+const EMPTY_COURSE_PATH = `/courses/${sampleCourses('en')[3].course_id}`;
+const mockCoursePage = (api: MockApi, lang: Lang) => {
+  const courses = mockCourses(api, sampleCourses(lang));
+  return mockLectures(api, courses, sampleLectures(lang, courses.courses[0].course_id));
+};
 
 const CASES: PageCase[] = [
   { name: 'login', path: '/login' },
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/courses', session: 'student' },
+  { name: 'coming soon', path: '/quizzes', session: 'student' },
+  { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
+  { name: 'my courses (empty)', path: '/courses', session: 'student' },
+  {
+    name: 'my courses: create dialog with an error',
+    path: '/courses',
+    session: 'student',
+    mock: (api, lang) => mockCourses(api, sampleCourses(lang)),
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].courses.add, exact: true }).click();
+      await page.getByRole('button', { name: locales[lang].courses.form.createSubmit }).click();
+      await expect(page.getByText(locales[lang].errors.required)).toBeVisible();
+    },
+  },
+  {
+    name: 'my courses: a course delete that failed (503), with Retry',
+    path: '/courses',
+    session: 'student',
+    mock: (api, lang) => {
+      mockCourses(api, sampleCourses(lang));
+      api.on('DELETE /api/courses/:id/delete/', (route) => fulfillJson(route, 503, RAG_DOWN_503));
+    },
+    setup: async (page, lang) => {
+      const name = sampleCourses(lang)[0].course_name;
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
+      await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
+      // The undo toast; its X sends the DELETE now, which fails: the card is back, with Retry.
+      await page.getByRole('button', { name: locales[lang].common.dismiss }).click();
+      await expect(page.getByText(locales[lang].courses.delete.failed.replace('{{name}}', name))).toBeVisible();
+    },
+  },
+  {
+    name: 'course page (every status, late after its check, with Check again and Upload again)',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await expect(page.getByText(locales[lang].lectures.status.stuck)).toBeVisible();
+      // Late: its sentence, with "Check again" and "Upload again" beside the status.
+      await expect(page.getByText(locales[lang].lectures.hint.slow)).toBeVisible();
+    },
+  },
+  { name: 'course page (empty)', path: EMPTY_COURSE_PATH, session: 'student', mock: mockCoursePage },
+  {
+    name: 'course page: upload dialog with an error',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].lectures.upload.action }).click();
+      await page.getByRole('button', { name: locales[lang].lectures.upload.submit, exact: true }).click();
+      await expect(page.getByText(locales[lang].errors.lectureFileMissing)).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: a lecture’s "⋯" menu open',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[1].lecture_name;
+      await page.getByRole('button', { name: locales[lang].common.optionsFor.replace('{{name}}', name) }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: upload again (failed lecture)',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[2].lecture_name;
+      await page.getByRole('button', { name: locales[lang].lectures.replace.label.replace('{{name}}', name) }).click();
+      await expect(page.getByRole('dialog').getByText(locales[lang].lectures.replace.body)).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: rename dialog with an error',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      await fromMenu(page, lang, sampleLectures(lang, '')[0].lecture_name, locales[lang].lectures.rename.action);
+      await page.getByRole('button', { name: locales[lang].lectures.rename.submit }).click();
+      await expect(page.getByText(locales[lang].errors.lectureNameSame)).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: undo toast',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const name = sampleLectures(lang, '')[1].lecture_name;
+      await fromMenu(page, lang, name, locales[lang].courses.card.delete);
+      await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
+      await expect(page.getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
+    },
+  },
+  {
+    name: 'course page: being deleted (opened by Back), with Undo',
+    path: COURSE_PATH,
+    session: 'student',
+    mock: mockCoursePage,
+    setup: async (page, lang) => {
+      const t = locales[lang];
+      const name = sampleCourses(lang)[0].course_name;
+      await page.getByRole('button', { name: t.courses.card.deleteLabel.replace('{{name}}', name) }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: t.common.delete }).click();
+      await expect(page).toHaveURL(/\/courses$/);
+      await page.goBack();
+      await expect(page.getByText(t.course.deleting.replace('{{name}}', name))).toBeVisible();
+    },
+  },
+  ...lectureCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -50,6 +194,95 @@ const CASES: PageCase[] = [
   },
 ];
 
+// The lecture pages use a real PDF (printed by the browser once per worker).
+let lecturePdf: Buffer = Buffer.alloc(0);
+test.beforeAll(async ({ browser }) => {
+  lecturePdf = await makeLecturePdf(browser);
+});
+
+function lectureCases(): PageCase[] {
+  const courseId = sampleCourses('en')[0].course_id;
+  const [pdf, docx, failed, processing] = lecturePageLectures('en', courseId, Buffer.alloc(0));
+  const mock = (api: MockApi, lang: Lang) => {
+    const courses = mockCourses(api, sampleCourses(lang));
+    mockLectures(api, courses, lecturePageLectures(lang, courseId, lecturePdf));
+  };
+  const summaryShown = async (page: Page, lang: Lang) => {
+    await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible();
+  };
+  return [
+    {
+      name: 'lecture page: PDF with thumbnail and summary',
+      path: lectureUrl(pdf),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await summaryShown(page, lang);
+        await expect(page.getByRole('button', { name: locales[lang].lecture.file.open })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: PDF viewer open',
+      path: lectureUrl(pdf),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: locales[lang].lecture.file.open }).click();
+        await expect(page.getByText(locales[lang].lecture.viewer.page.replace('{{page}}', '1').replace('{{total}}', '2'))).toBeVisible();
+      },
+    },
+    { name: 'lecture page: Word file', path: lectureUrl(docx), session: 'student', mock, setup: summaryShown },
+    {
+      name: 'lecture page: failed',
+      path: lectureUrl(failed),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await expect(page.getByRole('heading', { level: 4, name: locales[lang].lecture.failed.title })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: late (Check again and Upload again in the preparing step)',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock: (api: MockApi, lang: Lang) => {
+        const courses = mockCourses(api, sampleCourses(lang));
+        const lectures = lecturePageLectures(lang, courseId, lecturePdf);
+        lectures[3].created_at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+        mockLectures(api, courses, lectures);
+      },
+      setup: async (page, lang) => {
+        await expect(page.getByRole('button', { name: locales[lang].lectures.checkAgain })).toBeVisible();
+        await expect(page.getByRole('button', { name: locales[lang].lectures.replace.action, exact: true })).toBeVisible();
+      },
+    },
+    {
+      name: 'lecture page: summary ready while open (steps done, summary revealed)',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock: (api: MockApi, lang: Lang) => {
+        const courses = mockCourses(api, sampleCourses(lang));
+        const lectures = lecturePageLectures(lang, courseId, lecturePdf);
+        lectures[3].summary = sampleSummary(lang);
+        mockLectures(api, courses, lectures).nextStatus.set(lectures[3].lecture_id, ['READY']);
+      },
+      setup: async (page, lang) => {
+        await expect(page.getByRole('region', { name: locales[lang].lecture.summary.table })).toBeVisible({ timeout: 10_000 });
+        await page.waitForTimeout(600);
+      },
+    },
+    {
+      name: 'lecture page: processing',
+      path: lectureUrl(processing),
+      session: 'student',
+      mock,
+      setup: async (page, lang) => {
+        await expect(page.getByText(locales[lang].lecture.progress.preparing)).toBeVisible();
+      },
+    },
+  ];
+}
+
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const) {
     for (const c of CASES) {
@@ -62,6 +295,7 @@ for (const lang of ['ar', 'en'] as const) {
 
 async function scan(page: Page, c: PageCase, lang: Lang, theme: Theme) {
   const api = await mockApi(page);
+  c.mock?.(api, lang);
   if (c.viewport) await page.setViewportSize(c.viewport);
   const token = c.session === 'admin' ? makeToken(ADMIN.username, 'ADMIN') : c.session ? makeToken('sara') : undefined;
   await prepare(page, { lang, theme, token, pendingEmail: c.pendingSignup ? 'sara@example.com' : undefined });

@@ -1,4 +1,5 @@
-import type { Page, Route } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, type Browser, type Page, type Route } from '@playwright/test';
 import ar from '../src/i18n/locales/ar.json' with { type: 'json' };
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 
@@ -43,7 +44,7 @@ function userFromToken(token: string | undefined) {
 type Handler = (route: Route, body: Record<string, unknown>) => Promise<void> | void;
 
 export interface MockApi {
-  /** Override one endpoint, e.g. `api.on('GET /api/me/', ...)`. */
+  /** Override one endpoint, e.g. `api.on('GET /api/me/', ...)`. `:name` matches one path segment. */
   on(key: string, handler: Handler): void;
   /** Requests that had no mock (should stay empty). */
   unhandled: string[];
@@ -52,6 +53,13 @@ export interface MockApi {
 
 const json = (route: Route, status: number, body: unknown) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+/** "PUT /api/courses/:id/edit/" matches "PUT /api/courses/abc/edit/". */
+function matchesPattern(pattern: string, key: string): boolean {
+  if (!pattern.includes('/:')) return false;
+  const source = pattern.split('/').map((part) => (part.startsWith(':') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/');
+  return new RegExp(`^${source}$`).test(key);
+}
 
 /** Mocks the gateway inside the browser. Nothing reaches a real backend. */
 export async function mockApi(page: Page): Promise<MockApi> {
@@ -81,12 +89,13 @@ export async function mockApi(page: Page): Promise<MockApi> {
       : json(route, 400, { error: 'Invalid OTP' }),
   );
   handlers.set('POST /api/resend-otp/', (route, body) => json(route, 200, { message: 'OTP resent successfully', email: body.email }));
+  handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
     api.calls.push(key);
-    const handler = handlers.get(key);
+    const handler = handlers.get(key) ?? [...handlers].find(([pattern]) => matchesPattern(pattern, key))?.[1];
     if (!handler) {
       api.unhandled.push(key);
       return json(route, 501, { error: `No e2e mock for ${key}` });
@@ -120,4 +129,369 @@ export async function prepare(page: Page, opts: { lang?: Lang; theme?: Theme; to
     },
     { lang: opts.lang ?? 'ar', theme: opts.theme ?? 'light', token: opts.token ?? null, pendingEmail: opts.pendingEmail ?? null },
   );
+}
+
+// ---- Courses --------------------------------------------------------------------------------
+
+export interface MockCourse {
+  course_id: string;
+  course_name: string;
+  course_teacher: string;
+  lecture_count: number;
+  lectures: Array<{ lecture_id: string; lecture_name: string; has_file: boolean; created_at: string }>;
+  created_at: string;
+}
+
+const uuid = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Four courses like the Stitch design, in the page language. */
+export function sampleCourses(lang: Lang): MockCourse[] {
+  const data =
+    lang === 'ar'
+      ? [
+          ['هندسة البرمجيات', 'د. عبد الرحمن المنصور', 12, ['معمارية الخدمات المصغرة', 'أنماط التصميم البرمجية', 'اختبار الوحدات والتكامل']],
+          ['الذكاء الاصطناعي', 'د. نورة السديري', 9, ['الشبكات العصبية الالتفافية', 'خوارزميات البحث الإرشادي', 'تمثيل المعرفة والمنطق']],
+          ['قواعد البيانات', 'د. خالد العتيبي', 2, ['الفهرسة وبنية B+ Tree', 'التطبيع (Normalization 3NF)']],
+          ['شبكات الحاسب', '', 0, []],
+        ]
+      : [
+          ['Software Engineering', 'Dr. Abdulrahman Al-Mansour', 12, ['Microservices architecture', 'Design patterns', 'Unit and integration testing']],
+          ['Artificial Intelligence', 'Dr. Noura Al-Sudairi', 9, ['Convolutional neural networks', 'Heuristic search', 'Knowledge representation']],
+          ['Databases', 'Dr. Khaled Al-Otaibi', 2, ['Indexing and B+ trees', 'Normalization (3NF)']],
+          ['Computer Networks', '', 0, []],
+        ];
+  return (data as Array<[string, string, number, string[]]>).map(([name, teacher, count, lectures], i) => ({
+    course_id: uuid(i + 1),
+    course_name: name,
+    course_teacher: teacher,
+    lecture_count: count,
+    lectures: lectures.map((lecture_name, j) => ({
+      lecture_id: uuid(100 + i * 10 + j),
+      lecture_name,
+      has_file: true,
+      created_at: new Date(Date.UTC(2026, 11, 10 - j, 9)).toISOString(),
+    })),
+    created_at: new Date(Date.UTC(2026, 11, 20 - i, 9)).toISOString(),
+  }));
+}
+
+/** An in-memory Course service for the My courses page (list, create, edit, delete). */
+export function mockCourses(api: MockApi, initial: MockCourse[] = []) {
+  const state = { courses: initial.map((c) => ({ ...c })) };
+  const idFrom = (route: Route) => new URL(route.request().url()).pathname.split('/')[3];
+  const writeResponse = (c: MockCourse) => ({ ...c, lectures: [], lecture_count: 0 });
+
+  api.on('GET /api/courses/', (route) => json(route, 200, { count: state.courses.length, courses: state.courses }));
+  api.on('POST /api/courses/create/', (route, body) => {
+    const course: MockCourse = {
+      course_id: uuid(900 + state.courses.length),
+      course_name: String(body.course_name ?? ''),
+      course_teacher: String(body.course_teacher ?? ''),
+      lecture_count: 0,
+      lectures: [],
+      created_at: new Date().toISOString(),
+    };
+    state.courses.push(course);
+    return json(route, 201, writeResponse(course));
+  });
+  api.on('PUT /api/courses/:id/edit/', (route, body) => {
+    const course = state.courses.find((c) => c.course_id === idFrom(route));
+    if (!course) return json(route, 404, { error: 'Course not found' });
+    Object.assign(course, body);
+    return json(route, 200, writeResponse(course));
+  });
+  api.on('DELETE /api/courses/:id/delete/', (route) => {
+    const before = state.courses.length;
+    state.courses = state.courses.filter((c) => c.course_id !== idFrom(route));
+    if (state.courses.length === before) return json(route, 404, { error: 'Course not found' });
+    return json(route, 200, { message: 'Course and all lectures deleted', deleted_course: '', files_deleted: [], files_count: 0, folder_deleted: false });
+  });
+  return state;
+}
+
+// ---- Lectures ---------------------------------------------------------------------------------
+
+export type LectureStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
+
+export interface MockFile {
+  ext: 'pdf' | 'docx' | 'pptx';
+  body: Buffer;
+}
+
+export interface MockLecture {
+  lecture_id: string;
+  course_id: string;
+  lecture_name: string;
+  summary_status: LectureStatus;
+  created_at: string;
+  /** The stored file (default: a tiny fake PDF); null = the file is missing on the server. */
+  file?: MockFile | null;
+  /** Summary Markdown (READY lectures). */
+  summary?: string;
+}
+
+const MEDIA_TYPES: Record<MockFile['ext'], string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+const STUDENT_ID = '20000000-0000-4000-8000-000000000001';
+const DEFAULT_FILE: MockFile = { ext: 'pdf', body: Buffer.from('%PDF-1.7 e2e') };
+const fileOf = (l: MockLecture) => (l.file === undefined ? DEFAULT_FILE : l.file);
+
+/** A summary with headings, a table, a paragraph in the other language, a list, code and a link. */
+export function sampleSummary(lang: Lang): string {
+  const ar = [
+    '## نظرة عامة',
+    '',
+    'تتناول هذه المحاضرة **هندسة المتطلبات** ودورها في نجاح المشروع البرمجي.',
+    '',
+    'Requirements engineering defines what the system must do, before any design starts.',
+    '',
+    '### أنواع المتطلبات',
+    '',
+    '| النوع | الوصف | مثال |',
+    '|---|---|---|',
+    '| وظيفية | ما يفعله النظام | تسجيل الدخول باسم المستخدم وكلمة المرور |',
+    '| غير وظيفية (Non-functional) | جودة أداء النظام | زمن استجابة أقل من ثانيتين لـ 95% من الطلبات |',
+    '| قيود | حدود التنفيذ | استخدام قاعدة بيانات MySQL فقط |',
+    '',
+    '- جمع المتطلبات من أصحاب المصلحة',
+    '- التحقق والمصادقة (Verification & Validation)',
+    '',
+    'مثال على استعلام: `SELECT * FROM requirements;`',
+    '',
+    'للمزيد راجع [دليل IEEE 830](https://standards.ieee.org/).',
+  ];
+  const en = [
+    '## Overview',
+    '',
+    'This lecture covers **requirements engineering** and its role in project success.',
+    '',
+    'تحدد هندسة المتطلبات ما يجب أن يفعله النظام قبل بدء التصميم.',
+    '',
+    '### Kinds of requirements',
+    '',
+    '| Kind | Description | Example |',
+    '|---|---|---|',
+    '| Functional | What the system does | Log in with a username and password |',
+    '| Non-functional | How well it does it | Response time under 2 s for 95% of requests |',
+    '| Constraints | Limits on the build | MySQL only |',
+    '',
+    '- Gather requirements from stakeholders',
+    '- Verification & validation',
+    '',
+    'Example query: `SELECT * FROM requirements;`',
+    '',
+    'See the [IEEE 830 guide](https://standards.ieee.org/).',
+  ];
+  return (lang === 'ar' ? ar : en).join('\n');
+}
+
+let lecturePdf: Promise<Buffer> | null = null;
+
+/**
+ * A real two-page PDF with Arabic and English text, printed by Chromium from HTML. The Arabic font
+ * is embedded (IBM Plex Sans Arabic from node_modules), so it renders the same on any machine.
+ */
+export function makeLecturePdf(browser: Browser): Promise<Buffer> {
+  lecturePdf ??= (async () => {
+    const font = (subset: string) =>
+      readFileSync(new URL(`../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-${subset}-400-normal.woff2`, import.meta.url)).toString(
+        'base64',
+      );
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><html lang="ar" dir="rtl"><head><style>
+      @font-face { font-family: Plex; src: url(data:font/woff2;base64,${font('arabic')}) format('woff2'); unicode-range: U+0600-06FF, U+FE70-FEFF; }
+      @font-face { font-family: Plex; src: url(data:font/woff2;base64,${font('latin')}) format('woff2'); unicode-range: U+0000-00FF, U+2014; }
+      body { font-family: Plex; margin: 0; }
+      section { height: 100vh; padding: 48px; box-sizing: border-box; break-after: page; }
+      h1 { font-size: 34px; color: #1d4ed8; } p { font-size: 20px; line-height: 1.7; }
+    </style></head><body>
+      <section><h1>المحاضرة الأولى: مقدمة في هندسة المتطلبات</h1><p>تعرّف المتطلبات ما يجب أن يفعله النظام.</p><p dir="ltr">Requirements engineering, page 1</p></section>
+      <section><h1>الصفحة الثانية: أنواع المتطلبات</h1><p>متطلبات وظيفية وغير وظيفية.</p><p dir="ltr">Functional and non-functional, page 2</p></section>
+    </body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    const pdf = await page.pdf({ format: 'A5', printBackground: true });
+    await page.close();
+    return pdf;
+  })();
+  return lecturePdf;
+}
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+/** Five lectures of `courseId`, one per status (the last one has been processing for hours: Stuck). */
+export function sampleLectures(lang: Lang, courseId: string): MockLecture[] {
+  const names =
+    lang === 'ar'
+      ? ['مقدمة في هندسة المتطلبات', 'نماذج دورة حياة البرمجيات', 'مخططات UML والتصميم', 'معمارية الخدمات المصغرة', 'اختبار الوحدات والتكامل']
+      : ['Introduction to requirements', 'Software life-cycle models', 'UML diagrams and design', 'Microservices architecture', 'Unit and integration testing'];
+  const rows: Array<[LectureStatus, string]> = [
+    ['READY', new Date(Date.UTC(2026, 10, 2, 9)).toISOString()],
+    ['READY', new Date(Date.UTC(2026, 10, 9, 9)).toISOString()],
+    ['FAILED', new Date(Date.UTC(2026, 10, 16, 9)).toISOString()],
+    ['PROCESSING', minutesAgo(3 * 60)],
+    ['PROCESSING', minutesAgo(1)],
+  ];
+  return rows.map(([status, created], i) => ({
+    lecture_id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    course_id: courseId,
+    lecture_name: names[i],
+    summary_status: status,
+    created_at: created,
+  }));
+}
+
+/**
+ * Lectures for lecture-page checks, by id suffix: 1 PDF ready with a summary, 2 Word ready with a
+ * summary, 3 failed (PDF), 4 processing (PDF, uploaded a minute ago).
+ */
+export function lecturePageLectures(lang: Lang, courseId: string, pdf: Buffer): MockLecture[] {
+  const [first, second, third, fourth] = sampleLectures(lang, courseId);
+  return [
+    { ...first, file: { ext: 'pdf', body: pdf }, summary: sampleSummary(lang) },
+    { ...second, file: { ext: 'docx', body: Buffer.from('PK docx') }, summary: sampleSummary(lang) },
+    { ...third, file: { ext: 'pdf', body: pdf } },
+    { ...fourth, file: { ext: 'pdf', body: pdf }, created_at: new Date(Date.now() - 60_000).toISOString() },
+  ];
+}
+
+/** Opens the "⋯" menu of a course or lecture and picks an item ("Rename", "Delete"…). */
+export async function fromMenu(page: Page, lang: Lang, name: string, item: string) {
+  await page.getByRole('button', { name: locales[lang].common.optionsFor.replace('{{name}}', name) }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+export const lectureUrl = (l: Pick<MockLecture, 'course_id' | 'lecture_id'>) => `/courses/${l.course_id}/lectures/${l.lecture_id}`;
+
+/**
+ * The course page's endpoints for the courses in `courses` (from mockCourses). `nextStatus` sets
+ * what the next GET /api/lectures/<id>/ answers for a lecture (as the backend flips it to READY).
+ */
+export function mockLectures(api: MockApi, courses: { courses: MockCourse[] }, initial: MockLecture[] = []) {
+  const state = { lectures: initial.map((l) => ({ ...l })), nextStatus: new Map<string, LectureStatus[]>(), deletes: [] as string[] };
+  const parts = (route: Route) => new URL(route.request().url()).pathname.split('/');
+  const full = (l: MockLecture) => {
+    const course = courses.courses.find((c) => c.course_id === l.course_id);
+    return {
+      lecture_id: l.lecture_id,
+      course_id: l.course_id,
+      lecture_name: l.lecture_name,
+      summary_status: l.summary_status,
+      created_at: l.created_at,
+      student_id: STUDENT_ID,
+      course_info: { course_id: l.course_id, course_name: course?.course_name ?? '' },
+      updated_at: l.created_at,
+      course_name: course?.course_name ?? '',
+      // Absolute and on the backend's GATEWAY_URL host, as the real list returns it.
+      file_url: fileOf(l) ? `https://example.ngrok-free.app/api/media/${STUDENT_ID}/${l.course_id}/${l.lecture_id}.${fileOf(l)!.ext}/` : null,
+      filename: `${l.lecture_id}.${fileOf(l)?.ext ?? 'pdf'}`,
+      has_file: true,
+      file_exists: fileOf(l) !== null,
+      detail_url: `/api/lectures/${l.lecture_id}/`,
+    };
+  };
+
+  api.on('GET /api/courses/:id/lectures/', (route) => {
+    const course = courses.courses.find((c) => c.course_id === parts(route)[3]);
+    if (!course) return json(route, 404, { error: 'Course not found' });
+    const own = state.lectures.filter((l) => l.course_id === course.course_id).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    return json(route, 200, {
+      course: { course_id: course.course_id, course_name: course.course_name, course_teacher: course.course_teacher, created_at: course.created_at, lecture_count: own.length },
+      lectures: own.map(full),
+      count: own.length,
+    });
+  });
+  api.on('POST /api/courses/:id/lectures/upload/', (route) => {
+    const body = route.request().postDataBuffer()?.toString('utf8') ?? '';
+    const name = body.match(/name="lecture_name"\r\n\r\n([^\r]*)/)?.[1] ?? '';
+    const lecture: MockLecture = {
+      lecture_id: `30000000-0000-4000-8000-${String(900 + state.lectures.length).padStart(12, '0')}`,
+      course_id: parts(route)[3],
+      lecture_name: name,
+      summary_status: 'PROCESSING',
+      created_at: new Date().toISOString(),
+    };
+    state.lectures.push(lecture);
+    return json(route, 201, { message: 'Lecture uploaded successfully', lecture: full(lecture), file_saved_as: `${lecture.lecture_id}.pdf` });
+  });
+  api.on('PUT /api/courses/:id/lectures/:lid/update-name/', (route, body) => {
+    const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[5]);
+    if (!lecture) return json(route, 404, { error: 'Lecture not found or access denied' });
+    lecture.lecture_name = String(body.lecture_name ?? '');
+    return json(route, 200, { message: 'Lecture name updated successfully', lecture: full(lecture) });
+  });
+  api.on('DELETE /api/courses/:id/lectures/:lid/delete/', (route) => {
+    const id = parts(route)[5];
+    state.deletes.push(id);
+    const before = state.lectures.length;
+    state.lectures = state.lectures.filter((l) => l.lecture_id !== id);
+    if (state.lectures.length === before) return json(route, 404, { error: 'Lecture not found or access denied' });
+    return json(route, 200, { message: 'Lecture deleted successfully', deleted_lecture: '' });
+  });
+  api.on('GET /api/lectures/:lid/', (route) => {
+    const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[3]);
+    if (!lecture) return json(route, 404, { error: 'Lecture not found or access denied' });
+    const next = state.nextStatus.get(lecture.lecture_id)?.shift();
+    if (next) lecture.summary_status = next;
+    const course = courses.courses.find((c) => c.course_id === lecture.course_id);
+    return json(route, 200, {
+      ...full(lecture),
+      course: { course_id: lecture.course_id, course_name: course?.course_name ?? '', course_teacher: course?.course_teacher ?? '' },
+      file_url: `/api/media/${STUDENT_ID}/${lecture.course_id}/${lecture.lecture_id}.${fileOf(lecture)?.ext ?? 'pdf'}/`,
+    });
+  });
+  api.on('GET /api/lectures/:lid/summary/', (route) => {
+    const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[3]);
+    if (!lecture) return json(route, 404, { error: 'Lecture not found or access denied' });
+    if (lecture.summary_status !== 'READY') return json(route, 409, { error: 'Summary is not ready yet', summary_status: lecture.summary_status });
+    return json(route, 200, { lecture_id: lecture.lecture_id, summary: lecture.summary ?? null });
+  });
+  api.on('GET /api/media/:s/:c/:f/', (route) => {
+    const name = parts(route)[5];
+    const lecture = state.lectures.find((l) => `${l.lecture_id}.${fileOf(l)?.ext}` === name);
+    const file = lecture && fileOf(lecture);
+    if (!file) return json(route, 404, { error: 'File not found' });
+    return route.fulfill({ status: 200, contentType: MEDIA_TYPES[file.ext], body: file.body, headers: { 'Content-Disposition': `inline; filename="${name}"` } });
+  });
+  api.on('GET /api/summarize/summary/:lid/:format/', (route) => {
+    const [, , , , lectureId, format] = parts(route);
+    const lecture = state.lectures.find((l) => l.lecture_id === lectureId);
+    if (!lecture?.summary) return json(route, 404, { error: 'Summary not ready' });
+    const ext = format === 'pdf' ? 'pdf' : 'docx';
+    return route.fulfill({
+      status: 200,
+      contentType: MEDIA_TYPES[ext],
+      body: Buffer.from(lecture.summary),
+      headers: { 'Content-Disposition': `attachment; filename="summary_${lectureId}.${ext}"` },
+    });
+  });
+  return state;
+}
+
+/** The Course service's answer when RAG cannot delete the chunks: nothing was deleted. */
+export const RAG_DOWN_503 = { error: 'Could not remove lecture content from search. Try again.' };
+
+export { json as fulfillJson };
+
+/**
+ * Every visible `.truncate-text` element (at least `atLeast` of them) has a padding box tall
+ * enough for its font's ascent and descent: overflow: hidden clips there, and Arabic dots below
+ * the line (final ي) were cut off when it was only as tall as the line.
+ */
+export async function expectTruncatedTextFits(page: Page, atLeast: number) {
+  const boxes = await page.locator('.truncate-text:visible').evaluateAll((elements) =>
+    elements.map((el) => {
+      const style = getComputedStyle(el);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const metrics = context.measureText(el.textContent ?? '');
+      const fontBox = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+      const text = (el.textContent ?? '').slice(0, 30);
+      return { text, fits: el.clientHeight >= fontBox, clientHeight: el.clientHeight, fontBox };
+    }),
+  );
+  expect(boxes.length).toBeGreaterThanOrEqual(atLeast);
+  for (const box of boxes) expect(box.fits, JSON.stringify(box)).toBe(true);
 }

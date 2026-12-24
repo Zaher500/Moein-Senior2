@@ -1,4 +1,7 @@
 /// <reference types="vitest/config" />
+import { createReadStream, cpSync, existsSync, statSync } from 'node:fs';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -37,6 +40,50 @@ function arabicFontPreload(): Plugin {
   };
 }
 
+// pdf.js fetches these at run time, and only when a document needs them: character maps (CJK and
+// other non-Latin encodings), the 14 standard fonts, colour profiles and image decoders (wasm).
+// They are served from /pdfjs/ (dev: straight from node_modules; build: copied into dist).
+// quickjs (PDF scripting) is left out: scripting is off.
+const PDFJS_ROOT = join(dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json'))));
+const PDFJS_ASSET_DIRS = ['cmaps', 'standard_fonts', 'wasm', 'iccs'];
+const isPdfjsAsset = (relative: string) => !/(^|[\\/])quickjs/.test(relative);
+const PDFJS_TYPES: Record<string, string> = {
+  '.bcmap': 'application/octet-stream',
+  '.pfb': 'application/octet-stream',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+  '.icc': 'application/octet-stream',
+  '.js': 'text/javascript',
+};
+
+function pdfjsAssets(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'moein-pdfjs-assets',
+    configResolved(config) {
+      outDir = join(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/', (req, res, next) => {
+        const relative = normalize(decodeURIComponent((req.url ?? '').split('?')[0])).replace(/^[\\/]+/, '');
+        const [dir] = relative.split(sep);
+        const file = join(PDFJS_ROOT, relative);
+        if (!PDFJS_ASSET_DIRS.includes(dir) || !isPdfjsAsset(relative) || !file.startsWith(PDFJS_ROOT + sep) || !existsSync(file) || !statSync(file).isFile()) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', PDFJS_TYPES[extname(file)] ?? 'application/octet-stream');
+        createReadStream(file).pipe(res);
+      });
+    },
+    writeBundle() {
+      for (const dir of PDFJS_ASSET_DIRS) {
+        cpSync(join(PDFJS_ROOT, dir), join(outDir, 'pdfjs', dir), { recursive: true, filter: (source) => isPdfjsAsset(source) });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // '' prefix: also read non-VITE_ vars. GATEWAY_PROXY_TARGET is dev/preview-only and never reaches the bundle.
   const env = loadEnv(mode, process.cwd(), '');
@@ -47,7 +94,7 @@ export default defineConfig(({ mode }) => {
   );
 
   return {
-    plugins: [react(), tailwindcss(), arabicFontPreload()],
+    plugins: [react(), tailwindcss(), arabicFontPreload(), pdfjsAssets()],
     // Only index.html is an entry: keeps design-reference/*.html out of the dep scan and build.
     optimizeDeps: { entries: ['index.html'] },
     server: { port: 5173, strictPort: true, proxy },

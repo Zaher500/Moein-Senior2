@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
+import { trackInAppNavigation } from '../shared/lib/usePageEnter';
 import { ADMIN_ROLES, RequireAuth, RequireGuest, RequireRole } from '../features/auth/guards';
 import { PageChunkLoader } from './boot/FullPageLoader';
 import { RouteErrorPage } from './errors/ErrorPage';
@@ -10,7 +11,13 @@ import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 // shell does not download the auth forms. Guards, session and API code stay in the main chunk.
 const authChunk = () => import('../features/auth/pages');
 const shellChunk = () => import('./shell');
+const coursesChunk = () => import('../features/courses/coursesChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
+
+// Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
+const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
+  '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
+};
 
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
@@ -55,12 +62,21 @@ export const routes: RouteObject[] = [
                 (item): RouteObject => ({
                   path: item.to,
                   handle: handle(item.titleKey),
-                  lazy: async () => {
-                    const shell = await shellChunk();
-                    return { Component: item.comingSoon ? shell.ComingSoonPage : shell.HomePage };
-                  },
+                  lazy:
+                    featurePages[item.to] ??
+                    (async () => {
+                      const shell = await shellChunk();
+                      return { Component: item.comingSoon ? shell.ComingSoonPage : shell.HomePage };
+                    }),
                 }),
               ),
+              { path: '/courses/:courseId', handle: handle('nav.courses'), lazy: async () => ({ Component: (await coursesChunk()).CoursePage }) },
+              // The lecture page comes in the next checkpoint of this card.
+              {
+                path: '/courses/:courseId/lectures/:lectureId',
+                handle: handle('nav.courses'),
+                lazy: async () => ({ Component: (await coursesChunk()).LecturePage }),
+              },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),
@@ -95,5 +111,7 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  return createBrowserRouter(routes);
+  const router = createBrowserRouter(routes);
+  trackInAppNavigation(router);
+  return router;
 }

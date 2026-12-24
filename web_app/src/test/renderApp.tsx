@@ -6,6 +6,7 @@ import { AppProviders } from '../app/AppProviders';
 import { routes } from '../app/router';
 import { SESSION_KEY, loadSession } from '../features/auth/session';
 import { createQueryClient } from '../shared/api/queryClient';
+import { trackInAppNavigation } from '../shared/lib/usePageEnter';
 
 /**
  * Renders the real routes and providers at `path`. Pass `token` to start logged in.
@@ -21,6 +22,7 @@ export async function renderApp(path = '/', { token }: { token?: string } = {}) 
     queries: { ...queryClient.getDefaultOptions().queries, retryDelay: 0 },
   });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
+  trackInAppNavigation(router); // as in the app: motion only after an in-app navigation
   const result = render(
     <AppProviders queryClient={queryClient}>
       <RouterProvider router={router} />

@@ -1,10 +1,11 @@
-// Lighthouse CI on the production preview: /login (logged out) and / (home, logged in).
+// Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
+// /courses, a course page and a lecture page (READY, with a real PDF and a Markdown summary).
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome). Assertions live in lighthouserc.json.
 //
-// Home needs a session. Lighthouse has no login step without puppeteer, so each home run uses a
-// Chrome on a fresh profile whose localStorage already holds a test token (see startSeededChrome).
-// GET /api/me/ is answered by a tiny local mock gateway that the preview proxy points at; nothing
-// reaches a real backend.
+// The logged-in pages need a session. Lighthouse has no login step without puppeteer, so each of
+// those runs uses a Chrome on a fresh profile whose localStorage already holds a test token (see
+// startSeededChrome). The API calls are answered by a small local mock gateway that the preview
+// proxy points at; nothing reaches a real backend.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
@@ -31,16 +32,125 @@ function makeToken(username) {
   return `${part({ alg: 'HS256', typ: 'JWT' })}.${part(payload)}.lighthouse`;
 }
 
-function startMockGateway() {
+// Mock data for the courses pages: two courses, the first with three READY lectures.
+const STUDENT_ID = '20000000-0000-4000-8000-000000000001';
+const COURSE_ID = '10000000-0000-4000-8000-000000000001';
+const OTHER_COURSE_ID = '10000000-0000-4000-8000-000000000002';
+const LECTURE_IDS = [1, 2, 3].map((n) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+const LECTURE_NAMES = ['مقدمة في هندسة المتطلبات', 'نماذج دورة حياة البرمجيات', 'مخططات UML والتصميم'];
+const COURSE_URL = `/courses/${COURSE_ID}`;
+const LECTURE_URL = `${COURSE_URL}/lectures/${LECTURE_IDS[0]}`;
+const LOGGED_IN_PAGES = ['/', '/courses', COURSE_URL, LECTURE_URL];
+const PAGE_LABELS = { [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture' };
+const SUMMARY = [
+  '## نظرة عامة',
+  '',
+  'تتناول هذه المحاضرة **هندسة المتطلبات** ودورها في نجاح المشروع البرمجي، من جمع المتطلبات إلى التحقق منها.',
+  '',
+  '## أنواع المتطلبات',
+  '',
+  '| النوع | الوصف | مثال |',
+  '|---|---|---|',
+  '| وظيفية | ما يفعله النظام | تسجيل الدخول |',
+  '| غير وظيفية | جودة أداء النظام | زمن استجابة أقل من ثانيتين |',
+  '',
+  '- جمع المتطلبات من أصحاب المصلحة',
+  '- التحقق والمصادقة (Verification & Validation)',
+].join('\n');
+
+/**
+ * A two-page Arabic/English PDF printed by Chromium, with the Arabic font embedded (the same
+ * document as makeLecturePdf in e2e/support.ts).
+ */
+async function makeLecturePdf() {
+  const font = (subset) =>
+    readFileSync(`node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-${subset}-400-normal.woff2`).toString('base64');
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><html lang="ar" dir="rtl"><head><style>
+      @font-face { font-family: Plex; src: url(data:font/woff2;base64,${font('arabic')}) format('woff2'); unicode-range: U+0600-06FF, U+FE70-FEFF; }
+      @font-face { font-family: Plex; src: url(data:font/woff2;base64,${font('latin')}) format('woff2'); unicode-range: U+0000-00FF, U+2014; }
+      body { font-family: Plex; margin: 0; }
+      section { height: 100vh; padding: 48px; box-sizing: border-box; break-after: page; }
+      h1 { font-size: 34px; color: #1d4ed8; } p { font-size: 20px; line-height: 1.7; }
+    </style></head><body>
+      <section><h1>المحاضرة الأولى: مقدمة في هندسة المتطلبات</h1><p>تعرّف المتطلبات ما يجب أن يفعله النظام.</p><p dir="ltr">Requirements engineering, page 1</p></section>
+      <section><h1>الصفحة الثانية: أنواع المتطلبات</h1><p>متطلبات وظيفية وغير وظيفية.</p><p dir="ltr">Functional and non-functional, page 2</p></section>
+    </body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    return await page.pdf({ format: 'A5', printBackground: true });
+  } finally {
+    await browser.close();
+  }
+}
+
+function lectureOut(n) {
+  const id = LECTURE_IDS[n];
+  return {
+    lecture_id: id,
+    course_id: COURSE_ID,
+    lecture_name: LECTURE_NAMES[n],
+    summary_status: 'READY',
+    created_at: new Date(Date.UTC(2026, 10, 2 + n * 7, 9)).toISOString(),
+    updated_at: new Date(Date.UTC(2026, 10, 2 + n * 7, 9)).toISOString(),
+    student_id: STUDENT_ID,
+    course_name: 'هندسة البرمجيات',
+    course_info: { course_id: COURSE_ID, course_name: 'هندسة البرمجيات' },
+    // Absolute and on another host, as the real list returns it: the app keeps only the path.
+    file_url: `https://example.ngrok-free.app/api/media/${STUDENT_ID}/${COURSE_ID}/${id}.pdf/`,
+    filename: `${id}.pdf`,
+    has_file: true,
+    file_exists: true,
+    detail_url: `/api/lectures/${id}/`,
+  };
+}
+
+function coursesOut() {
+  const created = (d) => new Date(Date.UTC(2026, 10, d, 9)).toISOString();
+  return [
+    {
+      course_id: COURSE_ID,
+      course_name: 'هندسة البرمجيات',
+      course_teacher: 'د. عبد الرحمن المنصور',
+      lecture_count: 3,
+      lectures: LECTURE_IDS.map((id, n) => ({ lecture_id: id, lecture_name: LECTURE_NAMES[n], has_file: true, created_at: created(2 + n * 7) })),
+      created_at: created(1),
+    },
+    { course_id: OTHER_COURSE_ID, course_name: 'قواعد البيانات', course_teacher: 'د. ليلى حداد', lecture_count: 0, lectures: [], created_at: created(3) },
+  ];
+}
+
+function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
-    res.setHeader('Content-Type', 'application/json');
-    if (req.method === 'GET' && req.url === '/api/me/' && token) {
+    const url = new URL(req.url, 'http://gateway');
+    const send = (body) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'GET' && url.pathname === '/api/me/' && token) {
       const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
       const user = { user_id: claims.sub, username: claims.username, email: 'lh@example.com', phone: '', role: claims.role, must_change_password: false };
-      res.end(JSON.stringify({ user, student: { student_id: claims.student_id } }));
+      send({ user, student: { student_id: claims.student_id } });
       return;
     }
+    if (req.method === 'GET' && token) {
+      const courses = coursesOut();
+      if (url.pathname === '/api/courses/') return send({ count: courses.length, courses });
+      if (url.pathname === `/api/courses/${COURSE_ID}/lectures/`) {
+        const { lectures, ...course } = courses[0];
+        void lectures;
+        return send({ course, lectures: LECTURE_IDS.map((_, n) => lectureOut(n)), count: LECTURE_IDS.length });
+      }
+      if (url.pathname === `/api/lectures/${LECTURE_IDS[0]}/summary/`) return send({ lecture_id: LECTURE_IDS[0], summary: SUMMARY });
+      if (url.pathname === `/api/media/${STUDENT_ID}/${COURSE_ID}/${LECTURE_IDS[0]}.pdf/`) {
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length });
+        res.end(pdf);
+        return;
+      }
+    }
+    res.setHeader('Content-Type', 'application/json');
     res.statusCode = 404;
     res.end(JSON.stringify({ error: `No mock for ${req.method} ${req.url}` }));
   });
@@ -125,7 +235,11 @@ function printScores() {
     const api = lhr.audits['network-requests'].details.items.filter((item) => new URL(item.url).pathname.startsWith('/api/'));
     const bad = api.filter((item) => item.statusCode !== 200);
     if (bad.length) throw new Error(`${url}: API calls did not succeed: ${bad.map((item) => `${item.url} ${item.statusCode}`).join(', ')}`);
-    if (url === '/' && !api.length) throw new Error('/: GET /api/me/ was never called: the run had no session');
+    if (url !== '/login' && !api.length) throw new Error(`${url}: GET /api/me/ was never called: the run had no session`);
+    if (url === LECTURE_URL) {
+      const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
+      if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
+    }
     const scores = byUrl.get(url) ?? [];
     scores.push({
       performance: lhr.categories.performance.score,
@@ -138,10 +252,11 @@ function printScores() {
     byUrl.set(url, scores);
   }
   console.log(`\nLighthouse ${JSON.parse(readFileSync(require.resolve('lighthouse/package.json'), 'utf8')).version}, default (mobile) preset, ${RUNS} runs per page, medians:`);
-  for (const [url, runs] of byUrl) {
+  for (const [pathname, runs] of byUrl) {
+    const url = PAGE_LABELS[pathname] ?? pathname;
     const m = (key) => median(runs.map((r) => r[key]));
     console.log(
-      `  ${url.padEnd(7)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
+      `  ${url.padEnd(9)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
     );
   }
 }
@@ -149,7 +264,7 @@ function printScores() {
 const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit', shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const gateway = await startMockGateway();
+const gateway = await startMockGateway(await makeLecturePdf());
 const preview = spawn(`npx vite preview --port ${PREVIEW_PORT} --strictPort`, {
   shell: true,
   stdio: 'ignore',
@@ -161,15 +276,17 @@ try {
   rmSync('.lighthouseci', { recursive: true, force: true });
 
   if ((await lhci(['collect', `--url=${BASE}/login`, `--numberOfRuns=${RUNS}`])) !== 0) throw new Error('collect /login failed');
-  for (let i = 0; i < RUNS; i += 1) {
-    const chrome = await startSeededChrome(makeToken('sara'));
-    let code;
-    try {
-      code = await lhci(['collect', '--additive', `--url=${BASE}/`, '--numberOfRuns=1', '--settings.disableStorageReset=true', `--settings.port=${chrome.port}`]);
-    } finally {
-      await chrome.stop();
+  for (const page of LOGGED_IN_PAGES) {
+    for (let i = 0; i < RUNS; i += 1) {
+      const chrome = await startSeededChrome(makeToken('sara'));
+      let code;
+      try {
+        code = await lhci(['collect', '--additive', `--url=${BASE}${page}`, '--numberOfRuns=1', '--settings.disableStorageReset=true', `--settings.port=${chrome.port}`]);
+      } finally {
+        await chrome.stop();
+      }
+      if (code !== 0) throw new Error(`collect ${page} failed`);
     }
-    if (code !== 0) throw new Error('collect / failed');
   }
   printScores();
   status = await lhci(['assert']);

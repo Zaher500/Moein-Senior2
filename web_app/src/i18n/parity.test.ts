@@ -44,4 +44,17 @@ describe('translations', () => {
     expect(Object.keys(flatten(devAr)).filter((key) => main.includes(key))).toEqual([]);
     expect(main.some((key) => key.startsWith('styleguide.'))).toBe(false);
   });
+
+  it('Arabic: no mark between lam and alef (the lam-alef ligature breaks in Readex Pro: أهلاً, not أهلًا)', () => {
+    // A harakah or tanween (U+064B–U+0652) after ل and before ا/أ/إ/آ splits لا into two letters in
+    // the headline font. The mark belongs after the alef.
+    const broken = Object.entries(flatAr).filter(([, text]) => /\u0644[\u064B-\u0652]+[\u0627\u0623\u0625\u0622]/.test(String(text)));
+    expect(broken).toEqual([]);
+  });
+
+  it('Arabic: one tanween spelling, after the alef (جداً, قريباً, أهلاً; never جدًا)', () => {
+    // Fathatan (U+064B, with or without a shadda) directly before the alef is the other convention.
+    const otherSpelling = Object.entries(flatAr).filter(([, text]) => /\u064B\u0651?\u0627/.test(String(text)));
+    expect(otherSpelling).toEqual([]);
+  });
 });
