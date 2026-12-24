@@ -6,7 +6,7 @@ import json
 from chunking import chunk_text
 # from stt_service.stt.consumer import safe_send_notification
 from summarization import summarize_text,summarize_final
-from db.mongo import save_summary , is_summary_ready
+from db.mongo import save_summary , is_summary_ready , set_summary_status
 from notification_producer import send_notification
 
 
@@ -26,6 +26,7 @@ def safe_send_notification(user_id, message, notif_type):
         print(f"Notification failed: {e}")
 
 def callback(ch, method, properties, body):
+    lecture_id=None
     user_id = None
     summary_saved = False
     try:
@@ -37,6 +38,9 @@ def callback(ch, method, properties, body):
 
         if not lecture_id or not text:
             print("Invalid message:", data)
+            if lecture_id:
+             set_summary_status(lecture_id, "FAILED")
+             
             ch.basic_ack(delivery_tag=method.delivery_tag)
             return
         # Avoid reprocessing an already completed redelivered job
@@ -50,6 +54,7 @@ def callback(ch, method, properties, body):
             return
 
         print(f"Processing lecture {lecture_id}")
+        set_summary_status(lecture_id, "PROCESSING")
         if user_id:
             safe_send_notification(
                 user_id,
@@ -78,6 +83,7 @@ def callback(ch, method, properties, body):
 
         if not chunk_summaries:
             print("No summaries generated")
+            set_summary_status(lecture_id, "FAILED")
             if user_id:
              safe_send_notification(
                 user_id,
@@ -130,6 +136,7 @@ def callback(ch, method, properties, body):
 
         if not final_summary:
             print("Final summarization failed")
+            set_summary_status(lecture_id, "FAILED")
             if user_id:
                 safe_send_notification(
                     user_id,
@@ -165,6 +172,9 @@ def callback(ch, method, properties, body):
 
         if summary_saved:
             raise
+
+        if lecture_id:
+         set_summary_status(lecture_id, "FAILED")
 
         if user_id:
             safe_send_notification(
