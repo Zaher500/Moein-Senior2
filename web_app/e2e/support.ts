@@ -563,6 +563,28 @@ export const sampleCitedAnswer = (lang: Lang) =>
     ? 'الفهرس (Index) بنية مرتبة تسرّع البحث في عمود [1]. تُنشئه بالأمر `CREATE INDEX` [2, 3]، ولا يستخدمه الاستعلام إلا إذا وفّر قراءة الصفحات [5].\n\n```\nrows[1] = 20\n```\n\nأما [9] فليس مصدراً.'
     : 'An index is a sorted structure that speeds up searching a column [1]. You create one with `CREATE INDEX` [2, 3], and a query uses it only when that saves reading pages [5].\n\n```\nrows[1] = 20\n```\n\nAnd [9] is not a source.';
 
+/** An answer from two files and the lectures together, in the shape Claude really writes them (live check, 25 December 2026). */
+export const FILES_CITED = { ar: ['ملخص المتطلبات.pdf', 'مخطط الجداول.png'], en: ['Requirements summary.pdf', 'Tables diagram.png'] } as const;
+export const sampleFileAnswer = (lang: Lang) =>
+  lang === 'ar'
+    ? `**هندسة المتطلبات** هي عملية فهم ما يحتاجه المستخدم وتوثيقه قبل بدء التصميم (ملخص المتطلبات.pdf، صفحة 1).
+
+**أنواع المتطلبات:**
+
+- **الوظيفية:** ما يفعله النظام، مثل تسجيل الطالب في مقرر (ملخص المتطلبات.pdf، صفحة 1) [1].
+- **غير الوظيفية:** كيف يعمل النظام، مثل السرعة والأمان (ملخص المتطلبات.pdf، الصفحات 1-2)، وتُكتب بأرقام يمكن قياسها [2, 3].
+
+ويربط المخطط جدول الطلاب بجدول المقررات عن طريق جدول التسجيل (مخطط الجداول.png). أما محاضراتك فتضيف أن المراجعة تبدأ مبكراً [1].`
+    : `**Requirements engineering** is the process of understanding what users need and writing it down before design starts (Requirements summary.pdf, page 1).
+
+**Types of requirements:**
+
+- **Functional:** what the system does, such as enrolling a student in a course (Requirements summary.pdf, page 1) [1].
+- **Non-functional:** how the system works, such as speed and security (Requirements summary.pdf, pages 1-2), written as numbers that can be measured [2, 3].
+
+The diagram links the students table to the courses table through the enrolments table (Tables diagram.png). Your lectures add that the review starts early [1].`;
+export const sampleFileSources = (lang: Lang): MockSource[] => [...FILES_CITED[lang].map((original_name, i): MockSource => ({ type: 'attachment', attachment_id: `file-${i}`, original_name })), ...sampleSources(lang)];
+
 export const conversationId = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const messageId = (n: number) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

@@ -15,10 +15,12 @@ import { readState, upload } from './uploads';
 //
 // The backend has no idempotency: the same question sent twice is answered twice. A send can also
 // fail here and succeed there (the gateway gives up after 60 s, the ChatBot saves the answer later).
-// So a send ends in one of three ways:
+// So a send ends in one of four ways:
 //   - it answers: done;
 //   - a clear refusal (4xx, or a 5xx with a ChatBot code): nothing was saved, the text goes back
 //     to the composer at once;
+//   - the server itself failed (`ended`): no answer will come. One read of the history tells if the
+//     question was saved: "noAnswer" if it was, "notSent" if not, at once;
 //   - anything else: unknown. The history is read until it tells, and nothing is ever re-sent
 //     without the student.
 //
@@ -61,6 +63,8 @@ export interface PendingSend {
   readonly phase: SendPhase;
   /** The saved question, once seen in the history. */
   readonly questionId?: string;
+  /** The server failed then (epoch ms): what a later read of the history says is final. */
+  readonly ended?: number;
   /** "Check again" or "Send again" is reading the history. */
   readonly rechecking?: boolean;
   /** That read failed. */
@@ -170,7 +174,7 @@ function save() {
     drafts: [...savedDrafts],
     pendings: [...pendings]
       .filter(([key]) => key !== NEW)
-      .map(([key, { content, sentAt, knownIds, phase, questionId, files }]) => [key, { content, sentAt, knownIds, phase, questionId, files }]),
+      .map(([key, { content, sentAt, knownIds, phase, questionId, ended, files }]) => [key, { content, sentAt, knownIds, phase, questionId, ended, files }]),
     truncated: [...truncated],
     searchFailed: [...searchFailed],
     trays: [...savedTrays],
@@ -474,6 +478,12 @@ const REFUSED: Record<string, RefusalReason> = {
   daily_quota_exceeded: 'quota',
 };
 
+/**
+ * The ChatBot crashed: a 500 that is Django's own error page, which the gateway passes on. The gateway
+ * gives up waiting with a 500 too, but in JSON ("Gateway error: …"), and then the ChatBot goes on.
+ */
+const serverFailed = (error: unknown) => isApiError(error) && error.status === 500 && !error.message.startsWith('Gateway error');
+
 function refusalOf(error: unknown): Refusal | null {
   if (!isApiError(error)) return null;
   const known = error.code ? REFUSED[error.code] : undefined;
@@ -530,7 +540,8 @@ async function dispatch(id: string, token: number, content: string) {
     if (waitForBlocking(id, token, error)) return;
     const refusal = refusalOf(error);
     if (!refusal) {
-      change(id, token, { phase: current(id, token)?.questionId ? 'waiting' : 'checking' });
+      const ended = serverFailed(error) ? Date.now() : undefined;
+      change(id, token, { phase: ended || current(id, token)?.questionId ? 'waiting' : 'checking', ended });
       return void poll(id, token);
     }
     comeBack(id, current(id, token)!);
@@ -582,13 +593,15 @@ function settle(id: string, pending: PendingSend, detail: ConversationDetail, re
     if (question && !pending.questionId) change(id, pending.token, { questionId: question.message_id });
     return;
   }
+  const { ended } = pending;
+  if (ended && readAt < ended) return; // read before the server had finished
   showHistory(id, detail);
   if (answer) return answered(id, answer, question.message_id);
   const phase: SendPhase = question
-    ? age >= sendTiming.giveUpMs
+    ? ended || age >= sendTiming.giveUpMs
       ? 'noAnswer'
       : 'waiting'
-    : age >= sendTiming.confirmAfterMs
+    : ended || age >= sendTiming.confirmAfterMs
       ? 'notSent'
       : 'checking';
   change(id, pending.token, { phase, questionId: question?.message_id, rechecking: false, recheckFailed: false });

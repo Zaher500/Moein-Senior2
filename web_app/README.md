@@ -186,6 +186,7 @@ web_app/
   - Assistant (`assistant.spec.ts`): ask, wait, read, reload, delete and undo in both languages; a mixed Arabic/English answer; what scrolls and what must not; lost questions with a moved clock; the motion between conversations, read frame by frame; 320 and 375 px; reduced motion; its own axe checks.
   - Assistant files and sources (`assistantFiles.spec.ts`): add, paste, drop, remove and send; a connection lost before and after the file has left (a small local server that hangs up); reload, logout and another conversation during an upload; source chips, card, sheet and Copy; the daily limit; axe.
   - Assistant on phones, by keyboard and with a screen reader (`assistantPhone.spec.ts`): the screen keyboard, notches, landscape, 320 px, 200% zoom, 44 px touch areas; the whole way with the keyboard only; what is announced, and that it is said once; what loads when; axe on the states the other specs don't open.
+  - Answers after the live check (`assistantAnswers.spec.ts`): a crash of the server against a gateway timeout, with the real responses (`src/test/chatErrors.ts`); the search notice; the phone panel; file labels; numbers beside their word at every width.
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant` and a conversation with a Markdown answer, on the production preview, default (mobile) preset, 3 runs each (median).
@@ -198,16 +199,16 @@ web_app/
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (assistant, checkpoint C) | Limit |
+  | Budget | Measured (assistant, after the live check) | Limit |
   |---|---:|---:|
   | Entry chunk (`index-*.js`, loads on every page) | 153.8 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 217.2 kB | 220 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 218.5 kB | 223 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.1 kB | 27 kB |
-  | Markdown (`Markdown-*.js`, summaries and answers) | 49.3 kB | 55 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.4 kB | 29 kB |
+  | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 13.6 kB | 14 kB |
+  | CSS | 13.7 kB | 14 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -291,10 +292,11 @@ web_app/
 - **Pages.** `/assistant` (a new conversation) and `/assistant/:conversationId`: one route, one mounted page, so the composer keeps its text and focus when the first question creates the conversation. Its strings are in `features/assistant/locales/` and load with the chunk.
 - **Sending** (`sendStore.ts`; the phases are listed at its top). The backend can save a question and still answer with an error (the gateway gives up after 60 s), and it has no idempotency, so the app **never re-sends by itself**:
   - a clear refusal (4xx, or a 5xx with a ChatBot code): nothing was saved, the text returns to the composer at once with the reason. With `retry_after_seconds` the notice counts down (the daily limit shows the time it ends) and Send stays off until then; the notice goes when the time is up, or with the next edit when there is no time;
-  - anything else: the history is read every 5 s. The question is recognised by a message id that was not there before the send (and its text), never by the text alone;
+  - the server finished with an error (a 500 that is not the gateway's own `Gateway error: …`): the history is read at once. The question is there: "Couldn’t prepare an answer" and "Ask again". It is not: "Send again" and "Edit". This takes about a second;
+  - anything else (the gateway's timeout, a lost connection): the outcome is unknown, so the history is read every 5 s. The question is recognised by a message id that was not there before the send (and its text), never by the text alone;
   - still no question 60 s after the send, in a fresh read: "Send again" (reads once more first) and "Edit";
   - question saved but no answer after 3 minutes: "Check again" and "Ask again" (fills the composer, sends nothing).
-- **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut (`answer_truncated`) and one whose lecture search failed (`course_search_unavailable`) are known only from the send response, so these notices are remembered in this tab only.
+- **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut (`answer_truncated`) and one whose lecture search failed (`course_search_unavailable`) are known only from the send response, so these notices are remembered in this tab only: they survive a reload, not a new tab or a logout. The search notice is an amber box above the answer; red is for real failures.
   - `course_search_unavailable` means that **at least one** search failed, not all of them: another one may have found passages, and earlier answers are given to the model too. So "this answer isn’t based on them" is said only for a first answer without lecture sources; otherwise the notice says that something may be missing.
 - **Per student.** Drafts, the question being sent and the notices are in `sessionStorage` under the user id, and are cleared on logout and when the session ends.
 - **Title.** It is usually the first question, so the bar shows it only once that question has scrolled away. The h2 is always there for screen readers. From 1200 px the bar takes no room in the page and lies over the thread.
@@ -317,8 +319,11 @@ web_app/
   - the ids of uploaded files survive a reload, the files themselves do not: the text comes back and the student chooses them again;
   - which question a file came with is known in this tab only. The answer's own "Your files" line comes from the backend.
 - **Sources** (`citations.ts`, `Sources.tsx`, loaded with the Markdown code by `AnswerText.tsx`). A `[n]` becomes a chip only when the answer has a source with that number, never in code. The lectures below are listed by their numbers, in the page's direction. The card asks for the lecture's present name; a lecture missing from that reply was deleted.
+- **References to the student's files** (`fileRefs.ts`, `FileReference.tsx`). The model writes them as plain text, "(name.pdf, page 1)". One becomes a small label only when the name is exactly that of a file of this conversation, never in code; anything else stays as it was written. It is not a button. "Copy" keeps the text the model wrote.
+- **Numbers and labels stay with their sentence** (`keepTogether` in `shared/ui/Markdown.tsx`): the last word, the source numbers and the punctuation after them are one unbreakable piece. A browser may break a line beside an inline box even at a no-break space, so only `white-space: nowrap` works.
 - **Daily limit.** Shown only in a conversation whose answers returned it, and only until its reset time.
 - **Phones.**
+  - "New conversation" is at the top of the conversations panel, as on wide screens. The bar has only "Conversations" and the title.
   - Enter makes a new line where the main pointer is a finger, and sends elsewhere (Shift+Enter makes a line there).
   - The composer and the toasts stay above the screen keyboard. Chrome shrinks the page itself (`interactive-widget` in `index.html`); Safari does not, so `shared/lib/keyboard.ts` measures what the keyboard covers and sets `--keyboard`. A pinch zoom does not count as a keyboard.
   - `viewport-fit=cover` with `env(safe-area-inset-*)` keeps everything clear of notches and the home bar. On a low screen (landscape) the header scrolls away.

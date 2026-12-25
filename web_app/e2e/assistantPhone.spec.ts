@@ -102,7 +102,8 @@ test('Safari’s keyboard covers the page: the message box and the toasts are ab
   // An answer in another conversation: its toast.
   await box(page).fill('سؤال');
   await page.locator('[data-composer] [type=submit]').click();
-  await page.evaluate((id) => document.querySelector<HTMLElement>('.assistant-bar a')!.click() ?? id, '');
+  await page.getByRole('button', { name: t.conversations }).click();
+  await page.getByRole('dialog').getByRole('link', { name: t.newConversation, exact: true }).click();
   await expect(page.getByText(t.toast.answered)).toBeVisible();
   await page.waitForTimeout(400);
   const toast = await rect(page.locator('[data-toast]'));
@@ -460,7 +461,7 @@ for (const [lang, theme, width] of [['ar', 'light', 375], ['ar', 'dark', 1440], 
     await page.locator('[data-composer] [type=submit]').click();
     await expect(page.locator('.waiting-enter')).toBeVisible();
     await clean('waiting');
-    await expect(page.getByText(t.problem.searchPart)).toBeVisible();
+    await expect(page.locator('[data-answer]').getByText(t.problem.searchPart)).toBeVisible();
     await clean('an answer with its notes');
     state.uploadMs = 1500;
     state.onLook = () => {};

@@ -29,37 +29,100 @@ import { dirOf, isArabicAfterEnglish, textDirection } from '../lib/textDirection
 //     list's edge, while unicode-bidi: plaintext orders each item's text by its own first letter.
 // - Headings start at h4: the page already has h1 (app bar), h2 (lecture, conversation) and h3 (Summary, Moein). The
 //   text's top level becomes h4 whatever it is (## or #), and the rest keeps its steps.
-// - `marks`: numbers in the text ("[1]") that are drawn as something else, never inside code or links.
+// - `marks`: parts of the text (such as "[1]") that are drawn as something else, never inside code or links.
 
 interface MdNode {
   type: string;
   depth?: number;
   value?: string;
   label?: string;
+  wide?: boolean;
   data?: object;
   children?: MdNode[];
 }
 
+export interface Mark {
+  /** What `Mark` below draws it from. */
+  id: string;
+  /** Too wide to stay with the word before it. */
+  wide?: boolean;
+}
 export interface Marks {
-  /** The text cut at its marks: strings, and the numbers of each mark. */
-  split: (text: string) => Array<string | number[]>;
-  Mark: ComponentType<{ n: number }>;
+  /** The text cut at its marks: strings, and the marks of each place. */
+  split: (text: string) => Array<string | Mark[]>;
+  Mark: ComponentType<{ id: string }>;
 }
 
-/** Remark plugin: a mark becomes a <cite> with its number, on the line of the word before it. Code has no text nodes, so it is left alone. */
+const textNode = (value: string): MdNode => ({ type: 'text', value });
+const NBSP = '\u00a0';
+/** Longer words and pieces of code can break, or they would not fit on a phone. */
+const LONGEST = 24;
+/** As many marks stay together. */
+const MOST_MARKS = 3;
+
+/** Takes the last word (and the space after it) out of `nodes`, also from inside bold or italics. */
+function takeLastWord(nodes: MdNode[]): MdNode[] {
+  const last = nodes.at(-1);
+  if (last?.type === 'text') {
+    const [end, word, space] = /(\S*)(\s*)$/.exec(last.value!)!;
+    const kept = word.slice(-LONGEST);
+    last.value = last.value!.slice(0, last.value!.length - end.length) + word.slice(0, word.length - kept.length);
+    if (!last.value) nodes.pop();
+    return [...(kept ? [] : takeLastWord(nodes)), textNode(kept + (space && NBSP))];
+  }
+  if (last?.type === 'strong' || last?.type === 'emphasis') {
+    const children = takeLastWord(last.children!);
+    if (last.children!.length === 0) nodes.pop();
+    return children.length > 0 ? [{ ...last, children }] : [];
+  }
+  return last?.type === 'inlineCode' && last.value!.length <= LONGEST ? [nodes.pop()!] : [];
+}
+
+/**
+ * A mark stays on the line of the word before it, and the full stop or comma after it stays too. A
+ * no-break space is not enough: browsers may always break beside a box in the text (CSS Text, 5.1).
+ */
+function keepTogether(nodes: MdNode[]): MdNode[] {
+  const out: MdNode[] = [];
+  const rest = [...nodes];
+  for (let node = rest.shift(); node; node = rest.shift()) {
+    if (node.type !== 'mark') {
+      out.push(node);
+      continue;
+    }
+    const children = [...(node.wide ? [] : takeLastWord(out)), node];
+    for (let marks = 1; rest.length > 0; marks += 1) {
+      const space = rest[0].type === 'text' && /^\s+$/.test(rest[0].value!);
+      const next = rest[space ? 1 : 0];
+      if (next?.type !== 'mark' || next.wide || marks === MOST_MARKS) break;
+      children.push(...(space ? [textNode(NBSP)] : []), next);
+      rest.splice(0, space ? 2 : 1);
+    }
+    const after = rest[0]?.type === 'text' && /^\p{P}+/u.exec(rest[0].value!)?.[0];
+    if (after) {
+      children.push(textNode(after));
+      rest[0] = textNode(rest[0].value!.slice(after.length));
+    }
+    out.push({ type: 'together', data: { hName: 'span', hProperties: { className: ['whitespace-nowrap'] } }, children });
+  }
+  return out;
+}
+
+/** Remark plugin: a mark becomes a <cite> with its id. Code has no text nodes, so it is left alone. */
 function drawMarks({ split }: Marks) {
   const nodesOf = (text: string) =>
     split(text).flatMap((part): MdNode[] =>
-      typeof part === 'string' ? [{ type: 'text', value: part.replace(/ $/, '\u00a0') }] : part.map((n) => ({ type: 'mark', data: { hName: 'cite', hProperties: { id: String(n) } }, children: [] })),
+      typeof part === 'string' ? [textNode(part)] : part.map(({ id, wide }) => ({ type: 'mark', wide, data: { hName: 'cite', hProperties: { id } }, children: [] })),
     );
   const walk = (node: MdNode) => {
-    node.children = node.children?.flatMap((child) => {
+    const children = node.children?.flatMap((child) => {
       // "[1]" is a link when the text also defines it ("[1]: …"), as some answers do at their end.
       if (child.type === 'linkReference' && typeof split(`[${child.label}]`)[0] !== 'string') return nodesOf(`[${child.label}]`);
       if (child.type === 'text') return nodesOf(child.value ?? '');
       if (child.type !== 'link' && child.type !== 'linkReference') walk(child);
       return [child];
     });
+    if (children) node.children = keepTogether(children);
   };
   return () => walk;
 }
@@ -210,7 +273,7 @@ export default function Markdown({ markdown, onRendered, marks }: { markdown: st
   const [plugins, parts] = useMemo(() => {
     if (!marks) return [[remarkGfm, shiftHeadings], components];
     const { Mark } = marks;
-    return [[remarkGfm, shiftHeadings, drawMarks(marks)], { ...components, cite: ({ id }: ComponentProps<'cite'>) => <Mark n={Number(id)} /> } satisfies Components];
+    return [[remarkGfm, shiftHeadings, drawMarks(marks)], { ...components, cite: ({ id }: ComponentProps<'cite'>) => <Mark id={id!} /> } satisfies Components];
   }, [marks]);
   return (
     // About 70 characters a line, with room between the lines.

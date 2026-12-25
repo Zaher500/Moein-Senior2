@@ -153,6 +153,15 @@
       "open": "Open lecture",
       "deleted": "This lecture was deleted."
     },
+    "fileRef": {
+      "page": "p. {{list}}",
+      "pages": "pp. {{list}}",
+      "range": "{{from}}–{{to}}",
+      "comma": ", ",
+      "label": "Reference: {{name}}",
+      "labelPage": "Reference: {{name}}, page {{list}}",
+      "labelPages": "Reference: {{name}}, pages {{list}}"
+    },
     "quota": {
       "left": "{{percent}} of today’s limit left. It resets at {{time}}",
       "low": "Only {{percent}} of today’s limit left. It resets at {{time}}"

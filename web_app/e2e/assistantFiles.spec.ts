@@ -152,7 +152,7 @@ for (const lang of ['ar', 'en'] as const) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const { t } = await setup(page, lang, { cited: true });
     await page.goto(urlOf(1));
-    const chips = page.locator('[data-answer] cite, [data-answer] p > button.source-chip');
+    const chips = page.locator('[data-answer] cite, [data-answer] p button.source-chip');
     await expect(chips).toHaveText(['1', '2', '3', '5']);
     await expect(page.locator('pre')).toHaveText('rows[1] = 20');
     await expect(page.locator('[data-answer] section li')).toHaveCount(3);

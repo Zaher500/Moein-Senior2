@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { formatTime } from '../../i18n/formatDate';
 import { makeToken } from '../../test/fixtures';
+import { CRASH } from '../../test/chatErrors';
 import { chatId, useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
@@ -196,7 +197,29 @@ describe('answers that are not answers', () => {
     const { user } = await open(`/assistant/${chatId(1)}`);
     await waitFor(() => expect(box()).toBeEnabled());
     await user.type(box(), 'More{Enter}');
-    expect(await screen.findByText(t(`assistant.problem.${text}`))).toBeInTheDocument();
+    const notice = await within(thread()).findByText(t(`assistant.problem.${text}`));
+    // Before the answer, and heard with "The answer is here."
+    expect(notice.compareDocumentPosition(screen.getByText('An answer'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText(new RegExp(`^${t('assistant.thread.arrived')} `))).toHaveTextContent(t(`assistant.problem.${text}`));
+    await user.click(screen.getByRole('button', { name: t('assistant.problem.askAgain') }));
+    expect(box()).toHaveValue('More');
+    expect(db.sent).toEqual(['More']);
+  });
+
+  it('the server fails: no answer at once, and "Ask again" fills the composer', async () => {
+    db.add('Chat', ['Q', 'A']);
+    db.onSend = (id, text) => {
+      db.save(id, 'user', text);
+      return new HttpResponse(CRASH.body, { status: CRASH.status, headers: { 'Content-Type': CRASH.contentType } });
+    };
+    const { user } = await open(`/assistant/${chatId(1)}`);
+    await screen.findByText('A');
+    await user.type(box(), 'More{Enter}');
+    expect(await screen.findByText(t('assistant.problem.failed'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('assistant.problem.checkAgain') })).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('assistant.problem.askAgain') }));
+    expect(box()).toHaveValue('More');
+    expect(db.sent).toEqual(['More']);
   });
 
   it('a refusal brings the text back with its reason', async () => {

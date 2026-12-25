@@ -153,6 +153,15 @@
       "open": "افتح المحاضرة",
       "deleted": "حُذفت هذه المحاضرة."
     },
+    "fileRef": {
+      "page": "ص {{list}}",
+      "pages": "ص {{list}}",
+      "range": "{{from}} إلى {{to}}",
+      "comma": "، ",
+      "label": "مرجع: {{name}}",
+      "labelPage": "مرجع: {{name}}، صفحة {{list}}",
+      "labelPages": "مرجع: {{name}}، الصفحات {{list}}"
+    },
     "quota": {
       "left": "بقي {{percent}} من حد اليوم. يتجدد الساعة {{time}}",
       "low": "بقي {{percent}} فقط من حد اليوم. يتجدد الساعة {{time}}"

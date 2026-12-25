@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import '../../i18n';
 import { setPreferences } from '../../theme/preferences';
-import Markdown from './Markdown';
+import Markdown, { type Marks } from './Markdown';
 
 beforeEach(() => setPreferences({ lang: 'en' }));
 
@@ -124,5 +124,46 @@ describe('Markdown', () => {
     expect(view.querySelector('img')).toBeNull();
     expect(screen.getByText('Diagram of a B-tree')).toBeInTheDocument();
     expect(view.innerHTML).not.toContain('example.com');
+  });
+});
+
+describe('marks', () => {
+  const marks: Marks = {
+    split: (text) => text.split(/(\[\w\])/).filter(Boolean).map((part) => (/^\[\w\]$/.test(part) ? [{ id: part[1], wide: part === '[w]' }] : part)),
+    Mark: ({ id }) => <b>{id}</b>,
+  };
+  /** The pieces that cannot break, and the whole text. */
+  const pieces = (markdown: string) => {
+    const { container } = render(<Markdown markdown={markdown} marks={marks} />);
+    return { pieces: [...container.querySelectorAll('.whitespace-nowrap')].map((n) => n.textContent!.replaceAll('\u00a0', ' ')), text: container.textContent!.replaceAll('\u00a0', ' '), container };
+  };
+
+  it.each([
+    ['One two [1]. Three', ['two 1.']],
+    ['عمود في الجدول [1]، ثم', ['الجدول 1،']],
+    ['One two[1][2], three', ['two12,']],
+    ['One two [1] [2] three', ['two 1 2']],
+    ['A **bold word** [1].', ['word 1.']],
+    ['A **word** [1].', ['word 1.']],
+    ['A `code` [1].', ['code 1.']],
+    ['A (two [1])', ['(two 1)']],
+    ['One two [w]. Three', ['w.']],
+    ['One two [w] [1].', ['w 1.']],
+    ['a [1][2][3][4].', ['a 123', '4.']],
+    ['[1] first', ['1']],
+  ])('%s: a mark stays with its word and its punctuation', (markdown, expected) => {
+    const found = pieces(markdown);
+    expect(found.pieces).toEqual(expected);
+    // Nothing is lost, doubled or moved.
+    expect(found.text).toBe(markdown.replace(/\[(\w)\]/g, '$1').replace(/[*`]/g, ''));
+  });
+
+  it('a very long word can still break', () => {
+    expect(pieces(`${'x'.repeat(150)} [1]`).pieces).toEqual([`${'x'.repeat(24)} 1`]);
+  });
+
+  it('bold text keeps its other words, in one place each', () => {
+    const { container } = pieces('**bold word** [1]');
+    expect([...container.querySelectorAll('strong')].map((n) => n.textContent)).toEqual(['bold ', 'word']);
   });
 });

@@ -39,6 +39,10 @@ interface ThreadProps {
 const restsOnLectures = (messages: readonly ChatMessage[], at: number) =>
   !!messages[at].sources?.some((s) => s.type === 'course') || messages.slice(0, at).some((m) => m.role === 'assistant');
 
+/** What to say about the search for the answer at `at`, when it failed. */
+export const searchNotice = (messages: readonly ChatMessage[], at: number) =>
+  !sendStore.searchFailed(messages[at].message_id) ? undefined : restsOnLectures(messages, at) ? 'assistant.problem.searchPart' : 'assistant.problem.searchNone';
+
 /** Sent a moment ago, on this screen: the question moves from the box to its place. */
 const justSent = (pending: PendingSend) => Date.now() - pending.sentAt < 500;
 
@@ -77,7 +81,7 @@ export function Thread({ conversationId, messages, pending, onAskAgain, onEdit, 
             question={messages.slice(0, i).filter((m) => m.role === 'user').at(-1)?.content}
             arrived={sendStore.hasArrived(id)}
             truncated={sendStore.isTruncated(id)}
-            search={!sendStore.searchFailed(id) ? undefined : restsOnLectures(messages, i) ? 'searchPart' : 'searchNone'}
+            search={searchNotice(messages, i)}
             onAskAgain={onAskAgain}
           />
         );
@@ -184,22 +188,27 @@ interface AnswerRowProps {
   question?: string;
   arrived: boolean;
   truncated: boolean;
-  search?: 'searchPart' | 'searchNone';
+  search?: ReturnType<typeof searchNotice>;
   onAskAgain: (question: string) => void;
 }
 const AnswerRow = memo(function AnswerRow({ message, question, arrived, truncated, search, onAskAgain }: AnswerRowProps) {
   const { t } = useTranslation();
   const failure = answerFailure(message.content);
+  const askAgain = question && <AskAgain question={question} onAskAgain={onAskAgain} />;
   return (
     <li data-piece="" data-answer={message.message_id}>
       {failure ? (
         <div className={cn(arrived && 'answer-arrive')}>
-          <Problem actions={question && <AskAgain question={question} onAskAgain={onAskAgain} />}>{t(failureText[failure])}</Problem>
+          <Problem actions={askAgain}>{t(failureText[failure])}</Problem>
         </div>
       ) : (
         <Answer arrived={arrived}>
+          {search && (
+            <Problem tone="warning" actions={askAgain}>
+              {t(search)}
+            </Problem>
+          )}
           <AnswerView text={message.content} sources={message.sources} arrived={arrived} />
-          {search && <Note>{t(`assistant.problem.${search}`)}</Note>}
           {truncated && <Note>{t('assistant.problem.truncated')}</Note>}
         </Answer>
       )}
@@ -291,12 +300,16 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
-/** No answer: what happened, and what the student can do. Quieter than an error banner. */
-function Problem({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+/**
+ * What happened, and what the student can do. No answer: quieter than an error banner, with a red mark.
+ * `warning`: there is an answer, but something is wrong with it (the same box as for a refused file).
+ */
+function Problem({ children, actions, tone = 'error' }: { children: ReactNode; actions?: ReactNode; tone?: 'error' | 'warning' }) {
+  const warning = tone === 'warning';
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-outline-variant bg-surface px-4 py-3">
-      <p className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 text-body-md text-on-surface">
-        <Icon name="warning" size={20} className="mt-0.5 text-error" />
+    <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border px-4 py-3', warning ? 'border-warning bg-warning-container text-on-warning-container' : 'border-outline-variant bg-surface text-on-surface')}>
+      <p className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 text-body-md">
+        <Icon name="warning" size={20} className={cn('mt-0.5', !warning && 'text-error')} />
         <span>{children}</span>
       </p>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -306,8 +319,10 @@ function Problem({ children, actions }: { children: ReactNode; actions?: ReactNo
 
 function Unfinished({ id, pending, askAgain, onEdit }: { id: string; pending: PendingSend; askAgain: ReactNode; onEdit: () => void }) {
   const { t } = useTranslation();
-  const { phase, rechecking = false, recheckFailed } = pending;
-  const text = t(phase === 'noAnswer' ? 'assistant.problem.noAnswer' : phase === 'notSent' ? 'assistant.problem.notSent' : 'assistant.problem.unknown');
+  const { phase, rechecking = false, recheckFailed, ended } = pending;
+  // The server has failed: there is nothing to check again.
+  const final = phase === 'noAnswer' && !!ended;
+  const text = t(final ? 'assistant.problem.failed' : phase === 'noAnswer' ? 'assistant.problem.noAnswer' : phase === 'notSent' ? 'assistant.problem.notSent' : 'assistant.problem.unknown');
   return (
     <div role="status">
       <Problem
@@ -318,9 +333,11 @@ function Unfinished({ id, pending, askAgain, onEdit }: { id: string; pending: Pe
                 {t('assistant.problem.sendAgain')}
               </Button>
             ) : (
-              <Button variant="secondary" size="sm" icon="refresh" loading={rechecking} onClick={() => sendStore.checkAgain(id)}>
-                {t('assistant.problem.checkAgain')}
-              </Button>
+              !final && (
+                <Button variant="secondary" size="sm" icon="refresh" loading={rechecking} onClick={() => sendStore.checkAgain(id)}>
+                  {t('assistant.problem.checkAgain')}
+                </Button>
+              )
             )}
             {phase === 'noAnswer' && askAgain}
             {phase === 'notSent' && (

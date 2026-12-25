@@ -33,7 +33,7 @@ import { blocksSending, isActive, NEW, sendStore } from './sendStore';
 import { useStageMotion, useTitleMotion } from './stageMotion';
 import { answerFailure, failureText } from './failureTexts';
 import { isolate, shorten } from './text';
-import { Thread } from './Thread';
+import { searchNotice, Thread } from './Thread';
 import { useLateSkeleton } from './useLateSkeleton';
 import { useFileIntake } from './useFileIntake';
 import { useThreadScroll } from './useThreadScroll';
@@ -148,6 +148,7 @@ export function AssistantPage() {
   const last = messages.at(-1);
   const arrivedId = !pending && last && sendStore.hasArrived(last.message_id) ? last.message_id : undefined;
   const failure = arrivedId && last ? answerFailure(last.content) : null;
+  const notice = arrivedId && !failure ? searchNotice(messages, messages.length - 1) : undefined;
   const scroll = useThreadScroll({ ready: open || loading, stage: stage.key, continued: stage.continued, sent: pending?.token, waiting: isActive(pending), arrivedId, composer, bar });
 
   const send = () => {
@@ -288,10 +289,7 @@ export function AssistantPage() {
         <div className="flex items-center justify-between gap-2 ps-3">
           <h2 className="font-headline text-headline-sm text-on-surface">{t('assistant.conversations')}</h2>
         </div>
-        <Link to={NEW_URL} className={buttonClass({ variant: 'secondary', fullWidth: true })}>
-          <Icon name="add" size={18} />
-          {t('assistant.newConversation')}
-        </Link>
+        <NewConversation />
         {/* The padding keeps focus rings inside the scrolling box. The scrollbar has its own room beside the
             rows, so they keep their width when it comes and goes. */}
         <div className="-ms-1 -me-5 min-h-0 flex-1 scrollbar-quiet overflow-y-auto py-1 ps-1">
@@ -310,7 +308,7 @@ export function AssistantPage() {
             'assistant-bar sticky z-10 -mx-4 flex h-14 shrink-0 items-center gap-2 border-b px-4 transition-[opacity,border-color] duration-(--motion-state) wide:-mb-14',
             scroll.stuck ? 'border-outline-variant' : 'border-transparent',
             !titleShown && 'wide:pointer-events-none wide:opacity-0',
-            // The new conversation has its own heading; the bar is only for the two buttons.
+            // The new conversation has its own heading; the bar is only for the button.
             (greeting || missing || deleting) && 'wide:hidden',
           )}
         >
@@ -323,9 +321,9 @@ export function AssistantPage() {
             <Icon name="forum" size={18} />
             {t('assistant.conversations')}
           </button>
-          {greeting || missing || deleting ? (
-            <span className="flex-1" />
-          ) : (
+          {greeting ? (
+            <span className="min-w-0 truncate-text font-headline text-title-md text-on-surface sm:text-headline-sm">{name}</span>
+          ) : missing || deleting ? null : (
             <h2 ref={title} tabIndex={-1} className={cn(
                 'flex min-w-0 flex-1 rounded-sm font-headline text-title-md text-on-surface transition-opacity duration-(--motion-state) sm:text-headline-sm',
                 !titleShown && 'opacity-0',
@@ -334,13 +332,6 @@ export function AssistantPage() {
               <BarTitle key={stage.key} name={name} shown={titleShown} enter={stage.key > 0} />
             </h2>
           )}
-          <Link
-            to={NEW_URL}
-            aria-label={t('assistant.newConversation')}
-            className={buttonClass({ variant: 'secondary', size: 'sm', className: 'size-10 shrink-0 px-0! wide:hidden' })}
-          >
-            <Icon name="add" />
-          </Link>
         </div>
 
         <div className={cn('assistant-thread flex flex-1 flex-col', greeting ? 'justify-center' : 'pt-4 wide:pt-0')}>{content}</div>
@@ -387,7 +378,7 @@ export function AssistantPage() {
       </div>
 
       <p aria-live="polite" className="sr-only">
-        {arrivedId ? t(failure ? failureText[failure] : 'assistant.thread.arrived') : ''}
+        {arrivedId ? t(failure ? failureText[failure] : 'assistant.thread.arrived') : ''} {notice && t(notice)}
       </p>
       <p aria-live="polite" className="sr-only">
         {said}
@@ -395,6 +386,7 @@ export function AssistantPage() {
 
       {panelOpen && (
         <Dialog sheet title={t('assistant.conversations')} onClose={closePanel}>
+          <NewConversation onClick={onChosen} />
           <div className="-mx-3">
             <ConversationList currentId={conversationId} onDelete={askDelete} onOpen={onChosen} headingLevel="h3" />
           </div>
@@ -409,6 +401,17 @@ export function AssistantPage() {
         />
       )}
     </div>
+  );
+}
+
+/** Above the list of conversations, in the side panel and in the phone panel. */
+function NewConversation({ onClick }: { onClick?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Link to={NEW_URL} onClick={onClick} className={buttonClass({ variant: 'secondary', fullWidth: true })}>
+      <Icon name="add" size={18} />
+      {t('assistant.newConversation')}
+    </Link>
   );
 }
 

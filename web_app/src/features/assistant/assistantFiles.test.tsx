@@ -228,6 +228,30 @@ describe('sources', () => {
   });
 });
 
+describe('the files an answer cites', () => {
+  it('a label with the page, heard as a reference; as it was written in code, in a copy, and for another file', async () => {
+    const add = db.add.bind(db);
+    const text = 'Two kinds (My notes.pdf, page 1) [1]. Drawn (plan.png). `(My notes.pdf, page 2)` Not (other.pdf, page 3).';
+    db.add = (...args) => {
+      const conversation = add(...args);
+      const files = ['My notes.pdf', 'plan.png'].map((original_name, i): Source => ({ type: 'attachment', attachment_id: fileId(i), original_name }));
+      Object.assign(conversation.messages.at(-1)!, { content: text, sources: [...files, lecture(1, 1)] });
+      return conversation;
+    };
+    const { user } = await open();
+    const first = (await screen.findByText(`Reference: ${isolate('My notes')}, page 1`)).parentElement!;
+    expect(first).toHaveTextContent('My notes · p. 1');
+    expect(first.closest('button, a')).toBeNull();
+    expect(first.querySelector('button, a, [tabindex]')).toBeNull();
+    expect(screen.getByText(`Reference: ${isolate('plan')}`)).toBeInTheDocument();
+    expect(document.querySelectorAll('.file-ref')).toHaveLength(2);
+    expect(screen.getByText('(My notes.pdf, page 2)').tagName).toBe('CODE');
+    expect(screen.getByText(/Not \(other\.pdf, page 3\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: t('assistant.answer.copyLabel') }));
+    expect(await navigator.clipboard.readText()).toBe(text.replace(' [1]', ''));
+  });
+});
+
 describe('the daily limit', () => {
   it.each([
     [90, 'left', '45%'],

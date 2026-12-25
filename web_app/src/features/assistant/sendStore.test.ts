@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSession, signIn, signOut } from '../auth/session';
 import { createQueryClient, queryKeys } from '../../shared/api/queryClient';
 import { makeToken } from '../../test/fixtures';
+import { CRASH, CRASH_DEBUG, GATEWAY_TIMEOUT, NO_CONNECTION } from '../../test/chatErrors';
 import { useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
 import type { ConversationDetail } from './api';
 import { answerFailure } from './failureTexts';
@@ -197,10 +198,86 @@ describe('clear refusals: nothing was saved, the text comes back at once', () =>
   });
 });
 
+const real = ({ status, contentType, body }: typeof CRASH) => new HttpResponse(body, { status, headers: { 'Content-Type': contentType } });
+
+describe('the server failed: the history is read at once, with no waiting for minutes', () => {
+  const crashes = [
+    ['Django’s debug page', CRASH_DEBUG],
+    ['Django’s plain page', CRASH],
+  ] as const;
+
+  it.each(crashes)('%s, the question was saved: no answer, after one read', async (_name, crash) => {
+    const id = openConversation();
+    db.onSend = (to, text) => {
+      db.save(to, 'user', text);
+      return real(crash);
+    };
+    send(id, 'Q');
+    await until(() => expect(phase(id)).toBe('noAnswer'));
+    expect(db.reads).toBe(1);
+    expect(db.sent).toEqual(['Q']);
+    expect(messagesOf(id).filter((m) => m.content === 'Q')).toHaveLength(1);
+    // Also after a reload, which reads it again.
+    reload();
+    expect(sendStore.pending(id)).toMatchObject({ phase: 'noAnswer', ended: expect.any(Number) as number });
+  });
+
+  it.each(crashes)('%s, nothing was saved: "Send again", which reads once more and sends it once', async (_name, crash) => {
+    const id = openConversation();
+    db.onSend = () => real(crash);
+    send(id, 'Q');
+    await until(() => expect(phase(id)).toBe('notSent'));
+    expect(db.reads).toBe(1);
+    db.onSend = (to, text) => db.answer(to, text);
+    await sendStore.sendAgain(id);
+    await until(() => expect(sendStore.pending(id)).toBeUndefined());
+    expect(messagesOf(id).filter((m) => m.content === 'Q')).toHaveLength(1);
+  });
+
+  it('the answer was saved before it failed: it is shown', async () => {
+    const id = openConversation();
+    db.onSend = (to, text) => {
+      db.answer(to, text);
+      return real(CRASH);
+    };
+    send(id, 'Q');
+    await until(() => expect(sendStore.pending(id)).toBeUndefined());
+    expect(messagesOf(id).at(-1)!.content).toBe('Answer to Q');
+  });
+
+  it('a read that began before the failure decides nothing', async () => {
+    const id = openConversation();
+    const before = { session: db.find(id)!, messages: [...db.find(id)!.messages] };
+    db.onSend = (to, text) => {
+      db.save(to, 'user', text);
+      return real(CRASH);
+    };
+    const readAt = Date.now() - 1;
+    send(id, 'Q');
+    await until(() => expect(sendStore.pending(id)?.ended).toBeDefined());
+    sendStore.observe(id, before, readAt);
+    expect(phase(id)).not.toBe('notSent');
+    await until(() => expect(phase(id)).toBe('noAnswer'));
+  });
+
+  it('the gateway’s timeout is also a 500, but the answer may still come', async () => {
+    const id = openConversation();
+    db.onSend = (to, text) => {
+      db.save(to, 'user', text);
+      return real(GATEWAY_TIMEOUT);
+    };
+    send(id, 'Q');
+    await until(() => expect(db.reads).toBeGreaterThan(2));
+    expect(phase(id)).toBe('waiting');
+    db.save(id, 'assistant', 'Late');
+    await until(() => expect(messagesOf(id).at(-1)!.content).toBe('Late'));
+  });
+});
+
 describe('unknown outcomes: read the history, never re-send alone', () => {
   const unknown: Array<[string, () => Response]> = [
-    ['gateway timeout (500)', () => HttpResponse.json({ error: 'Gateway error: timed out' }, { status: 500 })],
-    ['503 without a code', () => HttpResponse.json({ error: 'Cannot connect to service' }, { status: 503 })],
+    ['gateway timeout (500)', () => real(GATEWAY_TIMEOUT)],
+    ['503 without a code', () => real(NO_CONNECTION)],
     ['an HTML 502', () => new HttpResponse('<html>', { status: 502 })],
     ['network error', () => HttpResponse.error()],
   ];

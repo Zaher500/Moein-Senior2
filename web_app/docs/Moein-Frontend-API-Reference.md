@@ -37,7 +37,10 @@ Cross-service flows the UI depends on:
 - **Auth:** every route needs `Authorization: Bearer <JWT>` except: `/api/signup/`, `/api/login/`, `/api/verify-otp/`, `/api/resend-otp/`, `/api/decode-token/`, `/health/`, `/api/check-student/<uuid>/`, `/api/check-user/<uuid>/` (exact paths, trailing slash required).
 - On each authenticated call the gateway decodes the JWT, then calls Account `/api/internal/token/validate/` (token revoked / user deactivated → 401). It then strips any client-sent `X-Student-ID / X-User-ID / X-Username` and sets them from the token. Services trust only these headers.
 - Gateway auth errors: `401 {"error": "No authorization header" | "Invalid token format" | "Token expired" | "Invalid token" | "Token invalid or revoked" | "Invalid token identity"}`; `503 {"error": "Token validation service unavailable" | ...}` (Account down).
-- Upstream errors: `503 {"error":"Cannot connect to service"}`, `500 {"error":"Gateway error: …"}`.
+- Upstream errors made by the gateway itself (always JSON):
+  - `503 {"error":"Cannot connect to service"}`: the service is down, **or** the connection dropped before it answered. The two look the same, so the request may have been handled.
+  - `500 {"error":"Gateway error: …"}`: the 60 s ran out (`Gateway error: HTTPConnectionPool(host='127.0.0.1', port=8004): Read timed out. (read timeout=60)`) or another forwarding error. The service may still be working.
+- **A service that crashes also answers 500, but it has finished.** The gateway passes its answer on unchanged: Django's error **page**, `text/html; charset=utf-8`, not JSON. With `DEBUG` on it is a debug page of about 115 kB with details of the code and settings; with `DEBUG` off it is a 145-character "Server Error (500)" page. Tell the two 500s apart by the text `Gateway error`, not by the status.
 - **Timeout 60 s** per request. No streaming / websockets / SSE anywhere — chat answers arrive in one response.
 - Bodies: JSON is re-sent as JSON; `multipart/form-data` is re-sent with `request.POST.dict()` + one file per field name (repeated keys collapse to one value).
 - Response headers passed back: **only Content-Type and Content-Disposition** (so `Retry-After` is lost — ChatBot puts `retry_after_seconds` in the body).
@@ -122,13 +125,14 @@ Notes for the UI:
 
 ## 5. AI ChatBot (`/api/chat/sessions/...`) — Zaher's service
 
-Re-checked against the code on 24 Dec 2026 (`web-app` at `64aeb2c`).
+Re-checked against the code on 24 Dec 2026 (`web-app` at `64aeb2c`); the error responses were captured from the running code on 25 Dec 2026.
 
 Two answer paths, chosen per session:
-- **Groq path** (default, `openai/gpt-oss-20b`, max 500 tokens): every message → RAG over **all the student's lectures**; evidence check (dense score ≥ 0.47); follow-up retry with the previous question (below 0.55); if evidence is insufficient the model answers conversational messages naturally and says the lectures don't cover knowledge questions. **No sources/citations returned.** Failures are normal 201 answers, saved in the history, with no flag:
+- **Groq path** (default, `openai/gpt-oss-20b`, max 500 tokens): every message → RAG over **all the student's lectures**; evidence check (dense score ≥ 0.47); follow-up retry with the previous question (below 0.55); if evidence is insufficient the model answers conversational messages naturally and says the lectures don't cover knowledge questions. **No sources/citations returned.** Most failures are normal 201 answers, saved in the history, with no flag:
   - LLM failure, including Groq rate limits: `Sorry, I couldn't generate a response right now. Please try again.` (always English).
   - RAG down: `Searching your lectures is unavailable right now. Please try again in a moment.` or `البحث في محاضراتك غير متاح حاليًا. يرجى المحاولة مرة أخرى بعد قليل.`
   - The answer can be **cut at the 500-token limit, or empty** (`content: ""`), also without a flag.
+  - **Not every failure is a 201.** Without a `GROQ_API_KEY` the ChatBot crashes (`LLMService()` is created outside the `try` in `generate_answer`): a **500 HTML page at once** (see section 2), with no `error` or `code`. The question is already saved and no answer will come. Read the session once and offer to ask again; waiting is pointless.
   - **The user message is saved before the answer is generated**, so a request that fails or times out leaves it in the history, and sending it again duplicates it.
   - **No total time limit**: up to two RAG calls (15 s each), then Groq (60 s timeout, 2 SDK retries that wait for Groq's Retry-After). The gateway gives up at 60 s with 500 `{"error":"Gateway error: …"}`, but ChatBot carries on and **saves the answer later**: re-read the session before offering to resend.
 - **Claude path** (`claude-haiku-5-5`): a session becomes Claude **permanently** after its first attachment upload. Claude reads the attachments, can call course search (tool, up to 2 searches; prefetch when the message mentions lecture/course/slides/محاضرة/مادة…), answers with `[n]` refs and returns `sources`, `warnings`, `quota`.
@@ -147,7 +151,7 @@ Models: Session `{session_id, student_id, title (≤255, default "New Chat"), cr
 | GET `/api/chat/test/` | — | `{message, user}` (connectivity check) |
 
 **Claude message extras:**
-- `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref` (numbering restarts in every answer). Saved on the message, so history shows them too. **The list is everything Claude was given, not what it cited**: all ready attachments and every passage found. Attachments have no `ref`: the text cites them by name, e.g. `(lec3.pdf, page 7)`.
+- `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref` (numbering restarts in every answer). Saved on the message, so history shows them too. **The list is everything Claude was given, not what it cited**: all ready attachments and every passage found. Attachments have no `ref`: the text cites them by name, e.g. `(lec3.pdf, page 7)` or `(ملخص المتطلبات.pdf، صفحة 1)`, as plain text in the language of the answer and often several times in one answer. The form is only asked for in the prompt, so it can vary.
 - `warnings`: `course_search_unavailable`, `answer_truncated`, `refused` (text: `Sorry, I can't help with that request.`), `lecture_names_unavailable`. **Only in the send response**: not saved, so the history does not have them.
   - `course_search_unavailable`: **at least one** lecture search of this answer failed. Another one may have found passages (then `sources` has `course` entries), and earlier answers of the conversation are given to Claude too. Don't say "not based on your lectures" unless it is the first answer and has no course source.
   - `lecture_names_unavailable`: at least one course source has no `lecture_name`. The answer and its `[n]` are still valid.
