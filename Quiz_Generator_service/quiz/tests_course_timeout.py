@@ -1,4 +1,4 @@
-﻿from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch
 
 import requests
 from django.test import SimpleTestCase, override_settings

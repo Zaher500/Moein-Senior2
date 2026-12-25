@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import timedelta
 from threading import Event
 from time import monotonic, sleep
