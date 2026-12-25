@@ -851,9 +851,27 @@ def quiz_detail_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
 
     if request.method == 'GET':
@@ -909,9 +927,27 @@ def quiz_status_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
 
     return build_response(
@@ -936,8 +972,26 @@ def quiz_by_lecture_view(request, lecture_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quizzes = Quiz.objects.filter(
-        lecture_id=lecture_id
+        lecture_id=lecture_id,
+        student_id=student_id
     )
 
     serializer = QuizSerializer(
@@ -986,7 +1040,7 @@ def quiz_attempt_start_view(request, quiz_id):
         quiz = (
             Quiz.objects
             .select_for_update()
-            .filter(quiz_id=quiz_id)
+            .filter(quiz_id=quiz_id, student_id=student_id)
             .first()
         )
 
@@ -1117,6 +1171,7 @@ def quiz_attempt_answer_view(request, attempt_id):
             .filter(
                 attempt_id=attempt_id,
                 student_id=student_id,
+                quiz__student_id=student_id,
             )
             .select_related('quiz')
             .first()
@@ -1199,6 +1254,7 @@ def in_progress_attempts_view(request):
         QuizAttempt.objects
         .filter(
             student_id=student_id,
+            quiz__student_id=student_id,
             status='IN_PROGRESS',
         )
         .select_related('quiz')
@@ -1269,11 +1325,6 @@ def quiz_submit_view(request, quiz_id):
     if error:
         return error
 
-    quiz = get_object_or_404(
-        Quiz,
-        quiz_id=quiz_id
-    )
-
     student_id = request.headers.get(
         'X-Student-ID'
     )
@@ -1292,6 +1343,12 @@ def quiz_submit_view(request, quiz_id):
 
     if student_id_error:
         return student_id_error
+
+    quiz = get_object_or_404(
+        Quiz,
+        quiz_id=quiz_id,
+        student_id=student_id
+    )
 
     answers_data = request.data.get(
         'answers',
