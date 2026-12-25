@@ -2,6 +2,12 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path(
+        'attempts/<uuid:attempt_id>/result/',
+        views.quiz_attempt_result_view,
+        name='quiz_attempt_result'
+    ),
+
     # Generation Endpoints
     path('generate/file/', views.generate_from_file_view, name='generate_file'),
     path('generate/existing/', views.generate_from_existing_view, name='generate_existing'),

@@ -122,6 +122,15 @@ class StudentQuizListAPITests(TestCase):
         older = self.create_quiz(title='Older')
         newer = self.create_quiz(title='Newer')
 
+        now = timezone.now()
+
+        Quiz.objects.filter(pk=older.pk).update(
+            created_at=now - timedelta(minutes=5)
+        )
+        Quiz.objects.filter(pk=newer.pk).update(
+            created_at=now
+        )
+
         quizzes = self.get_data()['quizzes']
 
         self.assertEqual(

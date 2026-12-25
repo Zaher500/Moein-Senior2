@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.utils import timezone
+from .services.attempt_result_service import build_attempt_result
 from django.db.models import Count, F, OuterRef, Q, Subquery
 from .models import Quiz, Question, QuizAttempt, Answer
 from .serializers import QuizSerializer, StudentQuizListSerializer
@@ -1467,7 +1468,6 @@ def quiz_submit_view(request, quiz_id):
             )
 
         score = 0
-        results = []
 
         for answer in saved_answers:
             question = answer.question
@@ -1492,21 +1492,6 @@ def quiz_submit_view(request, quiz_id):
             if is_correct:
                 score += 1
 
-            results.append({
-                'question_id': str(
-                    question.question_id
-                ),
-                'question_text': question.question_text,
-                'selected_answer': selected_answer,
-                'correct_answer': question.correct_answer,
-                'is_correct': is_correct,
-                'explanation': question.explanation,
-            })
-
-        percentage = (
-            score / total_questions
-        ) * 100.0
-
         attempt.score = score
         attempt.total = total_questions
         attempt.status = 'SUBMITTED'
@@ -1525,19 +1510,68 @@ def quiz_submit_view(request, quiz_id):
     return build_response(
         True,
         'Quiz submitted successfully',
-        {
-            'attempt_id': str(
-                attempt.attempt_id
-            ),
-            'score': score,
-            'total': total_questions,
-            'percentage': round(
-                percentage,
-                2
-            ),
-            'results': results,
-        },
+        build_attempt_result(attempt),
         status_code=201
+    )
+
+
+@api_view(['GET'])
+def quiz_attempt_result_view(request, attempt_id):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
+    attempt_id_error = _validate_uuid(
+        attempt_id,
+        'attempt_id'
+    )
+
+    if attempt_id_error:
+        return attempt_id_error
+
+    attempt = (
+        QuizAttempt.objects
+        .select_related('quiz')
+        .filter(
+            attempt_id=attempt_id,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        )
+        .first()
+    )
+
+    if attempt is None:
+        return build_response(
+            False,
+            'Quiz attempt not found',
+            status_code=404
+        )
+
+    if attempt.status != 'SUBMITTED':
+        return build_response(
+            False,
+            'Quiz attempt has not been submitted',
+            status_code=409
+        )
+
+    return build_response(
+        True,
+        'Quiz attempt result fetched successfully',
+        build_attempt_result(attempt),
+        status_code=200
     )
 
 
