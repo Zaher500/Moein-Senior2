@@ -1351,10 +1351,50 @@ def quiz_submit_view(request, quiz_id):
         student_id=student_id
     )
 
+    attempt_id = request.data.get('attempt_id')
+    explicit_attempt = 'attempt_id' in request.data
+
+    if explicit_attempt:
+        attempt_id_error = _validate_uuid(
+            attempt_id,
+            'attempt_id'
+        )
+
+        if attempt_id_error:
+            return attempt_id_error
+
     answers_data = request.data.get(
         'answers',
         []
     )
+
+    if explicit_attempt:
+        with transaction.atomic():
+            existing_attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    attempt_id=attempt_id,
+                    quiz=quiz,
+                    student_id=student_id,
+                )
+                .first()
+            )
+
+            if existing_attempt is None:
+                return build_response(
+                    False,
+                    'Quiz attempt not found',
+                    status_code=404
+                )
+
+            if existing_attempt.status == 'SUBMITTED':
+                return build_response(
+                    True,
+                    'Quiz already submitted',
+                    build_attempt_result(existing_attempt),
+                    status_code=200
+                )
 
     if not isinstance(
         answers_data,
@@ -1396,17 +1436,44 @@ def quiz_submit_view(request, quiz_id):
         )
 
     with transaction.atomic():
-        attempt = (
-            QuizAttempt.objects
-            .select_for_update()
-            .filter(
-                quiz=quiz,
-                student_id=student_id,
-                status='IN_PROGRESS',
+        if explicit_attempt:
+            attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    attempt_id=attempt_id,
+                    quiz=quiz,
+                    student_id=student_id,
+                )
+                .first()
             )
-            .order_by('-started_at')
-            .first()
-        )
+
+            if attempt is None:
+                return build_response(
+                    False,
+                    'Quiz attempt not found',
+                    status_code=404
+                )
+
+            if attempt.status == 'SUBMITTED':
+                return build_response(
+                    True,
+                    'Quiz already submitted',
+                    build_attempt_result(attempt),
+                    status_code=200
+                )
+        else:
+            attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    quiz=quiz,
+                    student_id=student_id,
+                    status='IN_PROGRESS',
+                )
+                .order_by('-started_at')
+                .first()
+            )
 
         if not attempt:
             if not answers_data:
