@@ -692,12 +692,13 @@ export const sendStore = {
   tray: (key: string): readonly ChatFile[] => trays.get(key) ?? NONE,
   notes: (key: string): readonly FileNote[] => notes.get(key) ?? NONE,
   lost: (key: string) => lost.get(key),
-  /** Checked first; what cannot be sent is not added, and says why. */
-  async addFiles(key: string, files: readonly File[]) {
+  /** Checked first; what cannot be sent is not added, and says why. The names of the others. */
+  async addFiles(key: string, files: readonly File[]): Promise<string[]> {
     ensureOwner();
     const student = owner;
     const checked = await Promise.all(files.map(async (file) => ({ file, result: await inspect(file) })));
-    if (owner !== student) return;
+    const names: string[] = [];
+    if (owner !== student) return names;
     const problems: FileNote[] = [];
     for (const { file, result } of checked) {
       const tray = trays.get(key) ?? [];
@@ -711,6 +712,7 @@ export const sendStore = {
       else {
         const added: ChatFile = { key: `${Date.now()}-${nextFile++}`, name: file.name, size: file.size, ...result };
         blobs.set(added.key, file);
+        names.push(file.name);
         trays.set(key, [...tray, added]);
         lost.delete(key);
       }
@@ -718,6 +720,7 @@ export const sendStore = {
     if (problems.length > 0) notes.set(key, problems);
     else notes.delete(key);
     emit();
+    return names;
   },
   removeFile(key: string, fileKey: string) {
     trays.set(key, (trays.get(key) ?? []).filter((f) => f.key !== fileKey));

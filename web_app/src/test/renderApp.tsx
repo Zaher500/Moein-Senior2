@@ -4,6 +4,10 @@ import { RouterProvider } from 'react-router/dom';
 import '../i18n';
 import { AppProviders } from '../app/AppProviders';
 import { routes } from '../app/router';
+// Pages load lazily. Imported here (and, for the other pages, in their test files), the code is read before
+// the first test starts: on a busy machine that test was the slowest and could run out of time.
+import '../app/shell';
+import '../features/auth/pages';
 import { SESSION_KEY, loadSession } from '../features/auth/session';
 import { createQueryClient } from '../shared/api/queryClient';
 import { trackInAppNavigation } from '../shared/lib/usePageEnter';

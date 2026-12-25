@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { measureToasts, resetToastSpace } from '../../shared/ui/Toast';
 import { canAnimate, EASE_ENTER, MOTION_ENTER_MS, prefersReducedMotion } from '../../shared/lib/motion';
+import { NEW } from './sendStore';
 import { setCoveredTo } from './stageMotion';
 
 /** Closer to the end than this counts as "reading the latest message". */
@@ -34,6 +35,8 @@ function topOf(answerId: string, bar: RefObject<HTMLElement | null>) {
 interface ThreadScroll {
   /** The composer is on the page. */
   ready: boolean;
+  /** Counts the conversations opened; one that was just created here keeps its number. */
+  stage: number;
   /** This conversation was just created here: its first question is already on screen. */
   continued: boolean;
   /** Changes when the student sends a question. */
@@ -53,13 +56,17 @@ interface ThreadScroll {
  * conversation, sends, or asks for the latest message. An answer that arrives while they read the
  * end is shown from its question on; if they scrolled up, nothing moves and "New answer" shows.
  */
-export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, composer, bar }: ThreadScroll) {
+export function useThreadScroll({ ready, stage, continued, sent, waiting, arrivedId, composer, bar }: ThreadScroll) {
   const [away, setAway] = useState(false);
   const nearEnd = useRef(true);
   const lastScroll = useRef(0);
   const opened = useRef<string | null>(null);
   const [stuck, setStuck] = useState(false);
-  const [questionGone, setQuestionGone] = useState(false);
+  // Whether the first question has gone, and in which conversation that was measured. Until the new
+  // messages have been measured the title stays: it must not go and come back.
+  const shownStage = useRef(-1);
+  const [question, setQuestion] = useState({ stage: -1, gone: false });
+  const questionGone = question.stage !== stage || question.gone;
   // An answer that arrived while the student was reading further up.
   const [arrival, setArrival] = useState({ id: arrivedId, missed: false });
   if (arrival.id !== arrivedId) setArrival({ id: arrivedId, missed: !!arrivedId && away });
@@ -75,7 +82,8 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
     const question = document.querySelector('.assistant-thread [data-question]');
     setStuck(window.scrollY > 0 && node.getBoundingClientRect().top <= top + 0.5);
     const gone = !!question && question.getBoundingClientRect().bottom <= edge;
-    setQuestionGone(gone);
+    const of = shownStage.current;
+    setQuestion((old) => (old.stage === of && old.gone === gone ? old : { stage: of, gone }));
     setCoveredTo(gone || !takesNoRoom ? node.getBoundingClientRect().bottom : 0);
   }, [bar]);
 
@@ -128,7 +136,8 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
       height = node.offsetHeight;
       page().style.setProperty('--composer-height', `${height}px`);
       const from = lastScroll.current;
-      if (grown > 0 && nearEnd.current) window.scrollBy({ top: grown, behavior: 'instant' });
+      // Not on the empty page: there the greeting makes room (useWelcomeRoom.ts).
+      if (grown > 0 && nearEnd.current && !document.querySelector('[data-room]')) window.scrollBy({ top: grown, behavior: 'instant' });
       const now = places();
       now.forEach(({ el, y }, i) => {
         const was = before[i];
@@ -150,13 +159,14 @@ export function useThreadScroll({ ready, continued, sent, waiting, arrivedId, co
     (conversation: string) => {
       if (opened.current === conversation) return;
       opened.current = conversation;
+      shownStage.current = stage;
       if (continued) return;
-      scrollTo(page().scrollHeight, false);
+      scrollTo(conversation === NEW ? 0 : page().scrollHeight, false);
       if (arrivedId) scrollTo(topOf(arrivedId, bar), false);
       nearEnd.current = true;
       measureBar();
     },
-    [continued, arrivedId, bar, measureBar],
+    [stage, continued, arrivedId, bar, measureBar],
   );
 
   // Sending: the question and the waiting line come into view.

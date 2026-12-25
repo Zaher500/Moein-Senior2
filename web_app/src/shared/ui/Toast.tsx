@@ -238,7 +238,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
     <ToastContext.Provider value={api}>
       {children}
       {/* Live regions exist from the start so screen readers notice new toasts. */}
-      <div ref={region} className="toast-region pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:end-4 sm:w-96">
+      <div ref={region} className="toast-region pointer-events-none fixed inset-x-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] bottom-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:w-96">
         <div aria-live="polite" className="flex flex-col gap-2">
           {render(toasts.filter((t) => t.tone !== 'error'))}
         </div>

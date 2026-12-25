@@ -10,7 +10,8 @@ import { chatId, fileId, useAssistant as installAssistant, type AssistantDb } fr
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import type { Source } from './api';
-import './assistantI18n';
+import './AnswerText'; // loaded before the tests' clock starts (renderApp.tsx)
+import './assistantChunk';
 import { fileTiming } from './sendStore';
 import { isolate } from './text';
 

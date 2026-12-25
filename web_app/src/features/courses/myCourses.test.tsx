@@ -11,6 +11,7 @@ import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import { sortCourses } from './queries';
+import './coursesChunk'; // loaded before the tests' clock starts (renderApp.tsx)
 
 const t = i18n.t.bind(i18n);
 const RAG_DOWN = { error: 'Could not remove lecture content from search. Try again.' };

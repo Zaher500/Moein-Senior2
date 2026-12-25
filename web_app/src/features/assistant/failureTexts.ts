@@ -21,3 +21,10 @@ export function answerFailure(content: string): AnswerFailure | null {
   if (!text) return 'failed';
   return Object.hasOwn(SENTENCES, text) ? SENTENCES[text] : null;
 }
+
+/** What the page says in its place. */
+export const failureText = {
+  failed: 'assistant.problem.failed',
+  search: 'assistant.problem.search',
+  refused: 'assistant.problem.refused',
+} as const satisfies Record<AnswerFailure, string>;

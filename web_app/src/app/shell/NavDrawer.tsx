@@ -79,7 +79,7 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t('nav.label')}
-        className="drawer-panel absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-overlay"
+        className="drawer-panel absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-surface p-5 ps-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] shadow-overlay"
       >
         <button
           type="button"

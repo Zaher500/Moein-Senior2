@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import type { AnswerTextProps } from './AnswerText';
 import { CopyButton } from './CopyButton';
@@ -6,15 +6,30 @@ import { CopyButton } from './CopyButton';
 type AnswerText = ComponentType<AnswerTextProps>;
 /** The loaded code, used directly: a lazy component suspends once even when its code is already here. */
 let loaded: AnswerText | null = null;
-const loadAnswerText = () =>
-  import('./AnswerText').then((module) => {
-    loaded = module.default;
-    return module;
-  });
-/** If the code cannot be loaded (offline, a new release), the answer is still readable as plain text. */
-const LazyAnswerText: AnswerText = lazy(() => loadAnswerText().catch(() => ({ default: PlainText })));
-/** Fetched when the page opens, so the first answer does not wait for it. */
-export const preloadAnswerText = () => void loadAnswerText().catch(() => {});
+const waiting = new Set<() => void>();
+const loadAnswerText = async () => {
+  try {
+    loaded = (await import('./AnswerText')).default;
+  } catch {
+    // Offline, or a new release: the answer is still readable as plain text.
+    loaded ??= PlainText;
+  }
+  waiting.forEach((tell) => tell());
+  return { default: loaded };
+};
+const LazyAnswerText: AnswerText = lazy(loadAnswerText);
+/** Fetched ahead, so an answer does not wait for it. */
+export const preloadAnswerText = () => void loadAnswerText();
+
+const subscribe = (tell: () => void) => {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
+};
+/**
+ * Whether answers can be drawn at once. The page waits for this itself when it opens a conversation:
+ * behind a Suspense fallback, React keeps the messages back for 300 ms even if the code is there after 10.
+ */
+export const useAnswerTextReady = () => useSyncExternalStore(subscribe, () => loaded !== null);
 
 function PlainText({ text, growing }: AnswerTextProps) {
   return (

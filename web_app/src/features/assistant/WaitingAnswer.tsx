@@ -76,7 +76,8 @@ export function WaitingAnswer({ sentAt, phase, files = [], percent = 0, offline 
     <div className="waiting-enter flex items-start gap-2 sm:gap-3">
       <MoeinAvatar breathing className={avatarOnPhones} />
       <div className="min-w-0 sm:pt-1">
-        <p role="status" className="flex flex-col text-body-lg text-on-surface">
+        {/* Not atomic: a new line is read alone, not the first one with it again. */}
+        <p role="status" aria-atomic="false" className="flex flex-col text-body-lg text-on-surface">
           <span key={title} className={cn(files.length > 0 && 'answer-arrive')}>
             {title.slice(0, lastWord)}
             {/* On a small phone the line can wrap: the dots stay beside the last word. */}

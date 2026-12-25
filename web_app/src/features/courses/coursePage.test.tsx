@@ -12,6 +12,7 @@ import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import type { CourseLecture } from './api';
 import { MAX_LECTURE_FILE_BYTES } from './limits';
+import './coursesChunk'; // loaded before the tests' clock starts (renderApp.tsx)
 
 const t = i18n.t.bind(i18n);
 const RAG_DOWN = { error: 'Could not remove lecture content from search. Try again.' };

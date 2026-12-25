@@ -123,6 +123,8 @@ function QuotaLine({ left, resetsAt }: { left: number; resetsAt: number }) {
   );
 }
 
+const SIZES_ITSELF = typeof CSS !== 'undefined' && !!CSS.supports?.('field-sizing', 'content');
+
 /** The question box. The text is never cut: when it is too long, it says why it cannot be sent. */
 export function Composer({ value, onChange, onSend, blockedReason, ready, refusal, files, notes, lost, onFiles, onRemoveFile, onDismissNotes, quota, boxRef, ref }: ComposerProps) {
   const { t } = useTranslation();
@@ -145,10 +147,11 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
 
   const box = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(boxRef, () => box.current!, []);
-  // Grows with the text (up to max-h, then it scrolls).
+  // Grows with the text (up to max-h, then it scrolls). Most browsers do it themselves (field-sizing);
+  // by hand every letter lays out the whole conversation once more.
   useLayoutEffect(() => {
     const node = box.current;
-    if (!node) return;
+    if (!node || SIZES_ITSELF) return;
     node.style.height = 'auto';
     node.style.height = `${node.scrollHeight}px`;
   }, [value]);
@@ -170,7 +173,7 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
   };
 
   return (
-    <div ref={ref} data-composer="" className="composer sticky bottom-0 z-10 -mx-4 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-6">
+    <div ref={ref} data-composer="" className="composer sticky z-10 -mx-4 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-6">
       {refusal && (until === undefined || mustWait) && <Notice key={until} refusal={refusal} secondsLeft={mustWait ? secondsUntil(until, now) : 0} />}
       {(notes.length > 0 || lost) && <FileNotice key={notes.map((n) => n.name).join()} notes={notes} lost={lost} onChoose={choose} onDismiss={onDismissNotes} />}
       <FileTray files={files} onRemove={remove} />
@@ -216,7 +219,7 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
           onCompositionStart={() => (composing.current = true)}
           onCompositionEnd={() => (composing.current = false)}
           onKeyDown={onKeyDown}
-          className="max-h-44 min-h-11 scrollbar-quiet min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
+          className="field-sizing-content max-h-44 min-h-11 scrollbar-quiet min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
         />
         {/* aria-disabled, not disabled: keyboard focus stays on it after sending. */}
         <button

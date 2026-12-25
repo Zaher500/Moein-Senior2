@@ -63,21 +63,24 @@ let arrivals = 0;
 
 function leave(copy: HTMLElement, replaced: boolean) {
   document.body.append(copy);
-  const to = (opacity: number) =>
-    copy.animate([{ opacity: getComputedStyle(copy).opacity }, { opacity }], { duration: MOTION_STATE_MS, easing: EASE_ENTER, fill: 'forwards' });
+  const to = (from: number, opacity: number) => copy.animate([{ opacity: from }, { opacity }], { duration: MOTION_STATE_MS, easing: EASE_ENTER, fill: 'forwards' });
+  let dimmedAt = 0;
+  /** From the clock, not from getComputedStyle: while the page is busy with the new messages that still says 1, and the copy would flash. */
+  const shown = () => (dimmedAt === 0 ? 1 : DIMMED + (1 - DIMMED) * Math.max(0, 1 - (performance.now() - dimmedAt) / MOTION_STATE_MS) ** 3);
   let going = false;
   const go = () => {
     if (going) return;
     going = true;
     if (release === go) release = null;
     const remove = () => copy.remove();
-    to(0).finished.then(remove, remove);
+    to(shown(), 0).finished.then(remove, remove);
     window.setTimeout(remove, MOTION_STATE_MS + 500); // a background tab may never finish it
   };
   if (replaced) return go();
   release?.();
   release = go;
-  to(DIMMED);
+  dimmedAt = performance.now();
+  to(1, DIMMED);
   window.setTimeout(go, HOLD_MS);
 }
 

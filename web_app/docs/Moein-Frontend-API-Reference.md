@@ -149,6 +149,9 @@ Models: Session `{session_id, student_id, title (≤255, default "New Chat"), cr
 **Claude message extras:**
 - `sources`: attachments first `{type:"attachment", attachment_id, original_name}`, then course passages `{type:"course", ref (the [n] in the text), lecture_name, course_name, chunk_id, lecture_id, course_id, chunk_index}` (names may be null). Render `[n]` in the text as chips linked to the matching `ref` (numbering restarts in every answer). Saved on the message, so history shows them too. **The list is everything Claude was given, not what it cited**: all ready attachments and every passage found. Attachments have no `ref`: the text cites them by name, e.g. `(lec3.pdf, page 7)`.
 - `warnings`: `course_search_unavailable`, `answer_truncated`, `refused` (text: `Sorry, I can't help with that request.`), `lecture_names_unavailable`. **Only in the send response**: not saved, so the history does not have them.
+  - `course_search_unavailable`: **at least one** lecture search of this answer failed. Another one may have found passages (then `sources` has `course` entries), and earlier answers of the conversation are given to Claude too. Don't say "not based on your lectures" unless it is the first answer and has no course source.
+  - `lecture_names_unavailable`: at least one course source has no `lecture_name`. The answer and its `[n]` are still valid.
+  - `answer_truncated`: the answer hit the output limit and stops in the middle.
 - `quota`: `{limit, used, remaining, resets_at}` (1,000,000 price-weighted units/day, resets midnight Asia/Damascus; `limit/remaining` null if off; **the whole object is null if it could not be read**). `used` can exceed `limit`. Only in a Claude send response and in the 429 below: there is no endpoint to read it.
 
 **Claude message errors** (nothing saved → the client can resend the same text):

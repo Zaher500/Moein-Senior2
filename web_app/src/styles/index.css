@@ -116,8 +116,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* viewport-fit=cover (index.html): the page itself keeps clear of a notch at the sides. */
   body {
     min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   /* One focus style for every interactive control (keyboard focus only). */
@@ -314,8 +317,21 @@ dialog[open]::backdrop {
    the composer to the bottom, the list of conversations beside them. The page takes the shell's
    bottom padding away, so the composer sits at the same place at every scroll position. */
 .assistant-page {
-  --bar-top: 4.3125rem;
-  min-height: calc(100dvh - var(--bar-top) - 1.5rem);
+  --header: 4.3125rem;
+  --bar-top: var(--header);
+  min-height: calc(100dvh - var(--header) - 1.5rem);
+}
+/* A phone on its side, or with its keyboard open: the header scrolls away, for room to read. */
+@media (height < 30rem) {
+  .assistant-page {
+    --bar-top: 0px;
+  }
+  [data-room] > :first-child > :first-child {
+    display: none;
+  }
+  html:has(.assistant-page) header:has(+ main) {
+    position: static;
+  }
 }
 .assistant-bar {
   top: var(--bar-top);
@@ -334,14 +350,14 @@ dialog[open]::backdrop {
 }
 @media (width >= 64rem) {
   .assistant-page {
-    min-height: calc(100dvh - var(--bar-top) - 2rem);
+    min-height: calc(100dvh - var(--header) - 2rem);
   }
 }
 html:has(.assistant-page) main {
   padding-bottom: 0;
 }
 html:has([data-composer]) .toast-region {
-  bottom: calc(var(--composer-height, 6rem) + 0.5rem);
+  bottom: calc(var(--composer-height, 6rem) + var(--keyboard, 0px) + 0.5rem);
 }
 /* Room for the toasts at the end of the thread (--toast-space includes what is under them). */
 .assistant-thread {
@@ -351,6 +367,37 @@ html:has([data-composer]) .toast-region {
 .composer {
   background: linear-gradient(to top, var(--color-background) calc(100% - 1rem), transparent);
   padding-top: 1rem;
+}
+.composer {
+  bottom: var(--keyboard, 0px);
+}
+/* The starters and the mark go before the greeting glides through their place, and come back after it. */
+[data-room],
+[data-room] > :last-child,
+[data-room] > :first-child > :first-child {
+  transition: opacity var(--motion-state), visibility var(--motion-state);
+}
+[data-room] > :last-child,
+[data-room] > :first-child > :first-child {
+  transition-delay: 100ms;
+}
+/* The greeting beside files or a notice on a small screen (useWelcomeRoom.ts). What goes fades where
+   it was, out of the way; it keeps its size, to be measured. */
+.assistant-thread:has([data-room]) {
+  overflow-y: clip;
+}
+:is([data-room='less'], [data-room='least'], [data-room='none']) > :last-child,
+:is([data-room='least'], [data-room='none']) > :first-child > :first-child {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+  transition-duration: 50ms;
+  transition-delay: 0s;
+}
+/* Still there for screen readers. */
+[data-room='none'] {
+  position: absolute;
+  opacity: 0;
 }
 .composer ::placeholder {
   opacity: 1;
@@ -378,6 +425,21 @@ html:has([data-composer]) .toast-region {
   top: calc(var(--bar-top) + 0.5rem);
   height: calc(100dvh - var(--bar-top) - 1rem);
   max-height: calc(100% - 0.5rem);
+}
+
+/* Fingers need 44 px, whatever a small button looks like. */
+@media (pointer: coarse) {
+  :is(header, dialog, .toast-region, .assistant-page) :is(button, a[href]):not(.source-chip, .absolute, p a) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: min(0px, 50% - 22px);
+    }
+  }
+  html button.source-chip::before {
+    inset: -0.75rem -0.25rem;
+  }
 }
 
 /* The number of a source: in the text a button, and beside the lecture's name below it. */

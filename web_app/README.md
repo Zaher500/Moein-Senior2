@@ -46,6 +46,7 @@ The dev server and `vite preview` proxy `/api`, `/stt` and `/health` to the gate
 | `VITE_API_BASE_URL` | the browser bundle | empty | Base URL for API calls. Empty means same origin (dev and preview go through the proxy). Set it for a deployment where the gateway lives elsewhere. |
 | `CHROME_PATH` | `scripts/lighthouse.mjs` | Playwright's Chromium | The Chrome that Lighthouse runs. |
 | `LHCI_RUNS` | `scripts/lighthouse.mjs` | 3 | Lighthouse runs per page. |
+| `LHCI_PAGES` | `scripts/lighthouse.mjs` | all | Only these pages, for example `assistant,conversation`. |
 
 Only `VITE_*` variables reach the browser. Never put secrets in them.
 
@@ -61,7 +62,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -122,6 +123,7 @@ web_app/
 
 ### Logo
 - In the app: `Logo` (sidebar and drawer), built on `LogoMark` (one colour, follows the text colour). Browser tab: `public/favicon.svg`, white on the green tile.
+- `LogoMark` is plain shapes on purpose. With SVG masks, Chrome gave every part of every mark its own layer: in a long conversation the tile was there some frames before the drawing.
 - The full-colour emblem (`src/assets/moein-emblem.webp`) is only for the sign-in pages (`AuthLayout`). It is decorative there: the name is real text under it.
 
 ### API calls and errors
@@ -173,6 +175,7 @@ web_app/
 - **Unit and integration** (`npm test`): Vitest + Testing Library + MSW.
   - Requests without a handler fail the test.
   - `renderApp(path, { token })` renders the real routes and providers.
+  - A page's test file imports that page's lazy code (`import './assistantChunk'`), so it loads before the tests' time limits start. Otherwise the first test pays for it, and can run out of time on a busy machine.
   - Tests live next to the code (`*.test.ts(x)`).
 - **End-to-end** (`npm run e2e`): Playwright on the production build (`vite preview`, port 4174).
   - The API is mocked inside the browser (`e2e/support.ts`), and any call without a mock fails the test.
@@ -182,26 +185,29 @@ web_app/
   - Playwright output goes to `test-results/e2e/` (emptied on every run); the rest of `test-results/` is left alone.
   - Assistant (`assistant.spec.ts`): ask, wait, read, reload, delete and undo in both languages; a mixed Arabic/English answer; what scrolls and what must not; lost questions with a moved clock; the motion between conversations, read frame by frame; 320 and 375 px; reduced motion; its own axe checks.
   - Assistant files and sources (`assistantFiles.spec.ts`): add, paste, drop, remove and send; a connection lost before and after the file has left (a small local server that hangs up); reload, logout and another conversation during an upload; source chips, card, sheet and Copy; the daily limit; axe.
+  - Assistant on phones, by keyboard and with a screen reader (`assistantPhone.spec.ts`): the screen keyboard, notches, landscape, 320 px, 200% zoom, 44 px touch areas; the whole way with the keyboard only; what is announced, and that it is said once; what loads when; axe on the states the other specs don't open.
+  - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page and a lecture page (READY, real two-page PDF, Markdown summary) on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant` and a conversation with a Markdown answer, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
   - **The lecture page asserts performance ≥ 85 and CLS 0** (at most 0.0009, which Lighthouse shows as 0.000). Its largest element is now the summary text itself instead of the title, so LCP measures the real content, which needs its own request, the Markdown code and the Arabic fonts. Bringing it back to 90 is listed under known limitations.
+  - **An open conversation asserts performance ≥ 85** (it measures 85, LCP about 4.3 s). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). The same page with a plain-text answer measures 88. `/assistant` itself stays at 90 (it measures 93). Bringing both pages back to 90 is for card 7.
   - The logged-in pages are measured in Arabic: each run starts Chrome on a fresh profile that already holds a test token, and Lighthouse attaches to it. A local mock gateway in the script answers `/api/me/`, the course and lecture lists, the summary and the PDF.
   - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (assistant, checkpoint B) | Limit |
+  | Budget | Measured (assistant, checkpoint C) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 153.5 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 215.4 kB | 220 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 153.8 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 217.2 kB | 220 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 24.7 kB | 27 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.1 kB | 27 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.3 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 13.3 kB | 14 kB |
+  | CSS | 13.6 kB | 14 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -271,6 +277,7 @@ web_app/
   - A Summarizer job that fails never reaches Course: such a lecture stays Processing and shows as late ("Delayed", with "Upload again") after 10 minutes. FAILED comes only from Course itself (extraction failed, or the text couldn't be sent).
   - Course checks summary readiness on a hard-coded ngrok URL, so status checks depend on that tunnel being up.
   - Rename: the backend doesn't trim names or check their length; the app does both.
+  - **An open conversation scores 85 in Lighthouse, not 90** (see Testing). To do in card 7, with the lecture page.
   - **Lecture page performance is 85–90, not 90** (Lighthouse mobile median 87, 5 runs; LCP about 4.0 s on the first summary paragraph). To do in the final performance pass (card 7). Measured so far:
     - Loading the Markdown code in parallel with the lecture list (deep link): 87 → 85. Removed.
     - Line height 1.65 instead of 1.75: LCP about 300 ms shorter, score unchanged (85). Kept 1.75.
@@ -311,4 +318,13 @@ web_app/
   - which question a file came with is known in this tab only. The answer's own "Your files" line comes from the backend.
 - **Sources** (`citations.ts`, `Sources.tsx`, loaded with the Markdown code by `AnswerText.tsx`). A `[n]` becomes a chip only when the answer has a source with that number, never in code. The lectures below are listed by their numbers, in the page's direction. The card asks for the lecture's present name; a lecture missing from that reply was deleted.
 - **Daily limit.** Shown only in a conversation whose answers returned it, and only until its reset time.
+- **Phones.**
+  - Enter makes a new line where the main pointer is a finger, and sends elsewhere (Shift+Enter makes a line there).
+  - The composer and the toasts stay above the screen keyboard. Chrome shrinks the page itself (`interactive-widget` in `index.html`); Safari does not, so `shared/lib/keyboard.ts` measures what the keyboard covers and sets `--keyboard`. A pinch zoom does not count as a keyboard.
+  - `viewport-fit=cover` with `env(safe-area-inset-*)` keeps everything clear of notches and the home bar. On a low screen (landscape) the header scrolls away.
+  - Touch areas are at least 44 px, also where the button looks smaller. A source number inside a line gets as much as its line allows.
+  - The empty page never shows a cut greeting: when files, a warning or the keyboard take its room, the starters go first, then the mark, then the greeting (`useWelcomeRoom.ts`).
+- **Screen readers.** One polite line says what arrived, another what happened to the files; refusals are alerts. The clock and the moving dots of the waiting line are silent. When a button that had the focus goes away, the focus moves to what took its place.
+- **Long conversations.** The last 20 messages are drawn first and the older ones after them, without moving the page. Rows are memoized, and the browser sizes the message box itself (`field-sizing`; by script in browsers without it), so a letter does not lay out the whole conversation again. With 200 messages on a 4× slowed CPU a letter takes about 45 ms.
+- **What loads when.** A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text.
 - **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.

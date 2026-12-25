@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, startTransition, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
 import { dirOf } from '../../shared/lib/textDirection';
@@ -6,26 +6,20 @@ import { Button } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { AnswerView } from './AnswerView';
 import type { ChatMessage } from './api';
-import { answerFailure, type AnswerFailure } from './failureTexts';
+import { answerFailure, failureText } from './failureTexts';
 import { FileCard } from './FileCard';
 import { canRetry, type ChatFile } from './files';
-import { nameOf } from './Composer';
+import { isTouch, nameOf } from './Composer';
 import { avatarOnPhones, MoeinAvatar } from './MoeinAvatar';
 import { isActive, sendStore, type PendingSend } from './sendStore';
 import { backToComposer, flyFromComposer, useStageMotion } from './stageMotion';
 import { WaitingAnswer } from './WaitingAnswer';
 
-const failureText = {
-  failed: 'assistant.problem.failed',
-  search: 'assistant.problem.search',
-  refused: 'assistant.problem.refused',
-} as const satisfies Record<AnswerFailure, string>;
-
 interface ThreadProps {
   conversationId: string;
   messages: readonly ChatMessage[];
   pending: PendingSend | undefined;
-  /** "Ask again": the question goes to the composer. */
+  /** "Ask again": the question goes to the composer. The same function every time (the rows are memoized). */
   onAskAgain: (question: string) => void;
   onEdit: () => void;
   /** Another file in place of the one that failed: the question goes back to the box, and the file picker opens. */
@@ -56,43 +50,36 @@ export function Thread({ conversationId, messages, pending, onAskAgain, onEdit, 
   const list = useRef<HTMLOListElement>(null);
   // A new conversation has only the question that is moving in.
   useStageMotion(list, enter && messages.length > 0);
-  // The pencil: like "Edit question", it puts the text in the box. "Check again" has the arrows.
-  const askAgain = (question: string) => (
-    <Button variant="secondary" size="sm" icon="edit" onClick={() => onAskAgain(question)}>
-      {t('assistant.problem.askAgain')}
-    </Button>
-  );
+  const from = useOlderLater(list, messages.length);
+  const askAgain = (question: string) => <AskAgain question={question} onAskAgain={onAskAgain} />;
 
   return (
     <ol ref={list} aria-label={t('assistant.thread.label')} className="flex flex-col gap-6">
-      {messages.map((message, i) => {
+      {messages.slice(from).map((message, n) => {
+        const i = from + n;
+        const id = message.message_id;
         if (message.role === 'user') {
-          // Never answered, and the conversation went on (the last question's state comes from `pending`).
-          const skipped = i < messages.length - 1 && messages[i + 1].role === 'user';
           return (
-            <li key={message.message_id} data-piece="" className="flex flex-col gap-3">
-              <Question text={message.content} files={pending?.questionId === message.message_id ? pending.files : sendStore.filesOf(message.message_id)} />
-              {skipped && <Problem actions={askAgain(message.content)}>{t('assistant.problem.noAnswer')}</Problem>}
-            </li>
+            <QuestionRow
+              key={id}
+              text={message.content}
+              files={pending?.questionId === id ? pending.files : sendStore.filesOf(id)}
+              // Never answered, and the conversation went on (the last question's state comes from `pending`).
+              skipped={i < messages.length - 1 && messages[i + 1].role === 'user'}
+              onAskAgain={onAskAgain}
+            />
           );
         }
-        const failure = answerFailure(message.content);
-        const question = messages.slice(0, i).filter((m) => m.role === 'user').at(-1)?.content;
-        const arrived = sendStore.hasArrived(message.message_id);
         return (
-          <li key={message.message_id} data-piece="" data-answer={message.message_id}>
-            {failure ? (
-              <div className={cn(arrived && 'answer-arrive')}>
-                <Problem actions={question && askAgain(question)}>{t(failureText[failure])}</Problem>
-              </div>
-            ) : (
-              <Answer arrived={arrived}>
-                <AnswerView text={message.content} sources={message.sources} arrived={arrived} />
-                {sendStore.searchFailed(message.message_id) && <Note>{t(restsOnLectures(messages, i) ? 'assistant.problem.searchPart' : 'assistant.problem.searchNone')}</Note>}
-                {sendStore.isTruncated(message.message_id) && <Note>{t('assistant.problem.truncated')}</Note>}
-              </Answer>
-            )}
-          </li>
+          <AnswerRow
+            key={id}
+            message={message}
+            question={messages.slice(0, i).filter((m) => m.role === 'user').at(-1)?.content}
+            arrived={sendStore.hasArrived(id)}
+            truncated={sendStore.isTruncated(id)}
+            search={!sendStore.searchFailed(id) ? undefined : restsOnLectures(messages, i) ? 'searchPart' : 'searchNone'}
+            onAskAgain={onAskAgain}
+          />
         );
       })}
 
@@ -100,7 +87,7 @@ export function Thread({ conversationId, messages, pending, onAskAgain, onEdit, 
         <PendingQuestion conversationId={conversationId} pending={pending} />
       )}
       {pending && (
-        <li key="outcome" data-piece="">
+        <Outcome key="outcome" phase={pending.phase}>
           {isActive(pending) ? (
             <WaitingAnswer {...pending} />
           ) : pending.phase === 'fileProblem' || pending.phase === 'stuck' ? (
@@ -108,9 +95,125 @@ export function Thread({ conversationId, messages, pending, onAskAgain, onEdit, 
           ) : (
             <Unfinished id={conversationId} pending={pending} askAgain={askAgain(pending.content)} onEdit={onEdit} />
           )}
-        </li>
+        </Outcome>
       )}
     </ol>
+  );
+}
+
+/**
+ * What is happening with the question. A button that was pressed here goes away with its notice: the
+ * keyboard's place stays on this row, and goes to the message box when the row ends.
+ */
+function Outcome({ phase, children }: { phase: string; children: ReactNode }) {
+  const row = useRef<HTMLLIElement>(null);
+  const inside = useRef(false);
+  const lost = () => inside.current && document.activeElement === document.body;
+  useLayoutEffect(() => {
+    if (lost()) row.current?.focus({ preventScroll: true });
+  }, [phase]);
+  useLayoutEffect(
+    () => () =>
+      queueMicrotask(() => {
+        if (lost() && !isTouch()) document.querySelector<HTMLElement>('[data-composer] textarea')?.focus({ preventScroll: true });
+      }),
+    [],
+  );
+  return (
+    <li
+      ref={row}
+      data-piece=""
+      tabIndex={-1}
+      className="rounded-md"
+      onFocus={() => (inside.current = true)}
+      onBlur={(event) => {
+        // Without a next element the focus was lost, not moved.
+        if (event.relatedTarget) inside.current = false;
+      }}
+    >
+      {children}
+    </li>
+  );
+}
+
+/** Drawn at once; the rest of a long conversation comes a moment later, above them. */
+const FIRST_DRAWN = 20;
+
+/** The index of the first message to draw. The page does not move when the older ones come. */
+function useOlderLater(list: RefObject<HTMLOListElement | null>, count: number): number {
+  const [all, setAll] = useState(count <= 2 * FIRST_DRAWN);
+  const [first] = useState(all ? 0 : count - FIRST_DRAWN);
+  const anchor = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (all) {
+      // Its place in the list was the top: how far down it is now is how much came above it.
+      const added = anchor.current ? anchor.current.offsetTop - list.current!.offsetTop : 0;
+      if (added > 0) window.scrollTo({ top: window.scrollY + added, behavior: 'instant' });
+      anchor.current = null;
+      page().style.overflowAnchor = '';
+      return;
+    }
+    anchor.current = list.current!.firstElementChild as HTMLElement;
+    page().style.overflowAnchor = 'none'; // the browser must not do it too
+    const id = setTimeout(() => startTransition(() => setAll(true)), OLDER_AFTER_MS);
+    return () => {
+      clearTimeout(id);
+      page().style.overflowAnchor = '';
+    };
+  }, [all, list]);
+  return all ? 0 : first;
+}
+/** Once the messages have come in (stageMotion.ts). */
+const OLDER_AFTER_MS = 350;
+const page = () => document.documentElement;
+
+// Rows are drawn again only when something about them changed: typing must not touch 200 messages.
+
+const QuestionRow = memo(function QuestionRow({ text, files, skipped, onAskAgain }: { text: string; files?: readonly ChatFile[]; skipped: boolean; onAskAgain: (question: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <li data-piece="" className="flex flex-col gap-3">
+      <Question text={text} files={files} />
+      {skipped && <Problem actions={<AskAgain question={text} onAskAgain={onAskAgain} />}>{t('assistant.problem.noAnswer')}</Problem>}
+    </li>
+  );
+});
+
+interface AnswerRowProps {
+  message: ChatMessage;
+  question?: string;
+  arrived: boolean;
+  truncated: boolean;
+  search?: 'searchPart' | 'searchNone';
+  onAskAgain: (question: string) => void;
+}
+const AnswerRow = memo(function AnswerRow({ message, question, arrived, truncated, search, onAskAgain }: AnswerRowProps) {
+  const { t } = useTranslation();
+  const failure = answerFailure(message.content);
+  return (
+    <li data-piece="" data-answer={message.message_id}>
+      {failure ? (
+        <div className={cn(arrived && 'answer-arrive')}>
+          <Problem actions={question && <AskAgain question={question} onAskAgain={onAskAgain} />}>{t(failureText[failure])}</Problem>
+        </div>
+      ) : (
+        <Answer arrived={arrived}>
+          <AnswerView text={message.content} sources={message.sources} arrived={arrived} />
+          {search && <Note>{t(`assistant.problem.${search}`)}</Note>}
+          {truncated && <Note>{t('assistant.problem.truncated')}</Note>}
+        </Answer>
+      )}
+    </li>
+  );
+});
+
+/** The pencil: like "Edit question", it puts the text in the box. "Check again" has the arrows. */
+function AskAgain({ question, onAskAgain }: { question: string; onAskAgain: (question: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button variant="secondary" size="sm" icon="edit" onClick={() => onAskAgain(question)}>
+      {t('assistant.problem.askAgain')}
+    </Button>
   );
 }
 

@@ -9,6 +9,7 @@ import { makeCourse, seedCourses } from '../../test/msw/courses';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
+import './coursesChunk'; // loaded before the tests' clock starts (renderApp.tsx)
 
 // MSW sends the whole body and the answer together, so "the file was sent, no answer yet" cannot
 // be reached through it. Here the upload call is replaced and the test says when the body is sent.

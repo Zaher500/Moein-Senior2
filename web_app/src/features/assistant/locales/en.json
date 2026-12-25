@@ -111,6 +111,8 @@
       "add": "Add a file",
       "label": "Files for your question",
       "remove": "Remove {{name}}",
+      "added": "Added: {{names}}",
+      "removed": "Removed: {{name}}",
       "inside": "In this conversation",
       "drop": "Drop the file here",
       "dropHint": "PDF or image, up to 15 MB",

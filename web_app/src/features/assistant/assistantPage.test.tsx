@@ -8,7 +8,8 @@ import { makeToken } from '../../test/fixtures';
 import { chatId, useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
-import './assistantI18n';
+import './AnswerText'; // loaded before the tests' clock starts (renderApp.tsx)
+import './assistantChunk';
 import { groupByDay } from './queries';
 import { sendStore, sendTiming } from './sendStore';
 import { isolate } from './text';

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import i18n from '../../i18n';
@@ -8,6 +8,7 @@ import { isApiError } from '../../shared/api/errors';
 import { describeError } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
 import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
+import { followKeyboard } from '../../shared/lib/keyboard';
 import { cn } from '../../shared/lib/cn';
 import { MOTION_STATE_MS, prefersReducedMotion } from '../../shared/lib/motion';
 import { isUuid } from '../../shared/lib/uuid';
@@ -22,21 +23,25 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import { useUndoDelete } from '../../shared/undo/useUndoDelete';
 import { useSession } from '../auth/session';
-import { preloadAnswerText } from './AnswerView';
+import { preloadAnswerText, useAnswerTextReady } from './AnswerView';
 import type { Conversation } from './api';
-import { Composer, isTouch } from './Composer';
+import { Composer, isTouch, nameOf } from './Composer';
 import { conversationDeletes, type DeletedConversation } from './conversationDeletes';
 import { ConversationList } from './ConversationList';
 import { titleOf, useConversation, useConversations } from './queries';
 import { blocksSending, isActive, NEW, sendStore } from './sendStore';
 import { useStageMotion, useTitleMotion } from './stageMotion';
+import { answerFailure, failureText } from './failureTexts';
 import { isolate, shorten } from './text';
 import { Thread } from './Thread';
 import { useLateSkeleton } from './useLateSkeleton';
 import { useFileIntake } from './useFileIntake';
 import { useThreadScroll } from './useThreadScroll';
+import { useWelcomeRoom } from './useWelcomeRoom';
 
 const NEW_URL = '/assistant';
+/** After the greeting is on screen, and long before a first question can be written and answered. */
+const ANSWER_CODE_AFTER_MS = 1500;
 const urlOf = (id: string) => (id === NEW ? NEW_URL : `${NEW_URL}/${id}`);
 
 /**
@@ -63,12 +68,6 @@ export function AssistantPage() {
   // The conversation this page has just created, until its URL is there.
   const [createdId, setCreatedId] = useState<string | null>(null);
   const pending = sendStore.pending(current) ?? (isNew && createdId ? sendStore.pending(createdId) : undefined);
-  const missing = !validId || (isApiError(query.error) && query.error.status === 404);
-  const detail = isNew || missing ? undefined : query.data;
-  const messages = detail?.messages ?? [];
-  const open = !missing && !deleting && (isNew || !!detail);
-  const loading = !missing && !deleting && !open && !query.isError;
-
   // What is on screen. Another conversation is a new stage; one that this page has just created
   // continues the stage of the new conversation (its first question is already there).
   const [stage, setStage] = useState({ id: current, key: 0, continued: false });
@@ -77,6 +76,16 @@ export function AssistantPage() {
     setStage({ id: current, key: continued ? stage.key : stage.key + 1, continued });
     if (createdId !== null) setCreatedId(null);
   }
+
+  const missing = !validId || (isApiError(query.error) && query.error.status === 404);
+  const detail = isNew || missing ? undefined : query.data;
+  const messages = detail?.messages ?? [];
+  // Only when a conversation is opened: one that is already on screen never goes back to loading.
+  const codeReady = useAnswerTextReady();
+  const waitsForCode = !codeReady && !isNew && !pending && messages.length > 0 && !stage.continued;
+  const open = !missing && !deleting && (isNew || (!!detail && !waitsForCode));
+  const loading = !missing && !deleting && !open && !query.isError;
+
   const [hadContent] = useState(open);
   const enter = stage.key > 0 || !hadContent;
   const skeleton = useLateSkeleton(loading, stage.key);
@@ -90,7 +99,13 @@ export function AssistantPage() {
   const bar = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLDivElement>(null);
 
-  useEffect(preloadAnswerText, []);
+  // The code that draws answers. The greeting does not need it, so there it comes a little later.
+  const greeting = isNew && !pending;
+  useEffect(() => {
+    const timer = window.setTimeout(preloadAnswerText, greeting ? ANSWER_CODE_AFTER_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, [greeting]);
+  useEffect(followKeyboard, []);
   useEffect(
     () =>
       sendStore.connect({
@@ -132,7 +147,8 @@ export function AssistantPage() {
 
   const last = messages.at(-1);
   const arrivedId = !pending && last && sendStore.hasArrived(last.message_id) ? last.message_id : undefined;
-  const scroll = useThreadScroll({ ready: open || loading, continued: stage.continued, sent: pending?.token, waiting: isActive(pending), arrivedId, composer, bar });
+  const failure = arrivedId && last ? answerFailure(last.content) : null;
+  const scroll = useThreadScroll({ ready: open || loading, stage: stage.key, continued: stage.continued, sent: pending?.token, waiting: isActive(pending), arrivedId, composer, bar });
 
   const send = () => {
     const text = sendStore.draft(current);
@@ -142,7 +158,7 @@ export function AssistantPage() {
       void navigate(urlOf(id), { replace: true, flushSync: true });
     });
   };
-  const fill = (change: () => void) => {
+  const fill = useCallback((change: () => void) => {
     change();
     // After React has put the text in the box: the caret goes to its end.
     requestAnimationFrame(() => {
@@ -150,10 +166,13 @@ export function AssistantPage() {
       node?.focus({ preventScroll: true });
       node?.setSelectionRange(node.value.length, node.value.length);
     });
-  };
+  }, []);
+  const onAskAgain = useCallback((question: string) => fill(() => sendStore.giveBack(current, question)), [current, fill]);
 
+  /** For screen readers: what just happened to the files beside the box (what was refused is an alert of its own). */
+  const [said, setSaid] = useState('');
   const addFiles = (files: File[]) => {
-    void sendStore.addFiles(current, files);
+    void sendStore.addFiles(current, files).then((names) => setSaid(names.length > 0 ? t('assistant.files.added', { names: names.map(nameOf).join(' · ') }) : ''));
     if (!isTouch()) box.current?.focus({ preventScroll: true });
   };
   const dropping = useFileIntake(open, t('assistant.files.pasted'), addFiles);
@@ -235,7 +254,7 @@ export function AssistantPage() {
           conversationId={current}
           messages={messages}
           pending={pending}
-          onAskAgain={(question) => fill(() => sendStore.giveBack(current, question))}
+          onAskAgain={onAskAgain}
           onEdit={() => fill(() => sendStore.edit(current))}
           onOtherFile={onOtherFile}
           onStartOver={onStartOver}
@@ -261,7 +280,6 @@ export function AssistantPage() {
     );
   } else content = <ThreadLoading visible={skeleton} />;
 
-  const welcome = isNew && !pending;
   // The title is the first question: shown once that has scrolled away. Always there for screen readers.
   const titleShown = (open || loading) && (scroll.questionGone || (messages.length === 0 && !pending));
   return (
@@ -293,7 +311,7 @@ export function AssistantPage() {
             scroll.stuck ? 'border-outline-variant' : 'border-transparent',
             !titleShown && 'wide:pointer-events-none wide:opacity-0',
             // The new conversation has its own heading; the bar is only for the two buttons.
-            (welcome || missing || deleting) && 'wide:hidden',
+            (greeting || missing || deleting) && 'wide:hidden',
           )}
         >
           <button
@@ -305,7 +323,7 @@ export function AssistantPage() {
             <Icon name="forum" size={18} />
             {t('assistant.conversations')}
           </button>
-          {welcome || missing || deleting ? (
+          {greeting || missing || deleting ? (
             <span className="flex-1" />
           ) : (
             <h2 ref={title} tabIndex={-1} className={cn(
@@ -325,12 +343,12 @@ export function AssistantPage() {
           </Link>
         </div>
 
-        <div className={cn('assistant-thread flex flex-1 flex-col', welcome ? 'justify-center' : 'pt-4 wide:pt-0')}>{content}</div>
+        <div className={cn('assistant-thread flex flex-1 flex-col', greeting ? 'justify-center' : 'pt-4 wide:pt-0')}>{content}</div>
 
         {(open || loading) && (
           <>
-            <div className="pointer-events-none sticky bottom-[calc(var(--composer-height,6rem)+0.5rem)] z-10 flex h-0 justify-center">
-              {scroll.away && (
+            <div className="pointer-events-none sticky bottom-[calc(var(--composer-height,6rem)+var(--keyboard,0px)+0.5rem)] z-10 flex h-0 justify-center">
+              {scroll.away && !greeting && (
                 <Button
                   variant={scroll.missed ? 'primary' : 'secondary'}
                   size="sm"
@@ -354,7 +372,10 @@ export function AssistantPage() {
               notes={sendStore.notes(current)}
               lost={sendStore.lost(current)}
               onFiles={addFiles}
-              onRemoveFile={(key) => sendStore.removeFile(current, key)}
+              onRemoveFile={(key) => {
+                setSaid(t('assistant.files.removed', { name: nameOf(sendStore.tray(current).find((f) => f.key === key)?.name ?? '') }));
+                sendStore.removeFile(current, key);
+              }}
               onDismissNotes={() => sendStore.dismissNotes(current)}
               quota={sendStore.quota(current)}
               blockedReason={
@@ -366,7 +387,10 @@ export function AssistantPage() {
       </div>
 
       <p aria-live="polite" className="sr-only">
-        {arrivedId ? t('assistant.thread.arrived') : ''}
+        {arrivedId ? t(failure ? failureText[failure] : 'assistant.thread.arrived') : ''}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {said}
       </p>
 
       {panelOpen && (
@@ -399,6 +423,7 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => onShown(NEW), [onShown]);
+  useWelcomeRoom(root);
   useStageMotion(root, enter);
   const username = useSession()?.claims.username ?? '';
   const start = (starter: string) => {
@@ -407,7 +432,7 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
     onStart(untouched ? starter : starter + draft);
   };
   return (
-    <div ref={root} className="flex flex-col items-center gap-6 py-3 text-center sm:gap-8 sm:py-8">
+    <div ref={root} data-room="all" className="relative flex flex-col items-center gap-6 py-3 text-center sm:gap-8 sm:py-8">
       <div data-piece="" className="flex flex-col items-center gap-3 sm:gap-4">
         <span aria-hidden="true" className="rounded-[1.75rem] bg-primary-container p-2 sm:p-3">
           <span className="flex size-16 items-center justify-center rounded-xl bg-primary text-on-primary sm:size-20">
