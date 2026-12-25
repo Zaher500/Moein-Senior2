@@ -57,6 +57,7 @@ export function playScrimExit() {
   const scrim = document.createElement('div');
   scrim.className = 'fixed inset-0 bg-scrim';
   scrim.setAttribute('aria-hidden', 'true');
+  scrim.dataset.scrim = ''; // the page's scrollbar waits for it: the browser draws that one over any scrim
   Object.assign(scrim.style, { pointerEvents: 'none', zIndex: '59' });
   document.body.append(scrim);
   animateGhostOut(scrim, scrim, [{ opacity: 1 }, { opacity: 0 }]);

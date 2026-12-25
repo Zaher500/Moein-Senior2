@@ -472,10 +472,10 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
   const start = (id: (typeof STARTERS)[number]['id']) =>
     onStart(withStarter(sendStore.draft(NEW), names ? t(`assistant.about.${id}`, { name: nameInQuestion(names[id], i18n.language) }) : t(`assistant.welcome.${id}Text`), t));
   return (
-    <div ref={root} data-room="all" className="relative flex flex-col items-center gap-6 py-3 text-center sm:gap-8 sm:py-8">
-      <div data-piece="" className="flex flex-col items-center gap-3 sm:gap-4">
+    <div ref={root} data-room="all" className="relative flex flex-col items-center text-center">
+      <div data-piece="" className="flex flex-col items-center">
         <span aria-hidden="true" className="rounded-[1.75rem] bg-primary-container p-2 sm:p-3">
-          <span className="flex size-16 items-center justify-center rounded-xl bg-primary text-on-primary sm:size-20">
+          <span className="flex items-center justify-center rounded-xl bg-primary text-on-primary">
             <LogoMark className="size-11 sm:size-14" />
           </span>
         </span>
@@ -484,13 +484,13 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
         </h2>
         <p className="max-w-md text-body-lg text-on-surface-variant">{t('assistant.welcome.body')}</p>
       </div>
-      <ul aria-label={t('assistant.welcome.starters')} className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
+      <ul aria-label={t('assistant.welcome.starters')} className="grid w-full max-w-2xl grid-cols-1 sm:grid-cols-3">
         {STARTERS.map(({ id, icon }) => (
           <li key={id} data-piece="" className="flex">
             <button
               type="button"
               onClick={() => start(id)}
-              className="group flex w-full items-center gap-3 rounded-md border border-outline-variant bg-surface px-4 py-2 text-start text-body-lg text-on-surface transition-[border-color,transform] duration-(--motion-state) hover:border-primary motion-safe:active:scale-[0.98] sm:flex-col sm:items-start sm:py-4"
+              className="group flex w-full items-center gap-3 rounded-md border border-outline-variant bg-surface px-4 text-start text-body-lg text-on-surface transition-[border-color,transform] duration-(--motion-state) hover:border-primary motion-safe:active:scale-[0.98] sm:flex-col sm:items-start"
             >
               <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-container text-on-primary-container">
                 <Icon name={icon} />

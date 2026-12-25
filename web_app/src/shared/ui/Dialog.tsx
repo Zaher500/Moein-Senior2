@@ -47,9 +47,8 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // The page behind stops scrolling (index.css), which takes its scrollbar away: the width of
-    // that scrollbar is kept as padding so nothing behind the dialog moves. Measured only when no
-    // other modal is open (with one open, the scrollbar is already gone).
-    if (!document.querySelector('dialog:modal')) keepScrollbarGap();
+    // that scrollbar is kept as padding so nothing behind the dialog moves.
+    keepScrollbarGap();
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 

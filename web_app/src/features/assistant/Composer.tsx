@@ -137,11 +137,13 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
   const hint =
     over > 0
       ? t('assistant.composer.tooLong')
-      : length > 0 && blockedReason
+      : (length > 0 || files.length > 0) && blockedReason
         ? blockedReason
         : files.length > 0
-          ? t(length > 0 ? 'assistant.files.hint' : 'assistant.composer.needQuestion')
+          ? t('assistant.files.hint')
           : null;
+  // The placeholder says it on screen; the button says it to a screen reader.
+  const needsQuestion = files.length > 0 && length === 0;
   const picker = useRef<HTMLInputElement>(null);
   const choose = () => picker.current?.click();
 
@@ -227,12 +229,13 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
             aria-label={t('assistant.composer.label')}
             aria-describedby="composer-hint"
             aria-invalid={over > 0 || undefined}
-            placeholder={t('assistant.composer.placeholder')}
+            // On one line at 320 px too (smaller there): on two, the box would shrink at the first letter.
+            placeholder={t(`assistant.composer.${files.length > 1 ? 'askFiles' : files.length ? 'askFile' : 'placeholder'}`)}
             onChange={(event) => onChange(event.target.value)}
             onCompositionStart={() => (composing.current = true)}
             onCompositionEnd={() => (composing.current = false)}
             onKeyDown={onKeyDown}
-            className="field-sizing-content max-h-44 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
+            className="field-sizing-content max-h-44 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant max-[22rem]:placeholder:text-[0.875rem]"
           />
         </div>
         {/* aria-disabled, not disabled: keyboard focus stays on it after sending. */}
@@ -240,7 +243,7 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
           type="submit"
           aria-label={t('assistant.composer.send')}
           aria-disabled={!canSend}
-          aria-describedby="composer-notice composer-hint"
+          aria-describedby={cn('composer-notice', needsQuestion && 'composer-needs', 'composer-hint')}
           className={cn(
             'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-[background-color,color,transform] duration-(--motion-state)',
             canSend ? 'bg-primary text-on-primary hover:opacity-90 motion-safe:active:scale-[0.96]' : 'cursor-not-allowed bg-surface-container text-on-surface-variant',
@@ -248,6 +251,11 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
         >
           <Icon name="send" size={22} />
         </button>
+        {needsQuestion && (
+          <span id="composer-needs" hidden>
+            {t('assistant.composer.needQuestion')}
+          </span>
+        )}
       </form>
     </div>
   );

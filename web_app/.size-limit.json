@@ -45,6 +45,6 @@
     "name": "CSS (measured 9.6 kB at the lecture page)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "14 kB"
+    "limit": "15.5 kB"
   }
 ]

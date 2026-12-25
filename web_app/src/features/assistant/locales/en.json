@@ -39,12 +39,14 @@
     "composer": {
       "label": "Your question for Moein",
       "placeholder": "Ask about your lectures…",
+      "askFile": "Ask about the file…",
+      "askFiles": "Ask about the files…",
       "send": "Send",
       "count": "{{count}} of {{max}}",
       "tooLong": "Your question is too long. Shorten it to send it.",
       "waitForAnswer": "You can send this once the answer arrives.",
       "finishFirst": "Send or edit the question above first.",
-      "needQuestion": "Write your question about the file to send it.",
+      "needQuestion": "Write your question first to send it with your files.",
       "waitForFile": "You can send this once your file is ready."
     },
     "waiting": {

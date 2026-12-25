@@ -161,7 +161,11 @@ web_app/
 
 ### Scrollbars
 
-One slim style for the page and every box in it, defined once in `styles/index.css` (standard `scrollbar-width` and `scrollbar-color`, the `outline` token, no track). A new scrolling box needs nothing. High contrast keeps the system’s colours. When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`keepScrollbarGap` in `shared/lib/motion.ts`), so nothing moves.
+One slim style for the page and every box in it, defined once in `styles/index.css`: a rounded thumb in the `outline` token, no arrows, no visible track. A new scrolling box needs nothing.
+- Chrome, Edge and Safari with a mouse use the `::-webkit-scrollbar` parts, because only there can the arrows be removed. They ignore those parts while `scrollbar-width` or `scrollbar-color` is set, so both are `auto` there. Firefox and touch screens use the standard properties. High contrast keeps the system’s colours.
+- The page always keeps the width of its scrollbar, so a short and a long page are equally wide. With nothing to scroll, that strip looks like what is beside it (`--strip`): the header and the page, or the sidebar in Arabic.
+
+When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`keepScrollbarGap` in `shared/lib/motion.ts`), so nothing moves. The scrollbar comes back once the dimming has faded, because the browser draws it above everything.
 
 ### Motion
 - One small system, in the design tokens (120 ms state changes, 220 ms surfaces in, 150 ms out). Only opacity and transform.
@@ -206,16 +210,16 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (card 4, assistant additions) | Limit |
+  | Budget | Measured (card 4, assistant additions and fixes) | Limit |
   |---|---:|---:|
   | Entry chunk (`index-*.js`, loads on every page) | 153.9 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 221.5 kB | 223 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 221.6 kB | 223 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.4 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.2 kB | 29 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 13.9 kB | 14 kB |
+  | CSS | 14.1 kB | 15.5 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.

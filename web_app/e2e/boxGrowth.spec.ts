@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import ar from '../src/features/assistant/locales/ar.json' with { type: 'json' };
+import en from '../src/features/assistant/locales/en.json' with { type: 'json' };
 import { conversationId, lectureUrl, locales, lecturePageLectures, makeToken, mockApi, mockAssistant, mockCourses, mockLectures, prepare, sampleConversations, sampleCourses, type Lang } from './support';
 
 // The message box grows and shrinks at its upper edge only, together with what is above it.
@@ -26,6 +28,8 @@ interface Frame {
   button: number;
   /** What glides with it: the greeting's heading (its starters may go, to make room) or the messages. */
   above: number;
+  /** The left edge of every file card. */
+  cards: number[];
 }
 /** What is on screen in every frame of `act`, and 400 ms after it. */
 async function film(page: Page, act: () => Promise<unknown>): Promise<Frame[]> {
@@ -37,7 +41,7 @@ async function film(page: Page, act: () => Promise<unknown>): Promise<Frame[]> {
       const form = document.querySelector<HTMLElement>('[data-composer] form')!;
       const { top, bottom } = form.getBoundingClientRect();
       const layer = parseFloat(getComputedStyle(form, '::before').top) || 0;
-      film.push({ top: top + layer, bottom, button: form.querySelector('[type=submit]')!.getBoundingClientRect().bottom, above: document.querySelector('[data-room] h2, .assistant-thread:not(:has([data-room])) > *')!.getBoundingClientRect().top });
+      film.push({ top: top + layer, bottom, button: form.querySelector('[type=submit]')!.getBoundingClientRect().bottom, above: document.querySelector('[data-room] h2, .assistant-thread:not(:has([data-room])) > *')!.getBoundingClientRect().top, cards: [...document.querySelectorAll('[data-composer] li')].map((card) => card.getBoundingClientRect().left) });
       next();
     };
     // After the frame is drawn: before it, the sizes are new but what glides has not been put back yet.
@@ -93,6 +97,51 @@ for (const [lang, width] of [['ar', 375], ['en', 375], ['ar', 1440], ['en', 1440
         check(removed, 'a file less');
         if (left === 0) smooth(removed.map((f) => f.above), `${url}: what is above, the last file less`);
         await expect(page.locator('[data-composer] li')).toHaveCount(left);
+      }
+      await box(page).fill('');
+    }
+  });
+}
+
+for (const [lang, width] of [['ar', 1440], ['en', 1440], ['ar', 375], ['en', 375], ['ar', 320]] as const) {
+  test(`${lang} ${width}px: with 1, 2 and 3 files, the cards move only up and down, and typing changes no height`, async ({ page }) => {
+    const text = { ar, en }[lang].assistant;
+    await setup(page, lang, width);
+    await page.goto(`/assistant/${conversationId(1)}`);
+    await expect(page.locator('[data-answer]').first()).toBeVisible();
+    await page.waitForTimeout(500);
+    const still = (frames: Frame[], what: string) => {
+      check(frames, what);
+      for (const i of frames[0].cards.keys()) expect(spread(frames.map((f) => f.cards[i])), `${what}: card ${i + 1} sideways`).toBeLessThan(0.6);
+    };
+    for (const count of [1, 2, 3]) {
+      await page.getByTestId('file-picker').setInputFiles({ ...FILES[0], name: `${count}.pdf` });
+      await expect(page.locator('[data-composer] li')).toHaveCount(count);
+      await page.waitForTimeout(400);
+      // The 3-file line is there from the start; the empty box asks for the question, on one line.
+      await expect(page.locator('#composer-hint')).toHaveText(text.files.hint);
+      await expect(box(page)).toHaveAttribute('placeholder', count === 1 ? text.composer.askFile : text.composer.askFiles);
+      expect(await box(page).evaluate((node) => node.clientHeight)).toBeLessThan(50);
+      await box(page).focus();
+      const typed = await film(page, () => page.keyboard.type('a'));
+      still(typed, `${count} files, first letter`);
+      expect(spread(typed.map((f) => f.top)), `${count} files: the box’s height`).toBeLessThan(0.6);
+      expect(spread(typed.map((f) => f.above)), `${count} files: what is above`).toBeLessThan(0.6);
+      await expect(page.locator('#composer-hint')).toHaveText(text.files.hint);
+      for (const [key, what] of [['Shift+Enter', 'a line more'], ['Shift+Enter', 'two lines more'], ['Backspace', 'a line less'], ['Backspace', 'two lines less']]) {
+        const frames = await film(page, () => page.keyboard.press(key));
+        still(frames, `${count} files, ${what}`);
+        smooth(frames.map((f) => f.top), `${count} files, ${what}: the upper edge`);
+      }
+      // The next key while the box is still gliding, as in quick typing.
+      for (const keys of [['Shift+Enter', 'b'], ['Backspace', 'Backspace']]) {
+        const frames = await film(page, async () => {
+          for (const key of keys) {
+            await page.keyboard.press(key);
+            await page.waitForTimeout(50);
+          }
+        });
+        still(frames, `${count} files, quickly ${keys.join(' ')}`);
       }
       await box(page).fill('');
     }

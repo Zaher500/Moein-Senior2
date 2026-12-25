@@ -113,9 +113,44 @@
       scrollbar-color: var(--moein-outline) transparent;
     }
   }
+  /* Chrome, Edge and Safari with a mouse: drawn by us, as theirs has arrow buttons that show even on
+     a page too short to scroll. They ignore these parts while a standard property is set. As wide as
+     "thin" is. Touch screens keep their own, which takes no room. */
+  @supports selector(::-webkit-scrollbar) {
+    @media (forced-colors: none) and (any-pointer: fine) {
+      * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+      ::-webkit-scrollbar {
+        width: 11px;
+        height: 11px;
+        background: transparent;
+      }
+      ::-webkit-scrollbar-button {
+        display: none;
+      }
+      ::-webkit-scrollbar-track,
+      ::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+      /* The page's: Chrome takes its style from the body. */
+      body::-webkit-scrollbar-track {
+        background: var(--strip, transparent);
+      }
+      ::-webkit-scrollbar-thumb {
+        border: 3px solid transparent;
+        border-radius: 99px;
+        background: var(--moein-outline) padding-box;
+      }
+      ::-webkit-scrollbar-thumb:is(:hover, :active) {
+        border-width: 2px;
+      }
+    }
+  }
 
   html {
-    /* The vertical scrollbar is always there (an empty track on a short page): a short and a long
+    /* The vertical scrollbar is always there (an empty strip on a short page): a short and a long
        page have the same width, so nothing moves sideways when moving between them or while a
        skeleton turns into content. (scrollbar-gutter: stable does not reserve the root's space in
        Chromium, measured; with overlay scrollbars, as on phones, this changes nothing.) */
@@ -140,16 +175,29 @@
   }
 }
 
+/* What the page's scrollbar strip continues, so that it never looks like a strip: the header at its top
+   (4.3125rem with its line), or the sidebar, which is beside it in Arabic. The rest is the page's colour. */
+html:has([data-shell]) {
+  --strip: linear-gradient(var(--color-surface) 4.25rem, var(--color-outline-variant) 0 4.3125rem, transparent 0);
+  @media (width >= 64rem) {
+    &[dir='rtl'] {
+      --strip: linear-gradient(var(--color-surface) 0 0);
+    }
+  }
+}
+
 /* The page behind a modal dialog or the open menu (NavDrawer) does not scroll (the dialog itself
    scrolls when too tall). Its scrollbar goes away, so the same width is kept as padding (measured
    into --scrollbar-gap by motion.ts; the root scrollbar is on the right in LTR and RTL alike),
    and toasts anchored to the right keep their place too, and so does the phone bottom bar (course
-   page). */
-html:is(:has(dialog:modal), [data-drawer]) {
+   page). Until the scrim has faded ([data-scrim], exitGhost.ts): the browser draws the scrollbar over
+   any scrim, so it would come back bright beside a page that is still dark. */
+html:is(:has(dialog:modal, [data-scrim]), [data-drawer]) {
   overflow: hidden;
   padding-right: var(--scrollbar-gap, 0px);
+  background: var(--strip, none) right / var(--scrollbar-gap, 0px) 100% no-repeat fixed var(--color-background);
 }
-html:is(:has(dialog:modal), [data-drawer]) :is(.toast-region, [data-bottom-bar]) {
+html:is(:has(dialog:modal, [data-scrim]), [data-drawer]) :is(.toast-region, [data-bottom-bar]) {
   margin-right: var(--scrollbar-gap, 0px);
 }
 /* Phones: the course page's bottom bar ("Upload lecture", 4rem + the safe area). Toasts sit above
@@ -332,6 +380,9 @@ dialog[open]::backdrop {
   html:has(.assistant-page) header:has(+ main) {
     position: static;
   }
+  html:has(.assistant-page) {
+    --strip: initial;
+  }
 }
 .assistant-bar {
   top: var(--bar-top);
@@ -347,6 +398,7 @@ dialog[open]::backdrop {
 .assistant-panel {
   top: calc(var(--bar-top) + 2rem);
   height: calc(100dvh - var(--bar-top) - 4rem);
+  z-index: 11; /* its scrollbar: over the composer's layer, which reaches a little under it */
 }
 @media (width >= 64rem) {
   .assistant-page {
@@ -361,7 +413,7 @@ html:has([data-composer]) .toast-region {
 }
 /* Room for the toasts at the end of the thread (--toast-space includes what is under them). */
 .assistant-thread {
-  padding-bottom: max(2rem, calc(var(--toast-space, 0px) - var(--composer-height, 6rem) + 1rem));
+  padding-bottom: max(2rem - 0.12 * var(--short, 0px), calc(var(--toast-space, 0px) - var(--composer-height, 6rem) + 1rem));
 }
 /* Messages fade out just above the composer instead of being cut by its edge. */
 .composer {
@@ -404,6 +456,49 @@ html:has([data-composer]) .toast-region {
 [data-room] > :last-child,
 [data-room] > :first-child > :first-child {
   transition-delay: 100ms;
+}
+/* A window too short for the greeting with all its air (--short: by how much, down to 600 px): the air
+   and the mark shrink with it, so the page does not scroll by a few pixels. */
+.assistant-thread:has([data-room]) {
+  --short: clamp(0px, 46rem - 100dvh, 8.5rem);
+}
+[data-room] {
+  gap: calc(1.5rem - 0.1 * var(--short));
+  padding-block: calc(0.75rem - 0.09 * var(--short));
+  > :first-child {
+    gap: calc(0.75rem - 0.03 * var(--short));
+    > :first-child > * {
+      width: calc(4rem - 0.2 * var(--short));
+      height: calc(4rem - 0.2 * var(--short));
+      border-radius: min(var(--radius-xl), 30%);
+    }
+  }
+  > ul {
+    gap: calc(0.75rem - 0.03 * var(--short));
+  }
+  button {
+    padding-block: calc(0.5rem - 0.02 * var(--short));
+  }
+  svg {
+    max-height: 70%;
+  }
+  @media (width >= 40rem) {
+    gap: calc(2rem - 0.09 * var(--short));
+    padding-block: calc(2rem - 0.235 * var(--short));
+    > :first-child {
+      gap: 1rem;
+      > :first-child > * {
+        width: calc(5rem - 0.24 * var(--short));
+        height: calc(5rem - 0.24 * var(--short));
+      }
+    }
+    > ul {
+      gap: 0.75rem;
+    }
+    button {
+      padding-block: 1rem;
+    }
+  }
 }
 /* The greeting beside files or a notice on a small screen (useWelcomeRoom.ts). What goes fades where
    it was, out of the way; it keeps its size, to be measured. */

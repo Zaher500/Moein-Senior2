@@ -62,7 +62,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-dvh bg-background lg:flex">
+    <div data-shell="" className="min-h-dvh bg-background lg:flex">
       <a
         href={`#${MAIN_ID}`}
         onClick={skipToContent}
