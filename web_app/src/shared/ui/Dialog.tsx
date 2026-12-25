@@ -2,6 +2,7 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type Sy
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/cn';
 import { playExitGhost, playScrimExit } from '../lib/exitGhost';
+import { keepScrollbarGap } from '../lib/scrollbarGap';
 import { Icon } from './Icon';
 
 interface DialogProps {
@@ -48,10 +49,7 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     // The page behind stops scrolling (index.css), which takes its scrollbar away: the width of
     // that scrollbar is kept as padding so nothing behind the dialog moves. Measured only when no
     // other modal is open (with one open, the scrollbar is already gone).
-    if (!document.querySelector('dialog:modal')) {
-      const root = document.documentElement;
-      root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - root.clientWidth)}px`);
-    }
+    if (!document.querySelector('dialog:modal')) keepScrollbarGap();
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 

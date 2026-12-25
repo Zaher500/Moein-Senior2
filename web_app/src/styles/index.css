@@ -104,6 +104,16 @@
 }
 
 @layer base {
+  /* One scrollbar for the page and every box that scrolls: slim, at least 3:1 against what is behind
+     it, no track. On every element and not only on html: the width is not inherited, and a part of
+     the page with its own data-theme gets its own colour. High contrast keeps the system's colours. */
+  * {
+    scrollbar-width: thin;
+    @media (forced-colors: none) {
+      scrollbar-color: var(--color-outline) transparent;
+    }
+  }
+
   html {
     /* The vertical scrollbar is always there (an empty track on a short page): a short and a long
        page have the same width, so nothing moves sideways when moving between them or while a
@@ -130,16 +140,16 @@
   }
 }
 
-/* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). Its
-   scrollbar goes away, so the same width is kept as padding (Dialog measures it into
-   --scrollbar-gap; the root scrollbar is on the right in LTR and RTL alike), and toasts anchored
-   to the right keep their place too, and so does the phone bottom bar (course page). */
-html:has(dialog:modal) {
+/* The page behind a modal dialog or the open menu (NavDrawer) does not scroll (the dialog itself
+   scrolls when too tall). Its scrollbar goes away, so the same width is kept as padding (measured
+   into --scrollbar-gap by scrollbarGap.ts; the root scrollbar is on the right in LTR and RTL alike),
+   and toasts anchored to the right keep their place too, and so does the phone bottom bar (course
+   page). */
+html:is(:has(dialog:modal), [data-drawer]) {
   overflow: hidden;
   padding-right: var(--scrollbar-gap, 0px);
 }
-html:has(dialog:modal) .toast-region,
-html:has(dialog:modal) [data-bottom-bar] {
+html:is(:has(dialog:modal), [data-drawer]) :is(.toast-region, [data-bottom-bar]) {
   margin-right: var(--scrollbar-gap, 0px);
 }
 /* Phones: the course page's bottom bar ("Upload lecture", 4rem + the safe area). Toasts sit above
@@ -175,16 +185,6 @@ html:has(dialog:modal) [data-bottom-bar] {
   white-space: nowrap;
   padding-block: 0.3em;
   margin-block: -0.3em;
-}
-
-/* The scrollbar of a box inside the page: thin, the colour of the lines around it, no track. It is
-   clearer while the pointer is over the box. */
-@utility scrollbar-quiet {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-outline-variant) transparent;
-  &:hover {
-    scrollbar-color: color-mix(in srgb, var(--color-outline) 55%, transparent) transparent;
-  }
 }
 
 /* Text with its own dir (an English name in the Arabic UI) keeps the alignment of the surrounding

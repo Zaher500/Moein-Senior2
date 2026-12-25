@@ -663,21 +663,6 @@ for (const lang of ['ar', 'en'] as const) {
   }
 }
 
-test('the list has a thin, quiet scrollbar', async ({ page }) => {
-  await setup(page, 'en');
-  await page.goto('/assistant');
-  const read = await page.locator('aside .scrollbar-quiet').evaluate((node) => {
-    const line = document.createElement('i');
-    line.style.color = 'var(--color-outline-variant)';
-    node.append(line);
-    const style = getComputedStyle(node);
-    const result = { width: style.scrollbarWidth, colour: style.scrollbarColor.startsWith(getComputedStyle(line).color) };
-    line.remove();
-    return result;
-  });
-  expect(read).toEqual({ width: 'thin', colour: true });
-});
-
 test('reduced motion: the waiting state is still', async ({ page }) => {
   const { state } = await setup(page, 'en');
   await page.emulateMedia({ reducedMotion: 'reduce' });

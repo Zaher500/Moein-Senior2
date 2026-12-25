@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { focusableIn, trapTab } from '../../shared/lib/focusable';
 import { inlineSign } from '../../shared/lib/motion';
+import { keepScrollbarGap } from '../../shared/lib/scrollbarGap';
 import { Icon } from '../../shared/ui/Icon';
 
 export const DRAWER_ID = 'nav-drawer';
@@ -40,12 +41,12 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
       }
     };
     // The page behind must not scroll while the drawer is open.
-    const { overflow } = document.documentElement.style;
-    document.documentElement.style.overflow = 'hidden';
+    keepScrollbarGap();
+    document.documentElement.dataset.drawer = 'open';
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.documentElement.style.overflow = overflow;
+      delete document.documentElement.dataset.drawer;
     };
   }, [open]);
 

@@ -219,7 +219,7 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
           onCompositionStart={() => (composing.current = true)}
           onCompositionEnd={() => (composing.current = false)}
           onKeyDown={onKeyDown}
-          className="field-sizing-content max-h-44 min-h-11 scrollbar-quiet min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
+          className="field-sizing-content max-h-44 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
         />
         {/* aria-disabled, not disabled: keyboard focus stays on it after sending. */}
         <button

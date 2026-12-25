@@ -292,7 +292,7 @@ export function AssistantPage() {
         <NewConversation />
         {/* The padding keeps focus rings inside the scrolling box. The scrollbar has its own room beside the
             rows, so they keep their width when it comes and goes. */}
-        <div className="-ms-1 -me-5 min-h-0 flex-1 scrollbar-quiet overflow-y-auto py-1 ps-1">
+        <div className="-ms-1 -me-5 min-h-0 flex-1 overflow-y-auto py-1 ps-1">
           <div className="w-68">
             <ConversationList currentId={conversationId} onDelete={askDelete} headingLevel="h3" />
           </div>

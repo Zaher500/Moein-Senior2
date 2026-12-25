@@ -159,6 +159,10 @@ web_app/
 ### User text
 - Names the student typed (courses, lectures, username, email) that are cut on one line use `NameText` (`shared/ui/NameText.tsx`): it takes its direction from the name, so an English name in the Arabic UI loses its end, not its beginning. When fixed words come before a name ("Back to …"), only the name is cut.
 
+### Scrollbars
+
+One slim style for the page and every box in it, defined once in `styles/index.css` (standard `scrollbar-width` and `scrollbar-color`, the `outline` token, no track). A new scrolling box needs nothing. High contrast keeps the system’s colours. When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`shared/lib/scrollbarGap.ts`), so nothing moves.
+
 ### Motion
 - One small system, in the design tokens (120 ms state changes, 220 ms surfaces in, 150 ms out). Only opacity and transform.
 - Enter: CSS in `styles/index.css` (dialogs, toasts, the drawer, `item-enter` for list items added while the list is on screen, `content-enter` for content replacing a skeleton). Exit: a still copy of the removed element fades out (`shared/lib/exitGhost.ts`); the element itself is gone at once. Page changes: `usePageEnter` (deeper pages come from the inline end, going back from the inline start, mirrored in RTL; not on the first load).
