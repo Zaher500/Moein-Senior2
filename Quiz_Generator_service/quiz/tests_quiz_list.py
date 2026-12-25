@@ -309,4 +309,5 @@ class StudentQuizListAPITests(TestCase):
 
         self.assertEqual(len(data['quizzes']), 20)
         self.assertEqual(len(single), len(multiple))
-        self.assertLessEqual(len(multiple), 3)
+        # One additional bulk query for stale quiz recovery.
+        self.assertLessEqual(len(multiple), 4)

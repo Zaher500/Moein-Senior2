@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from unittest.mock import patch
 
 from django.test import TestCase

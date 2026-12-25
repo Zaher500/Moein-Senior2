@@ -1261,7 +1261,28 @@ class QuizWorkerTopicPersistenceTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -1373,7 +1394,28 @@ class QuizWorkerTopicPersistenceTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -1483,7 +1525,28 @@ class QuizWorkerTopicPersistenceTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -1578,7 +1641,28 @@ class QuizWorkerTopicPersistenceTests(TestCase):
 
         mock_generate.side_effect = generation_with_new_attempt
         channel = mock_connection.return_value.channel.return_value
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
         ]
@@ -1614,7 +1698,7 @@ class QuizWorkerTopicPersistenceTests(TestCase):
 
 
     @patch(
-        "quiz.management.commands.run_quiz_worker.Exists",
+        "quiz.services.processing_lease_service.Exists",
         side_effect=RuntimeError("Simulated claim failure"),
     )
     @patch("quiz.management.commands.run_quiz_worker.pika.BlockingConnection")
@@ -1633,7 +1717,28 @@ class QuizWorkerTopicPersistenceTests(TestCase):
         )
 
         channel = mock_connection.return_value.channel.return_value
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
         ]

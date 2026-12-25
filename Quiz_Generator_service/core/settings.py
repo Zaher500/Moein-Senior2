@@ -85,3 +85,37 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Quiz processing lease configuration (seconds)
+QUIZ_PROCESSING_HEARTBEAT_INTERVAL = int(
+    os.getenv("QUIZ_PROCESSING_HEARTBEAT_INTERVAL", "15")
+)
+
+QUIZ_PROCESSING_LEASE_TIMEOUT = int(
+    os.getenv("QUIZ_PROCESSING_LEASE_TIMEOUT", "120")
+)
+
+# Periodic stale quiz recovery interval in seconds.
+QUIZ_RECOVERY_INTERVAL = int(
+    os.getenv("QUIZ_RECOVERY_INTERVAL", "30")
+)
+
+
+# LLM request reliability configuration.
+QUIZ_LLM_TIMEOUT = float(
+    os.getenv("QUIZ_LLM_TIMEOUT", "180")
+)
+
+QUIZ_LLM_MAX_RETRIES = int(
+    os.getenv("QUIZ_LLM_MAX_RETRIES", "0")
+)
+
+
+# Course Service lecture download timeouts (seconds).
+QUIZ_COURSE_CONNECT_TIMEOUT = float(
+    os.getenv("QUIZ_COURSE_CONNECT_TIMEOUT", "5")
+)
+
+QUIZ_COURSE_READ_TIMEOUT = float(
+    os.getenv("QUIZ_COURSE_READ_TIMEOUT", "60")
+)

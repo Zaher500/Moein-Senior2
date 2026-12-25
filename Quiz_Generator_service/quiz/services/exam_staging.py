@@ -3,6 +3,11 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from .generation_errors import (
+    StagedFileError,
+    UnsupportedFileError,
+)
+
 
 STAGING_ROOT = (
     Path(tempfile.gettempdir())
@@ -34,7 +39,7 @@ def stage_exam_lecture_file(
     extension = Path(str(filename)).suffix.lower()
 
     if extension not in SUPPORTED_EXTENSIONS:
-        raise ValueError(
+        raise UnsupportedFileError(
             f"Unsupported exam file format: {extension}"
         )
 
@@ -101,7 +106,7 @@ def open_staged_exam_lecture_file(quiz_id, lecture_id):
     ]
 
     if len(existing) != 1:
-        raise FileNotFoundError(
+        raise StagedFileError(
             f"Expected one staged file for lecture {lecture_id}"
         )
 
