@@ -1,4 +1,4 @@
-﻿import json
+import json
 import uuid
 from io import BytesIO
 from types import SimpleNamespace
@@ -75,7 +75,28 @@ class ExamWorkerTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -158,7 +179,28 @@ class ExamWorkerTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -184,7 +226,11 @@ class ExamWorkerTests(TestCase):
 
         self.assertEqual(quiz.status, "FAILED")
         self.assertEqual(quiz.questions.count(), 0)
-        self.assertIn("no usable text", quiz.error)
+        self.assertEqual(
+            quiz.error,
+            "Lecture contains no usable text.",
+        )
+        self.assertEqual(quiz.error_code, "no_text_found")
 
         mock_generate.assert_not_called()
         mock_cleanup.assert_called_once_with(quiz.quiz_id)
@@ -246,7 +292,28 @@ class ExamWorkerTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -272,7 +339,11 @@ class ExamWorkerTests(TestCase):
 
         self.assertEqual(quiz.status, "FAILED")
         self.assertEqual(quiz.questions.count(), 0)
-        self.assertIn("incomplete", quiz.error.lower())
+        self.assertEqual(
+            quiz.error,
+            "Exam generation returned incomplete questions.",
+        )
+        self.assertEqual(quiz.error_code, "generation_failed")
 
         mock_generate.assert_called_once()
         mock_cleanup.assert_called_once_with(quiz.quiz_id)
@@ -340,7 +411,28 @@ class ExamWorkerTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -366,7 +458,11 @@ class ExamWorkerTests(TestCase):
 
         self.assertEqual(quiz.status, "FAILED")
         self.assertEqual(quiz.questions.count(), 0)
-        self.assertIn("distribution", quiz.error.lower())
+        self.assertEqual(
+            quiz.error,
+            "Exam questions do not match lecture distribution.",
+        )
+        self.assertEqual(quiz.error_code, "generation_failed")
 
         mock_generate.assert_called_once()
         mock_cleanup.assert_called_once_with(quiz.quiz_id)
@@ -432,7 +528,28 @@ class ExamWorkerTests(TestCase):
                     .channel.return_value
                 )
 
-                Command().handle()
+                connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+                connection_patcher.start()
+                self.addCleanup(connection_patcher.stop)
+                recovery_patcher = patch(
+                    "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+                )
+                recovery_patcher.start()
+                self.addCleanup(recovery_patcher.stop)
+                from quiz.worker_test_helpers import InlineExecutor
+
+                connection = mock_connection.return_value
+                connection.add_callback_threadsafe.side_effect = (
+                    lambda callback: callback()
+                )
+
+                with patch(
+                    "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+                    InlineExecutor,
+                ), patch(
+                    "quiz.management.commands.run_quiz_worker.close_old_connections",
+                ):
+                    Command().handle()
 
                 callback = (
                     channel.basic_consume
@@ -460,9 +577,13 @@ class ExamWorkerTests(TestCase):
                 self.assertEqual(quiz.status, "FAILED")
                 self.assertEqual(quiz.questions.count(), 0)
 
-                self.assertIn(
-                    "Expected one staged file",
+                self.assertEqual(
                     quiz.error,
+                    "Required staged lecture file is unavailable.",
+                )
+                self.assertEqual(
+                    quiz.error_code,
+                    "extraction_failed",
                 )
 
                 mock_extract.assert_called_once()
@@ -561,7 +682,28 @@ class ExamWorkerTests(TestCase):
 
         channel = mock_connection.return_value.channel.return_value
 
-        Command().handle()
+        connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+        connection_patcher.start()
+        self.addCleanup(connection_patcher.stop)
+        recovery_patcher = patch(
+            "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+        )
+        recovery_patcher.start()
+        self.addCleanup(recovery_patcher.stop)
+        from quiz.worker_test_helpers import InlineExecutor
+
+        connection = mock_connection.return_value
+        connection.add_callback_threadsafe.side_effect = (
+            lambda callback: callback()
+        )
+
+        with patch(
+            "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+            InlineExecutor,
+        ), patch(
+            "quiz.management.commands.run_quiz_worker.close_old_connections",
+        ):
+            Command().handle()
 
         callback = channel.basic_consume.call_args.kwargs[
             "on_message_callback"
@@ -670,7 +812,28 @@ class ExamWorkerTests(TestCase):
                     .channel.return_value
                 )
 
-                Command().handle()
+                connection_patcher = patch("quiz.management.commands.run_quiz_worker.close_old_connections")
+                connection_patcher.start()
+                self.addCleanup(connection_patcher.stop)
+                recovery_patcher = patch(
+                    "quiz.management.commands.run_quiz_worker.PeriodicQuizRecovery"
+                )
+                recovery_patcher.start()
+                self.addCleanup(recovery_patcher.stop)
+                from quiz.worker_test_helpers import InlineExecutor
+
+                connection = mock_connection.return_value
+                connection.add_callback_threadsafe.side_effect = (
+                    lambda callback: callback()
+                )
+
+                with patch(
+                    "quiz.management.commands.run_quiz_worker.ThreadPoolExecutor",
+                    InlineExecutor,
+                ), patch(
+                    "quiz.management.commands.run_quiz_worker.close_old_connections",
+                ):
+                    Command().handle()
 
                 callback = (
                     channel.basic_consume

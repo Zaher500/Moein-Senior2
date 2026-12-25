@@ -3,6 +3,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from .generation_errors import StagedFileError
+
 
 STAGING_ROOT = (
     Path(tempfile.gettempdir())
@@ -101,7 +103,7 @@ def open_staged_exam_lecture_file(quiz_id, lecture_id):
     ]
 
     if len(existing) != 1:
-        raise FileNotFoundError(
+        raise StagedFileError(
             f"Expected one staged file for lecture {lecture_id}"
         )
 

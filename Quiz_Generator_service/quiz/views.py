@@ -1,3 +1,4 @@
+from quiz.services.processing_lease_service import recover_stale_quizzes
 import uuid
 import os
 
@@ -876,6 +877,15 @@ def quiz_detail_view(request, quiz_id):
     )
 
     if request.method == 'GET':
+        if quiz.status == 'PROCESSING':
+            recover_stale_quizzes(
+                Quiz.objects.filter(
+                    quiz_id=quiz_id,
+                    student_id=student_id,
+                )
+            )
+            quiz.refresh_from_db()
+
         serializer = QuizSerializer(quiz)
 
         return build_response(
@@ -950,6 +960,15 @@ def quiz_status_view(request, quiz_id):
         quiz_id=quiz_id,
         student_id=student_id
     )
+
+    if quiz.status == 'PROCESSING':
+        recover_stale_quizzes(
+            Quiz.objects.filter(
+                quiz_id=quiz_id,
+                student_id=student_id,
+            )
+        )
+        quiz.refresh_from_db()
 
     return build_response(
         True,
@@ -1732,6 +1751,9 @@ def student_quiz_list_view(request):
         )
 
     owned_quizzes = Quiz.objects.filter(student_id=student_id)
+
+    recover_stale_quizzes(owned_quizzes)
+
     count = owned_quizzes.count()
     offset = (page - 1) * page_size
 

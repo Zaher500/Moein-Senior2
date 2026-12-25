@@ -27,6 +27,20 @@ class Quiz(models.Model):
     source = models.CharField(max_length=20, choices=SOURCE_CHOICES)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
     error = models.TextField(null=True, blank=True)
+    error_code = models.CharField(
+        max_length=50,
+        null=True,
+        blank=True,
+    )
+    processing_token = models.UUIDField(
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    processing_heartbeat_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
     num_questions = models.IntegerField()
     difficulty = models.PositiveSmallIntegerField(default=3)
     created_at = models.DateTimeField(auto_now_add=True)

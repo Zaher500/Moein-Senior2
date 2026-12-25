@@ -1,4 +1,10 @@
-﻿def distribute_questions(lecture_ids, num_questions):
+from .generation_errors import (
+    NoTextFoundError,
+    IncompleteQuestionsError,
+)
+
+
+def distribute_questions(lecture_ids, num_questions):
     if not lecture_ids:
         raise ValueError("At least one lecture is required")
 
@@ -51,7 +57,7 @@ def generate_exam_questions(
         text = lecture_texts[lecture_id]
 
         if not isinstance(text, str) or not text.strip():
-            raise ValueError(
+            raise NoTextFoundError(
                 f"Lecture {lecture_id} has no usable text"
             )
 
@@ -100,7 +106,7 @@ def generate_exam_questions(
                 break
 
         if len(lecture_questions) != count:
-            raise ValueError(
+            raise IncompleteQuestionsError(
                 f"Lecture {lecture_id}: expected {count} "
                 f"unique questions, got {len(lecture_questions)}"
             )
@@ -123,7 +129,7 @@ def collect_exam_lecture_texts(lecture_ids, load_text):
         text = load_text(lecture_id)
 
         if not isinstance(text, str) or not text.strip():
-            raise ValueError(
+            raise NoTextFoundError(
                 f"Lecture {lecture_id} has no usable text"
             )
 
