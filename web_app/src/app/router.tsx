@@ -85,6 +85,11 @@ export const routes: RouteObject[] = [
               },
               { path: '/quizzes/:quizId', handle: handle('nav.quizzes'), lazy: async () => ({ Component: (await quizzesChunk()).QuizPage }) },
               {
+                path: '/quizzes/:quizId/results/:attemptId',
+                handle: handle('nav.quizzes'),
+                lazy: async () => ({ Component: (await quizzesChunk()).ResultPage }),
+              },
+              {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),
                 lazy: async () => ({ Component: (await import('../features/settings/SettingsPage')).SettingsPage }),

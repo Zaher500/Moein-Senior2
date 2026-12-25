@@ -4,6 +4,7 @@ import './quizzesI18n';
 
 export { LogoutWithUnsaved } from './LogoutWithUnsaved';
 export { QuizPage } from './QuizPage';
+export { ResultPage } from './ResultPage';
 
 // Not used by these pages yet (the list of quizzes will delete with Undo). With them here, all three areas share
 // the same small parts, and the bundler keeps those in one file. Without them it makes two, and an open conversation

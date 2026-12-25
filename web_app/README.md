@@ -62,7 +62,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, a quiz, a result), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -85,6 +85,7 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ quizzes/         taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
@@ -199,8 +200,9 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Questions about lectures (`lectureQuestions.spec.ts`): from a lecture to the box, long and English names, the starters’ names arriving, typing anywhere (with "لا" as Windows sends it), axe.
   - The message box (`boxGrowth.spec.ts`): its lower edge stays in every frame while lines and files come and go, and the sidebar changes in the same frame as the header.
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
+  - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant` and a conversation with a Markdown answer, on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, a quiz (its start screen) and a result with its questions, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
   - **The lecture page asserts performance ≥ 85 and CLS 0** (at most 0.0009, which Lighthouse shows as 0.000). Its largest element is now the summary text itself instead of the title, so LCP measures the real content, which needs its own request, the Markdown code and the Arabic fonts. Bringing it back to 90 is listed under known limitations.
   - **An open conversation asserts performance ≥ 85** (it measures 85, LCP about 4.3 s). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). The same page with a plain-text answer measures 88. `/assistant` itself stays at 90 (it measures 93). Bringing both pages back to 90 is for card 7.
@@ -208,18 +210,19 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
-- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
+- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 4 where noted):
 
-  | Budget | Measured (card 4, assistant additions and fixes) | Limit |
+  | Budget | Measured (card 4, taking a quiz and results) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 153.9 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 221.6 kB | 223 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.4 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 27.2 kB | 29 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 154.8 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 237.7 kB | 260 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.2 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.6 kB | 29 kB |
+  | Quizzes chunk (`quizzesChunk-*.js`; the limit leaves room for creating and listing quizzes) | 13.0 kB | 28 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 14.1 kB | 15.5 kB |
+  | CSS | 14.9 kB | 15.5 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -347,5 +350,18 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The empty page never shows a cut greeting: when files, a warning or the keyboard take its room, the starters go first, then the mark, then the greeting (`useWelcomeRoom.ts`).
 - **Screen readers.** One polite line says what arrived, another what happened to the files; refusals are alerts. The clock and the moving dots of the waiting line are silent. When a button that had the focus goes away, the focus moves to what took its place.
 - **Long conversations.** The last 20 messages are drawn first and the older ones after them, without moving the page. Rows are memoized, and the browser sizes the message box itself (`field-sizing`; by script in browsers without it), so a letter does not lay out the whole conversation again. With 200 messages on a 4× slowed CPU a letter takes about 45 ms.
-- **What loads when.** The assistant chunk is just under the size where an open conversation takes one more simulated network round trip (150 ms, Lighthouse 85 → 84; about 27.0 kB by `gzip -9`, measured by padding it), so what nothing on screen needs at first is in `later.ts`. A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text.
+- **What loads when.** The assistant chunk is just under the size where an open conversation takes one more simulated network round trip (150 ms, Lighthouse 85 → 84; about 27.0 kB by `gzip -9`, measured by padding it), so what nothing on screen needs at first is in `later.ts` (the box and list motion, the drop overlay, typing anywhere). A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text. The number of files counts too: when the quiz pages came, the bundler split the small parts that several pages share into two files, and that one more request cost the same round trip. `quizzesChunk.ts` keeps them in one.
 - **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.
+
+## Quizzes (card 4)
+
+Taking a quiz and its result. Creating a quiz, the list of quizzes and progress come later in the card.
+
+- **Routes.** `/quizzes/:quizId` is the start screen and then the questions; `/quizzes/:quizId/results/:attemptId` is the result. An attempt starts only when the student presses a button. A reload shows the start screen again, with "Continue".
+- **Every question needs an answer before submitting.** "I don't know" is an answer: it is saved as the fixed text `I don't know` in both languages, and counts as wrong. A question that really has that option doesn't get it twice (`choices.ts`). The submit is therefore always sent without answers.
+- **Saving** (`attemptStore.ts`). One request at a time per attempt, and the latest choice wins. An answer is written to this browser before it is sent, and removed when the server confirms it. When it can't be sent it is tried again after 3, 6, 12 and then every 30 seconds, and as soon as the browser is online. At the next start of the app, answers left over are sent only if their attempt is still open. Tabs tell each other (`BroadcastChannel`), and `navigator.locks` keeps two of them from saving at once.
+- **Two devices at once:** the last choice wins, and the other device shows its older choice until the quiz is opened again there.
+- **A submit is never repeated blindly.** If its answer is lost, the list of open attempts says whether it arrived: still open → submitting again is safe; closed → the result page shows the score and says why there are no explanations.
+- **Results** (`attemptResult.ts`, the only place that reads them). The server sends the questions, right answers and explanations only once, in the answer to the submit. The last 20 results of each student are kept in this browser. Anywhere else, only the score and date can be read, from the progress data. An endpoint for full results would go into `readAttemptResult`.
+- **What stays in the browser** (`deviceStorage.ts`): unsent answers and the last results, per student. Both survive an expired session. Logging out first tries to send the answers, and asks if it can't; then it removes both (`features/auth/logOut.ts`). That dialog is part of the quiz pages' code, so it is there without a connection.
+- **Server texts are never shown.** Not found, being prepared, failed and "could not be loaded" have their own texts.

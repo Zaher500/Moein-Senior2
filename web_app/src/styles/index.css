@@ -726,6 +726,16 @@ button.source-chip {
   }
 }
 
+/* The review after a change of filter: other questions in the same place, never an empty one. */
+.quiz-filtered {
+  animation: quiz-filtered var(--motion-enter) var(--ease-enter);
+}
+@keyframes quiz-filtered {
+  from {
+    opacity: 0.3;
+  }
+}
+
 /* A choice of a quiz question: colours fade, and the dot of the chosen one grows in. */
 .quiz-choice {
   transition:

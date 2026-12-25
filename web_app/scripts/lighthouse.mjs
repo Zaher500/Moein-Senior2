@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant) and one of its conversations.
+// assistant (/assistant), one of its conversations, a quiz and its result.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -44,7 +44,10 @@ const COURSE_URL = `/courses/${COURSE_ID}`;
 const LECTURE_URL = `${COURSE_URL}/lectures/${LECTURE_IDS[0]}`;
 const CONVERSATION_IDS = [1, 2, 3, 4, 5].map((n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
 const CONVERSATION_URL = `/assistant/${CONVERSATION_IDS[0]}`;
-const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation' };
+const QUIZ_ID = '60000000-0000-4000-8000-000000000001';
+const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
+const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
+const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -154,6 +157,39 @@ const messagesOut = () =>
     created_at: new Date(Date.UTC(2026, 10, 9, 9, n)).toISOString(),
   }));
 
+// A quiz of five questions, and the result of one attempt as the app keeps it in this browser.
+const QUIZ = {
+  quiz_id: QUIZ_ID,
+  lecture_id: LECTURE_IDS[0],
+  course_id: COURSE_ID,
+  title: 'اختبار هندسة المتطلبات',
+  status: 'READY',
+  questions: [
+    ['ما الهدف الأول من هندسة المتطلبات؟', ['فهم ما يحتاجه المستخدمون', 'اختيار لغة البرمجة', 'تقليل عدد المطوّرين', 'كتابة الاختبارات']],
+    ['زمن الاستجابة متطلب غير وظيفي.', []],
+    ['أي مما يلي متطلب وظيفي؟', ['يسجّل الطالب دخوله باسم المستخدم', 'يعمل النظام على مدار الساعة', 'تُحمّل الصفحة في ثانيتين', 'الواجهة سهلة الاستخدام']],
+    ['تنتهي هندسة المتطلبات قبل بدء التصميم، ولا نعود إليها بعد ذلك.', []],
+    ['من هم أصحاب المصلحة؟', ['كل من يتأثر بالنظام أو يؤثر فيه', 'المطوّرون فقط', 'مدير المشروع فقط', 'من يدفع ثمن النظام فقط']],
+  ].map(([question_text, options], i) => ({ question_id: `70000000-0000-4000-8000-00000000000${i + 1}`, question_type: options.length ? 'MCQ' : 'TRUE_FALSE', question_text, options, order: i + 1 })),
+};
+const KEPT_RESULT = {
+  attemptId: RESULT_URL.split('/').at(-1),
+  quizId: QUIZ_ID,
+  title: QUIZ.title,
+  submittedAt: '2026-11-09T09:00:00Z',
+  percentage: 80,
+  details: {
+    score: 4,
+    total: 5,
+    lectureId: LECTURE_IDS[0],
+    courseId: COURSE_ID,
+    items: QUIZ.questions.map(({ question_id: id, question_type: type, question_text: text, options }, i) => {
+      const correct = options[0] ?? 'True';
+      return { id, type, text, selected: i === 2 ? options[1] : correct, correct, isCorrect: i !== 2, dontKnow: false, explanation: 'تبدأ هندسة المتطلبات بفهم حاجات أصحاب المصلحة، ثم تُكتب وتُراجع معهم.' };
+    }),
+  },
+};
+
 function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
@@ -178,6 +214,8 @@ function startMockGateway(pdf) {
       }
       if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
       if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
+      if (url.pathname === `/api/quiz/${QUIZ_ID}/`) return send({ success: true, message: 'ok', data: QUIZ });
+      if (url.pathname === '/api/quiz/attempts/in-progress/') return send({ success: true, message: 'ok', data: [] });
       if (url.pathname === `/api/lectures/${LECTURE_IDS[0]}/summary/`) return send({ lecture_id: LECTURE_IDS[0], summary: SUMMARY });
       if (url.pathname === `/api/media/${STUDENT_ID}/${COURSE_ID}/${LECTURE_IDS[0]}.pdf/`) {
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length });
@@ -234,10 +272,11 @@ async function startSeededChrome(token) {
       route.fulfill({ contentType: 'text/html', headers: { 'Cache-Control': 'no-store' }, body: '<!doctype html><title>seed</title>' }),
     );
     await page.goto(`${BASE}/__seed`);
-    await page.evaluate((t) => {
+    await page.evaluate(([t, result]) => {
       localStorage.setItem('moein.session', t);
+      localStorage.setItem('moein.quiz.results.lh-1', JSON.stringify([result]));
       localStorage.setItem('moein.prefs', JSON.stringify({ lang: 'ar', theme: 'light' }));
-    }, token);
+    }, [token, KEPT_RESULT]);
     await page.close();
     await browser.close(); // disconnects Playwright; Chrome keeps running for Lighthouse
     return { port, stop };
@@ -275,7 +314,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/` }[url];
+    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/` }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({

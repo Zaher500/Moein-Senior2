@@ -21,6 +21,8 @@ import {
   type MockApi,
   type Theme,
 } from './support';
+import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz } from './quizSupport';
+import { attemptId } from '../src/test/quizServer';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -165,6 +167,7 @@ const CASES: PageCase[] = [
     },
   },
   ...lectureCases(),
+  ...quizCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -279,6 +282,84 @@ function lectureCases(): PageCase[] {
       setup: async (page, lang) => {
         await expect(page.getByText(locales[lang].lecture.progress.preparing)).toBeVisible();
       },
+    },
+  ];
+}
+
+function quizCases(): PageCase[] {
+  const path = quizUrl(sampleQuiz('en'));
+  const withAnswers = (answers: string[], submitted = false) => (api: MockApi, lang: Lang) => {
+    const quiz = sampleQuiz(lang);
+    mockQuizzes(api, [quiz]).quiz.attempt(quiz, answers, submitted);
+  };
+  const ALL = ['right', DONT_KNOW, 'wrong', 'right', 'right'];
+  return [
+    {
+      name: 'quiz: start',
+      path,
+      session: 'student',
+      mock: (api, lang) => mockQuizzes(api, [sampleQuiz(lang)]),
+      setup: async (page, lang) => expect(page.getByRole('button', { name: quizTexts[lang].start.start })).toBeVisible(),
+    },
+    {
+      name: 'quiz: a question, sent back to it because it has no answer',
+      path,
+      session: 'student',
+      mock: withAnswers(['right', DONT_KNOW]),
+      setup: async (page, lang) => {
+        await begin(page, lang);
+        await page.getByRole('button', { name: quizTexts[lang].take.submit }).click();
+        await expect(page.getByRole('radiogroup')).toBeVisible();
+      },
+    },
+    {
+      name: 'quiz: the list of questions on a phone',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 667 },
+      mock: withAnswers(['right', DONT_KNOW]),
+      setup: async (page, lang) => {
+        await begin(page, lang);
+        await page.getByRole('button', { name: /3.*5/ }).click();
+        await expect(page.getByRole('dialog', { name: quizTexts[lang].list.title })).toBeVisible();
+      },
+    },
+    {
+      name: 'quiz: the question before submitting',
+      path,
+      session: 'student',
+      mock: withAnswers(ALL),
+      setup: async (page, lang) => {
+        await begin(page, lang);
+        await page.getByRole('button', { name: quizTexts[lang].take.submit }).first().click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+      },
+    },
+    {
+      name: 'quiz: not found',
+      path,
+      session: 'student',
+      mock: (api) => mockQuizzes(api, []),
+      setup: async (page, lang) => expect(page.getByText(quizTexts[lang].notFound.title)).toBeVisible(),
+    },
+    {
+      name: 'quiz result: after submitting, every question',
+      path,
+      session: 'student',
+      mock: withAnswers(ALL),
+      setup: async (page, lang) => {
+        await begin(page, lang);
+        await page.getByRole('button', { name: quizTexts[lang].take.submit }).first().click();
+        await page.getByRole('button', { name: quizTexts[lang].submit.confirm, exact: true }).click();
+        await expect(page.getByText(quizTexts[lang].result.review)).toBeVisible();
+      },
+    },
+    {
+      name: 'quiz result: only the score',
+      path: resultUrl(sampleQuiz('en'), attemptId(1)),
+      session: 'student',
+      mock: withAnswers(ALL, true),
+      setup: async (page, lang) => expect(page.getByText(quizTexts[lang].result.scoreOnly)).toBeVisible(),
     },
   ];
 }
