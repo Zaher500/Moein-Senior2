@@ -182,6 +182,7 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - A page's test file imports that page's lazy code (`import './assistantChunk'`), so it loads before the tests' time limits start. Otherwise the first test pays for it, and can run out of time on a busy machine.
   - Tests live next to the code (`*.test.ts(x)`).
 - **End-to-end** (`npm run e2e`): Playwright on the production build (`vite preview`, port 4174).
+  - Tests tagged `@speed` measure time or frames, so they run after all the others, one at a time (the `speed` project). To run only them: `npx playwright test --project=speed --no-deps`.
   - The API is mocked inside the browser (`e2e/support.ts`), and any call without a mock fails the test.
   - The preview proxy points at a closed port, so nothing reaches a real backend.
   - Courses (`courses.spec.ts`, `lecture.spec.ts`, `journey.spec.ts`): one full journey in Arabic and English (create a course, upload, Processing → Ready, open the lecture, read the summary, rename, delete with undo, delete for real); real pdf.js on a real Arabic PDF (thumbnail, viewer, fit modes, keyboard, download); the same page drawn in Arabic and English must give identical canvas pixels; list bullets, padding and quote borders on their own start side; truncated text tall enough for Arabic dots; which lazy chunks load where; rows at 320 px.

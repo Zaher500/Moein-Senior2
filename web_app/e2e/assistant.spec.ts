@@ -372,7 +372,7 @@ const slowReads = (page: Page, ms: number) =>
     await route.fallback();
   });
 
-test('the selected background glides, and a second click takes it from where it is', async ({ page }) => {
+test('the selected background glides, and a second click takes it from where it is', { tag: '@speed' }, async ({ page }) => {
   await setup(page, 'en');
   await page.goto(urlOf(1));
   await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();

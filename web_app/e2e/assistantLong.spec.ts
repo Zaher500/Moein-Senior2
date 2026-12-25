@@ -6,7 +6,7 @@ import { conversationId, makeToken, mockApi, mockAssistant, prepare, sampleAnswe
 
 test.use({ reducedMotion: 'no-preference', trace: 'off' });
 
-test('200 messages: the latest are there at once, the older come without moving the page, and typing stays quick', async ({ page }) => {
+test('200 messages: the latest are there at once, the older come without moving the page, and typing stays quick', { tag: '@speed' }, async ({ page }) => {
   test.slow(); // typing is measured on a CPU slowed four times
   const api = await mockApi(page);
   await prepare(page, { lang: 'ar', theme: 'light', token: makeToken('sara') });
