@@ -15,8 +15,3 @@ export function splitFileName(fileName: string): { base: string; ext: string } {
 export function isAllowedLectureFile(fileName: string): boolean {
   return (LECTURE_FILE_EXTENSIONS as readonly string[]).includes(splitFileName(fileName).ext);
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Course and lecture ids are UUIDs: anything else in the URL is "not found" without a request. */
-export const isUuid = (value: string) => UUID.test(value);

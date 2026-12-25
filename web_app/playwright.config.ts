@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4174;
+const SPEED = /@speed/;
+const desktop = { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1440, height: 900 } };
 
 // End-to-end and accessibility tests against the production build (vite preview).
 // The API is mocked in the browser (e2e/support.ts); the preview proxy points at a closed port,
@@ -22,7 +24,17 @@ export default defineConfig({
     {
       name: 'chromium',
       // "chromium" channel = the full browser in new headless mode (no separate headless shell).
-      use: { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1440, height: 900 } },
+      use: desktop,
+      grepInvert: SPEED,
+    },
+    {
+      // Tests that measure time or frames: after all the others and one at a time. Beside five other
+      // browsers they measured how busy the machine was. One alone: --project=speed --no-deps
+      name: 'speed',
+      use: desktop,
+      grep: SPEED,
+      dependencies: ['chromium'],
+      workers: 1,
     },
   ],
   webServer: {

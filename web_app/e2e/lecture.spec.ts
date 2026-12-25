@@ -20,7 +20,7 @@ import {
 const fill = (template: string, values: Record<string, string | number>) =>
   template.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => String(values[key]));
 
-const LAZY_CHUNKS = { markdown: /\/assets\/SummaryMarkdown-[^/]+\.js$/, pdfjs: /\/assets\/pdfDocument-[^/]+\.js$/, worker: /\/assets\/pdf\.worker\.min-[^/]+\.mjs$/ };
+const LAZY_CHUNKS = { markdown: /\/assets\/Markdown-[^/]+\.js$/, pdfjs: /\/assets\/pdfDocument-[^/]+\.js$/, worker: /\/assets\/pdf\.worker\.min-[^/]+\.mjs$/ };
 
 async function setup(page: Page, lang: Lang, lectures: (courseId: string) => MockLecture[]) {
   const api = await mockApi(page);

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
+import { LogoMark } from './LogoMark';
 import { Menu } from './Menu';
 import { NameText } from './NameText';
 import { PasswordField } from './PasswordField';
@@ -23,6 +24,14 @@ describe('Button', () => {
   it('defaults to type="button" so it never submits a form by accident', () => {
     render(<Button>Go</Button>);
     expect(screen.getByRole('button')).toHaveAttribute('type', 'button');
+  });
+});
+
+describe('LogoMark', () => {
+  it('is plain shapes: a mask gives each part its own layer, and it is drawn later than its tile while scrolling', () => {
+    const { container } = render(<LogoMark />);
+    expect(container.querySelectorAll('path').length).toBeGreaterThan(0);
+    expect(container.querySelector('mask, clipPath, filter, [mask], [clip-path], [filter], [opacity]')).toBeNull();
   });
 });
 

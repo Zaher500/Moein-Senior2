@@ -2,6 +2,7 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type Sy
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/cn';
 import { playExitGhost, playScrimExit } from '../lib/exitGhost';
+import { keepScrollbarGap } from '../lib/motion';
 import { Icon } from './Icon';
 
 interface DialogProps {
@@ -16,6 +17,8 @@ interface DialogProps {
   describedBy?: string;
   /** A little wider (max-w-lg), for a dialog with a drop zone. */
   wide?: boolean;
+  /** Phones: a sheet that slides up from the bottom, within reach of the thumb. */
+  sheet?: boolean;
   children: ReactNode;
 }
 
@@ -31,11 +34,12 @@ interface DialogProps {
  * Motion: it fades and rises in (CSS, dialog[open]); on close a fading copy plays the exit, so
  * closing, focus return and the next click never wait.
  */
-export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, children }: DialogProps) {
+export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, sheet = false, children }: DialogProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const isBusy = useEffectEvent(() => busy);
+  const exit = useEffectEvent(() => (sheet ? [{ transform: 'none' }, { transform: 'translateY(100%)' }] : undefined));
 
   // Layout effect: the cleanup must close the dialog before React removes it from the page.
   useLayoutEffect(() => {
@@ -45,10 +49,7 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     // The page behind stops scrolling (index.css), which takes its scrollbar away: the width of
     // that scrollbar is kept as padding so nothing behind the dialog moves. Measured only when no
     // other modal is open (with one open, the scrollbar is already gone).
-    if (!document.querySelector('dialog:modal')) {
-      const root = document.documentElement;
-      root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - root.clientWidth)}px`);
-    }
+    if (!document.querySelector('dialog:modal')) keepScrollbarGap();
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 
@@ -61,13 +62,14 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     return () => {
       dialog.removeEventListener('close', onNativeClose);
       const rect = dialog.open ? dialog.getBoundingClientRect() : null;
+      const keyframes = exit();
       if (dialog.open) dialog.close();
       if (opener?.isConnected) opener.focus();
       // After React's commit: only a dialog that really left the page plays the exit (in
       // development, StrictMode runs this cleanup once at mount and the dialog is still there).
       queueMicrotask(() => {
         if (dialog.isConnected || !rect) return;
-        playExitGhost(dialog, rect);
+        playExitGhost(dialog, rect, keyframes);
         playScrimExit();
       });
     };
@@ -88,12 +90,14 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
       aria-busy={busy || undefined}
       onCancel={onCancel}
       className={cn(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg border border-outline-variant',
-        wide ? 'max-w-lg' : 'max-w-md',
+        'overflow-y-auto border border-outline-variant',
+        sheet
+          ? 'dialog-sheet mt-auto mr-(--scrollbar-gap) mb-0 ml-auto max-h-[85dvh] w-[calc(100%-var(--scrollbar-gap,0px))] max-w-lg sm:mx-auto rounded-t-lg border-b-0 pb-[env(safe-area-inset-bottom)]'
+          : cn('m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-lg', wide ? 'max-w-lg' : 'max-w-md'),
         'bg-surface p-0 text-on-surface shadow-overlay backdrop:bg-scrim',
       )}
     >
-      <header className="flex items-center justify-between gap-4 border-b border-outline-variant px-6 py-4">
+      <header className={cn('flex items-center justify-between gap-4 border-b border-outline-variant px-6 py-4', sheet && 'sticky top-0 z-10 bg-surface')}>
         <h2 id={titleId} className="font-headline text-headline-sm text-on-surface [overflow-wrap:anywhere]">
           {title}
         </h2>

@@ -54,5 +54,12 @@ export const queryKeys = {
     detail: (lectureId: string) => ['lectures', lectureId, 'detail'] as const,
     /** GET /api/lectures/<id>/summary/ (only requested while the lecture is READY). */
     summary: (lectureId: string) => ['lectures', lectureId, 'summary'] as const,
+    names: (ids: readonly string[]) => ['lectures', 'names', ...ids] as const,
+  },
+  assistant: {
+    /** The student's conversations. */
+    list: () => ['assistant', 'list'] as const,
+    /** One conversation and its messages. */
+    detail: (conversationId: string) => ['assistant', 'detail', conversationId] as const,
   },
 };

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { formatLongDate } from '../../i18n/formatDate';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError } from '../../shared/api/messages';
@@ -10,6 +11,7 @@ import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
+import { isUuid } from '../../shared/lib/uuid';
 import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
@@ -19,7 +21,6 @@ import { COURSE_PAGE_CLASS } from './layout';
 import { LectureFileCard } from './LectureFileCard';
 import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
 import { lectureWatch } from './lectureWatch';
-import { isUuid } from './names';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
 import { Menu } from '../../shared/ui/Menu';
@@ -80,11 +81,6 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
       setAnnouncement(t(status === 'READY' ? 'lectures.announce.ready' : 'lectures.announce.failed', { name: found.lectureName })),
     'lecture',
   );
-  const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-u-nu-latn' : 'en', { dateStyle: 'medium' }),
-    [i18n.language],
-  );
-
   const courseMissing = isApiError(query.error) && query.error.status === 404 && !query.data;
   if (!validIds || courseMissing) return <LectureNotFound backTo="/courses" label={t('course.back')} />;
 
@@ -149,8 +145,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
     <div className={COURSE_PAGE_CLASS}>
       {back}
 
-      {/* Same order as the course page: the name, then the date and the state on one line; Rename and
-          Delete in "⋯". */}
+      {/* Same order as the course page: the name, then the date and the state; Rename and Delete in
+          "⋯". On phones the state always has its own line: next to the written-out date a long state
+          wrapped and a short one did not, so the page moved when the summary turned ready. */}
       <section
         aria-labelledby="lecture-title"
         className={cn('flex items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
@@ -159,9 +156,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
             {name}
           </h2>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="mt-2 flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
             <p className="text-body-md text-on-surface-variant">
-              {t('lectures.uploadedOn', { date: dateFormat.format(new Date(lecture.created_at)) })}
+              {t('lectures.uploadedOn', { date: formatLongDate(lecture.created_at, i18n.language) })}
             </p>
             <LectureStatusChip status={status} />
           </div>

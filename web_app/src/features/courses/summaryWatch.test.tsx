@@ -7,9 +7,11 @@ import { makeToken } from '../../test/fixtures';
 import { makeCourse, makeLecture, seedCourses, seedLectures, setStoredStatus, setStoredSummary, storedLectures } from '../../test/msw/courses';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
+import '../../shared/ui/Markdown'; // loaded before the tests' clock starts (renderApp.tsx)
 import { setPreferences } from '../../theme/preferences';
 import type { CourseLecture, LectureStatus } from './api';
 import { READY_BATCH_MS } from './lectureWatch';
+import './coursesChunk';
 
 // "Summary ready" while the student is on the courses pages (stage 2B): a toast on the other
 // courses pages, a soft reveal (no toast) on the lecture's own page, only for changes seen on

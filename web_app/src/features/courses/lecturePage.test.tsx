@@ -8,10 +8,12 @@ import { makeToken } from '../../test/fixtures';
 import { makeCourse, makeLecture, seedCourses, seedLectures, setStoredSummary, storedLectures } from '../../test/msw/courses';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
+import '../../shared/ui/Markdown'; // loaded before the tests' clock starts (renderApp.tsx)
 import { setPreferences } from '../../theme/preferences';
 import type { CourseLecture } from './api';
 import { pendingDeletes } from './pendingDeletes';
 import { SUMMARY_WAIT_MS } from './SummaryPanel';
+import './coursesChunk';
 
 // pdf.js cannot run in jsdom: a fake document records what the page asks of it.
 const pdf = vi.hoisted(() => ({

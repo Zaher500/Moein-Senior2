@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import ar from './locales/ar.json';
 import en from './locales/en.json';
+import assistantAr from '../features/assistant/locales/ar.json';
+import assistantEn from '../features/assistant/locales/en.json';
 import devAr from '../features/dev/locales/ar.json';
 import devEn from '../features/dev/locales/en.json';
 
@@ -14,9 +16,9 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
   return out;
 }
 
-// Main strings plus the dev-only styleguide strings (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(devEn) };
+// Main strings plus the assistant's and the dev-only styleguide's (merged into the same namespace at runtime).
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
@@ -37,6 +39,11 @@ describe('translations', () => {
     for (const key of Object.keys(flatAr)) {
       expect(placeholders(flatAr[key]), key).toEqual(placeholders(flatEn[key]));
     }
+  });
+
+  it('the assistant strings (in its lazy chunk) never collide with the main bundle', () => {
+    const main = Object.keys(flatten(ar));
+    expect(Object.keys(flatten(assistantAr)).filter((key) => main.includes(key))).toEqual([]);
   });
 
   it('dev-only strings never collide with (or leak into) the main bundle', () => {

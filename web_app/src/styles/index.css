@@ -104,6 +104,16 @@
 }
 
 @layer base {
+  /* One scrollbar for the page and every box that scrolls: slim, at least 3:1 against what is behind
+     it, no track. On every element and not only on html: the width is not inherited, and a part of
+     the page with its own data-theme gets its own colour. High contrast keeps the system's colours. */
+  * {
+    scrollbar-width: thin;
+    @media (forced-colors: none) {
+      scrollbar-color: var(--moein-outline) transparent;
+    }
+  }
+
   html {
     /* The vertical scrollbar is always there (an empty track on a short page): a short and a long
        page have the same width, so nothing moves sideways when moving between them or while a
@@ -116,8 +126,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* viewport-fit=cover (index.html): the page itself keeps clear of a notch at the sides. */
   body {
     min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   /* One focus style for every interactive control (keyboard focus only). */
@@ -127,16 +140,16 @@
   }
 }
 
-/* The page behind a modal dialog does not scroll (the dialog itself scrolls when too tall). Its
-   scrollbar goes away, so the same width is kept as padding (Dialog measures it into
-   --scrollbar-gap; the root scrollbar is on the right in LTR and RTL alike), and toasts anchored
-   to the right keep their place too, and so does the phone bottom bar (course page). */
-html:has(dialog:modal) {
+/* The page behind a modal dialog or the open menu (NavDrawer) does not scroll (the dialog itself
+   scrolls when too tall). Its scrollbar goes away, so the same width is kept as padding (measured
+   into --scrollbar-gap by motion.ts; the root scrollbar is on the right in LTR and RTL alike),
+   and toasts anchored to the right keep their place too, and so does the phone bottom bar (course
+   page). */
+html:is(:has(dialog:modal), [data-drawer]) {
   overflow: hidden;
   padding-right: var(--scrollbar-gap, 0px);
 }
-html:has(dialog:modal) .toast-region,
-html:has(dialog:modal) [data-bottom-bar] {
+html:is(:has(dialog:modal), [data-drawer]) :is(.toast-region, [data-bottom-bar]) {
   margin-right: var(--scrollbar-gap, 0px);
 }
 /* Phones: the course page's bottom bar ("Upload lecture", 4rem + the safe area). Toasts sit above
@@ -215,6 +228,14 @@ html:has(dialog:modal) [data-bottom-bar] {
 dialog[open] {
   animation: dialog-in var(--motion-enter) var(--ease-enter);
 }
+dialog[open].dialog-sheet {
+  animation-name: sheet-in;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
 dialog[open]::backdrop {
   animation: scrim-in var(--motion-enter) var(--ease-enter);
 }
@@ -289,6 +310,243 @@ dialog[open]::backdrop {
   from {
     opacity: 0;
     transform: translateY(0.75rem);
+  }
+}
+
+/* Assistant page. The page itself scrolls; the title bar sticks under the shell's header (4.3125rem),
+   the composer to the bottom, the list of conversations beside them. The page takes the shell's
+   bottom padding away, so the composer sits at the same place at every scroll position. */
+.assistant-page {
+  --header: 4.3125rem;
+  --bar-top: var(--header);
+  min-height: calc(100dvh - var(--header) - 1.5rem);
+}
+/* A phone on its side, or with its keyboard open: the header scrolls away, for room to read. */
+@media (height < 30rem) {
+  .assistant-page {
+    --bar-top: 0px;
+  }
+  [data-room] > :first-child > :first-child {
+    display: none;
+  }
+  html:has(.assistant-page) header:has(+ main) {
+    position: static;
+  }
+}
+.assistant-bar {
+  top: var(--bar-top);
+  background: var(--color-background);
+}
+/* Up to and under the header, whose height is not a whole number of pixels on every screen. */
+.assistant-bar::before {
+  content: '';
+  position: absolute;
+  inset: -1rem 0 100%;
+  background: inherit;
+}
+.assistant-panel {
+  top: calc(var(--bar-top) + 2rem);
+  height: calc(100dvh - var(--bar-top) - 4rem);
+}
+@media (width >= 64rem) {
+  .assistant-page {
+    min-height: calc(100dvh - var(--header) - 2rem);
+  }
+}
+html:has(.assistant-page) main {
+  padding-bottom: 0;
+}
+html:has([data-composer]) .toast-region {
+  bottom: calc(var(--composer-height, 6rem) + var(--keyboard, 0px) + 0.5rem);
+}
+/* Room for the toasts at the end of the thread (--toast-space includes what is under them). */
+.assistant-thread {
+  padding-bottom: max(2rem, calc(var(--toast-space, 0px) - var(--composer-height, 6rem) + 1rem));
+}
+/* Messages fade out just above the composer instead of being cut by its edge. */
+.composer {
+  background: linear-gradient(to top, var(--color-background) calc(100% - 1rem), transparent);
+  padding-top: 1rem;
+}
+.composer {
+  bottom: var(--keyboard, 0px);
+}
+/* The starters and the mark go before the greeting glides through their place, and come back after it. */
+[data-room],
+[data-room] > :last-child,
+[data-room] > :first-child > :first-child {
+  transition: opacity var(--motion-state), visibility var(--motion-state);
+}
+[data-room] > :last-child,
+[data-room] > :first-child > :first-child {
+  transition-delay: 100ms;
+}
+/* The greeting beside files or a notice on a small screen (useWelcomeRoom.ts). What goes fades where
+   it was, out of the way; it keeps its size, to be measured. */
+.assistant-thread:has([data-room]) {
+  overflow-y: clip;
+}
+:is([data-room='less'], [data-room='least'], [data-room='none']) > :last-child,
+:is([data-room='least'], [data-room='none']) > :first-child > :first-child {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+  transition-duration: 50ms;
+  transition-delay: 0s;
+}
+/* Still there for screen readers. */
+[data-room='none'] {
+  position: absolute;
+  opacity: 0;
+}
+.composer ::placeholder {
+  opacity: 1;
+}
+
+/* What was open, leaving (stageMotion.ts): a still copy under the header and the composer. */
+.leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+}
+.leaving * {
+  animation: none !important;
+}
+/* The waiting line comes in once the question is on its way to its place above it. */
+.waiting-enter {
+  animation: item-in var(--motion-enter) var(--ease-enter) calc(var(--motion-state) * 1.5) backwards;
+}
+
+/* Over the whole chat, whatever is scrolled: under the header, down to the end of the window. */
+.drop-here > div {
+  position: sticky;
+  top: calc(var(--bar-top) + 0.5rem);
+  height: calc(100dvh - var(--bar-top) - 1rem);
+  max-height: calc(100% - 0.5rem);
+}
+
+/* Fingers need 44 px, whatever a small button looks like. */
+@media (pointer: coarse) {
+  :is(header, dialog, .toast-region, .assistant-page) :is(button, a[href]):not(.source-chip, .absolute, p a) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: min(0px, 50% - 22px);
+    }
+  }
+  html button.source-chip::before {
+    inset: -0.75rem -0.25rem;
+  }
+}
+
+/* The number of a source: in the text a button, and beside the lecture's name below it. */
+.source-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font: 600 0.6875rem / 1 var(--font-sans);
+  transition: background-color var(--motion-state), color var(--motion-state);
+}
+/* No margin after it: a full stop or comma there belongs to the word before. */
+button.source-chip {
+  margin-inline-start: 0.125rem;
+  vertical-align: 0.1em;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -0.375rem -0.125rem;
+  }
+  &:hover {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+}
+/* A file the answer cites. An outline and no colour: unlike the numbers, it cannot be pressed. It is one
+   box, so it never breaks; the name is cut and the page stays. The 4rem are for the numbers and the full
+   stop that stay beside it. */
+.file-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: min(17rem, 100% - 4rem);
+  padding-inline: 0.375rem;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  color: var(--color-on-surface-variant);
+  font: 500 0.8125rem / 1.375rem var(--font-sans);
+  vertical-align: middle;
+  cursor: default;
+}
+.source-card {
+  animation: menu-in var(--motion-enter) var(--ease-enter);
+}
+
+/* An answer takes over from the waiting line: it is readable from its first frame, never blank. */
+.answer-arrive {
+  animation: answer-arrive calc(var(--motion-enter) * 2) var(--ease-enter);
+}
+@keyframes answer-arrive {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* Preparing an answer: the mark breathes, a soft halo leaves its tile, three dots take turns. With
+   reduced motion the rule at the end stops all of it. */
+.moein-breathe {
+  animation: moein-breathe 2.4s ease-in-out infinite;
+}
+@keyframes moein-breathe {
+  50% {
+    transform: scale(0.88);
+  }
+}
+.moein-halo {
+  opacity: 0;
+  animation: moein-halo 2.4s ease-out infinite;
+}
+@keyframes moein-halo {
+  from {
+    opacity: 0.35;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.waiting-dots i {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: var(--color-primary);
+  animation: waiting-dot 1.2s ease-in-out infinite;
+}
+.waiting-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.waiting-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes waiting-dot {
+  0%,
+  60%,
+  to {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.1875rem);
   }
 }
 

@@ -1,4 +1,5 @@
 import { cn } from '../lib/cn';
+import { dirOf } from '../lib/textDirection';
 
 /**
  * A name the user typed (course, lecture, username, email) on one line, cut with an ellipsis at
@@ -10,7 +11,7 @@ import { cn } from '../lib/cn';
  */
 export function NameText({ children, className }: { children: string; className?: string }) {
   return (
-    <span dir="auto" className={cn('truncate-text text-align-match-parent', className)}>
+    <span dir={dirOf(children)} className={cn('truncate-text text-align-match-parent', className)}>
       {children}
     </span>
   );

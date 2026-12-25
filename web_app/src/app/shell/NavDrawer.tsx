@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } fr
 import { useTranslation } from 'react-i18next';
 import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { focusableIn, trapTab } from '../../shared/lib/focusable';
-import { inlineSign } from '../../shared/lib/motion';
+import { inlineSign, keepScrollbarGap } from '../../shared/lib/motion';
 import { Icon } from '../../shared/ui/Icon';
 
 export const DRAWER_ID = 'nav-drawer';
@@ -40,12 +40,12 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
       }
     };
     // The page behind must not scroll while the drawer is open.
-    const { overflow } = document.documentElement.style;
-    document.documentElement.style.overflow = 'hidden';
+    keepScrollbarGap();
+    document.documentElement.dataset.drawer = 'open';
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.documentElement.style.overflow = overflow;
+      delete document.documentElement.dataset.drawer;
     };
   }, [open]);
 
@@ -79,7 +79,7 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t('nav.label')}
-        className="drawer-panel absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-overlay"
+        className="drawer-panel absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-surface p-5 ps-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] shadow-overlay"
       >
         <button
           type="button"

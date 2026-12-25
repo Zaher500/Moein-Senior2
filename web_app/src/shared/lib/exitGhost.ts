@@ -75,9 +75,9 @@ function freezeCopy(node: HTMLElement, ghost: HTMLElement) {
     if (!copy) return;
     if (i > 0) copy.removeAttribute('id');
     copy.removeAttribute('aria-live');
+    copy.style.animation = 'none'; // finished ones too: the copy would play them again
     if (typeof original.getAnimations === 'function' && original.getAnimations().length > 0) {
       const style = getComputedStyle(original);
-      copy.style.animation = 'none';
       copy.style.transform = style.transform;
       copy.style.opacity = style.opacity;
     }

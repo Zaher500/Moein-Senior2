@@ -1,23 +1,25 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router';
+import emblem from '../../assets/moein-emblem.webp';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { setPreferences, usePreferences, type Language } from '../../theme/preferences';
-import { Logo } from '../../shared/ui/Logo';
 import { SegmentedControl } from '../../shared/ui/SegmentedControl';
 
-/** Stitch screens 1–3: top bar with the logo and the AR/EN switch (the only place outside Settings). */
+/**
+ * Stitch screens 1–3: the AR/EN switch (the only place outside Settings), then the emblem with the
+ * app's name above the page's card. The emblem and the name stay still when moving between the pages.
+ */
 export function AuthLayout() {
   const { t } = useTranslation();
   const { lang } = usePreferences();
-  const main = useRef<HTMLElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
-  usePageEnter(main, pathname);
+  usePageEnter(page, pathname);
   return (
     // overflow-clip: the page sliding in never makes the page wider or taller (no scrollbar flash).
     <div className="flex min-h-dvh flex-col overflow-clip">
-      <header className="flex items-center justify-between gap-4 px-6 py-5 md:px-10">
-        <Logo name={t('app.name')} />
+      <header className="flex justify-end px-6 py-5 md:px-10">
         <SegmentedControl<Language>
           legend={t('auth.languageLegend')}
           hideLegend
@@ -29,8 +31,15 @@ export function AuthLayout() {
           ]}
         />
       </header>
-      <main ref={main} className="flex flex-1 items-start justify-center px-6 py-8 md:items-center">
-        <Outlet />
+      <main className="flex flex-1 flex-col items-center gap-6 px-6 pb-8 md:justify-center">
+        <div className="flex flex-col items-center gap-2">
+          {/* Decorative: the name is the real text under it. 271 px source, shown at half size or less. */}
+          <img src={emblem} alt="" width={120} height={120} className="size-24 sm:size-30" />
+          <p className="font-headline text-headline-md text-primary">{t('app.name')}</p>
+        </div>
+        <div ref={page} className="flex w-full justify-center">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

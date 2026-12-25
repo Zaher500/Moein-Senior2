@@ -30,9 +30,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     // The whole sidebar (brand, sections, log out) is one navigation landmark.
     <nav aria-label={t('nav.label')} className="flex h-full flex-col gap-6">
-      <div className="flex flex-col gap-0.5 px-2">
-        <Logo name={t('app.name')} />
-        <span className="ps-[2.875rem] text-body-sm text-on-surface-variant">{t('app.tagline')}</span>
+      <div className="px-2">
+        <Logo name={t('app.name')} tagline={t('app.tagline')} />
       </div>
       <div className="flex flex-1 flex-col justify-between gap-6">
         <ul className="flex flex-col gap-1">{MAIN_NAV.map(renderItem)}</ul>

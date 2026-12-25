@@ -12,6 +12,7 @@ import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import type { CourseLecture } from './api';
 import { MAX_LECTURE_FILE_BYTES } from './limits';
+import './coursesChunk'; // loaded before the tests' clock starts (renderApp.tsx)
 
 const t = i18n.t.bind(i18n);
 const RAG_DOWN = { error: 'Could not remove lecture content from search. Try again.' };
@@ -70,7 +71,7 @@ describe('Course page: states', () => {
     expect(within(rowOf('Transactions')).getByText(t('lectures.status.failed'))).toBeInTheDocument();
     expect(within(rowOf('Old upload')).getByText(t('lectures.status.pending'))).toBeInTheDocument();
     expect(within(rowOf('Normal forms')).getByText(t('lectures.status.processing'))).toBeInTheDocument();
-    expect(within(rowOf('Indexing')).getByText('Uploaded Dec 2, 2026')).toBeInTheDocument();
+    expect(within(rowOf('Indexing')).getByText('Uploaded 2 December 2026')).toBeInTheDocument();
     // Failed lectures can be opened too.
     expect(screen.getByRole('link', { name: 'Transactions' })).toHaveAttribute('href', expect.stringMatching(/\/courses\/.+\/lectures\/.+/));
     expect(screen.getByRole('link', { name: t('course.back') })).toHaveAttribute('href', '/courses');

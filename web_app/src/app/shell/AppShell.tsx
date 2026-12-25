@@ -5,6 +5,7 @@ import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
 import { resetToastSpace } from '../../shared/ui/Toast';
+import { pageOf } from '../pageOf';
 import { usePageTitleKey } from '../routeMeta';
 import { AccountMenu } from './AccountMenu';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
@@ -26,7 +27,7 @@ export function AppShell() {
   const toggle = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  usePageEnter(main, pathname);
+  usePageEnter(main, pageOf(pathname));
   useEffect(resetToastSpace, [pathname]);
 
   const restoreFocus = useRef(false);
@@ -82,7 +83,7 @@ export function AppShell() {
       {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
           scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-clip" inert={drawerOpen}>
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 max-[22.5rem]:gap-2 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               ref={toggle}
@@ -95,7 +96,7 @@ export function AppShell() {
             >
               <Icon name="menu" />
             </button>
-            {titleKey && <h1 className="truncate-text font-headline text-headline-md text-on-surface">{t(titleKey)}</h1>}
+            {titleKey && <h1 className="truncate-text font-headline text-headline-md text-on-surface max-[22.5rem]:text-headline-sm">{t(titleKey)}</h1>}
           </div>
           <AccountMenu />
         </header>

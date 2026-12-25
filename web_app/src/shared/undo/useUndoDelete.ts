@@ -1,0 +1,106 @@
+import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useToast, type ToastCloseReason, type ToastOptions } from '../ui/Toast';
+import type { DeleteCallbacks, DeleteQueue } from './deleteQueue';
+
+/** How long "Undo" is offered. Hovering or focusing the toast pauses it. */
+export const UNDO_WINDOW_MS = 10_000;
+
+export interface UndoDeleteOptions<T> {
+  texts: { pending: string; done: string; failed: string };
+  /** The server confirmed: update the caches (the item is still hidden). */
+  onDone: (item: T) => void;
+  /** "Undo" was chosen in the toast and the item is shown again. */
+  onUndone?: () => void;
+}
+
+/**
+ * Starts a delete after the student confirmed it (ConfirmDeleteDialog). One toast follows the real
+ * state, and nothing says "deleted" before the server confirms it:
+ *
+ *   "Deleting “X”…" + Undo + countdown (10 s)   it is hidden, nothing sent yet
+ *   "Deleting “X”…" + spinner                     the DELETE is on its way
+ *   "“X” deleted"                                  the server confirmed (2xx, or 404: already gone)
+ *   "We couldn't delete “X”…" + Retry             it failed; it is shown again
+ *
+ * Closing the toast with its X (or a newer toast pushing it out) skips the rest of the wait: the
+ * DELETE goes now. Its success is then not shown again; a failure opens a new toast.
+ */
+export function useUndoDelete<T>(queue: DeleteQueue<T>) {
+  const { t } = useTranslation();
+  const toast = useToast();
+
+  return useCallback(
+    (item: T, { texts, onDone, onUndone }: UndoDeleteOptions<T>) => {
+      const key = queue.keyOf(item);
+      let toastId = 0;
+      let toastOpen = false;
+      const onClose = (reason: ToastCloseReason) => {
+        toastOpen = false;
+        // While waiting: closing it means "delete now" (send() does nothing in any other state).
+        if (reason === 'dismissed' || reason === 'replaced') queue.send(key, callbacks);
+      };
+      const open = (options: ToastOptions) => {
+        toastOpen = true;
+        toastId = toast.show({ ...options, onClose });
+      };
+      // Updates our toast if it is still on screen.
+      const change = (options: Partial<ToastOptions>) => toastOpen && toast.update(toastId, options);
+
+      const sending: Partial<ToastOptions> = {
+        message: texts.pending,
+        tone: 'info',
+        busy: true,
+        countdown: false,
+        action: undefined,
+        onExpire: undefined,
+        durationMs: null,
+      };
+      const retry = () => {
+        queue.hide(item, () => toast.dismiss(toastId, 'cleared'));
+        change(sending);
+        queue.send(key, callbacks);
+      };
+
+      // The toast belongs to the app, so this still works after leaving the page.
+      const callbacks: DeleteCallbacks<T> = {
+        onDone: (done) => {
+          onDone(done);
+          change({ message: texts.done, tone: 'success', busy: false, durationMs: 5000 });
+        },
+        onFailed: () => {
+          const failed: ToastOptions = {
+            message: texts.failed,
+            tone: 'error',
+            busy: false,
+            durationMs: 8000,
+            action: { label: t('common.retry'), keepOpen: true, onClick: retry },
+          };
+          if (!change(failed)) open(failed);
+        },
+      };
+
+      queue.hide(item, () => toast.dismiss(toastId, 'cleared'));
+      open({
+        message: texts.pending,
+        tone: 'info',
+        durationMs: UNDO_WINDOW_MS,
+        countdown: true,
+        action: {
+          label: t('lectures.delete.undo'),
+          icon: 'undo',
+          onClick: () => {
+            queue.undo(key);
+            onUndone?.();
+          },
+        },
+        // The undo window is over: the same toast now follows the DELETE.
+        onExpire: () => {
+          change(sending);
+          queue.send(key, callbacks);
+        },
+      });
+    },
+    [queue, t, toast],
+  );
+}

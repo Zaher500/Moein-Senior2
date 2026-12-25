@@ -1,6 +1,8 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
-// /courses, a course page and a lecture page (READY, with a real PDF and a Markdown summary).
-// Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome). Assertions live in lighthouserc.json.
+// /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
+// assistant (/assistant) and one of its conversations.
+// Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
+// measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
 // The logged-in pages need a session. Lighthouse has no login step without puppeteer, so each of
 // those runs uses a Chrome on a fresh profile whose localStorage already holds a test token (see
@@ -40,8 +42,11 @@ const LECTURE_IDS = [1, 2, 3].map((n) => `30000000-0000-4000-8000-${String(n).pa
 const LECTURE_NAMES = ['مقدمة في هندسة المتطلبات', 'نماذج دورة حياة البرمجيات', 'مخططات UML والتصميم'];
 const COURSE_URL = `/courses/${COURSE_ID}`;
 const LECTURE_URL = `${COURSE_URL}/lectures/${LECTURE_IDS[0]}`;
-const LOGGED_IN_PAGES = ['/', '/courses', COURSE_URL, LECTURE_URL];
-const PAGE_LABELS = { [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture' };
+const CONVERSATION_IDS = [1, 2, 3, 4, 5].map((n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+const CONVERSATION_URL = `/assistant/${CONVERSATION_IDS[0]}`;
+const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation' };
+const ONLY = process.env.LHCI_PAGES?.split(',');
+const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
   '## نظرة عامة',
   '',
@@ -121,6 +126,34 @@ function coursesOut() {
   ];
 }
 
+// Two questions and their answers: a list, a table and code, as the assistant writes them.
+const QUESTIONS = ['ما هو الفهرس ومتى أستخدمه؟', 'الفرق بين TCP و UDP', 'اشرح لي التطبيع مع مثال', 'ملخص أنماط التصميم', 'محاضرة هندسة المتطلبات'];
+const ANSWER = [
+  '**الفهرس (Index)** بنية مرتبة تسرّع البحث في عمود، بدل قراءة الجدول كله.',
+  '',
+  '### متى أستخدمه؟',
+  '',
+  '1. عندما يكون الجدول كبيراً',
+  '2. عندما يظهر العمود في `WHERE` أو `JOIN`',
+  '',
+  '```sql',
+  'CREATE INDEX idx_student_name ON students (name);',
+  '```',
+  '',
+  '| العملية | بلا فهرس | مع فهرس |',
+  '|---|---|---|',
+  '| البحث | بطيء | سريع |',
+  '| الإضافة | سريعة | أبطأ قليلاً |',
+].join('\n');
+const sessionOut = (n) => ({ session_id: CONVERSATION_IDS[n], student_id: STUDENT_ID, title: QUESTIONS[n], created_at: new Date(Date.UTC(2026, 10, 9 - n, 9)).toISOString() });
+const messagesOut = () =>
+  [QUESTIONS[0], ANSWER, 'أعطني مثالاً آخر', ANSWER].map((content, n) => ({
+    message_id: `50000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`,
+    role: n % 2 ? 'assistant' : 'user',
+    content,
+    created_at: new Date(Date.UTC(2026, 10, 9, 9, n)).toISOString(),
+  }));
+
 function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
@@ -143,6 +176,8 @@ function startMockGateway(pdf) {
         void lectures;
         return send({ course, lectures: LECTURE_IDS.map((_, n) => lectureOut(n)), count: LECTURE_IDS.length });
       }
+      if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
+      if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
       if (url.pathname === `/api/lectures/${LECTURE_IDS[0]}/summary/`) return send({ lecture_id: LECTURE_IDS[0], summary: SUMMARY });
       if (url.pathname === `/api/media/${STUDENT_ID}/${COURSE_ID}/${LECTURE_IDS[0]}.pdf/`) {
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length });
@@ -240,6 +275,8 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
+    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/` }[url];
+    if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({
       performance: lhr.categories.performance.score,
@@ -256,7 +293,7 @@ function printScores() {
     const url = PAGE_LABELS[pathname] ?? pathname;
     const m = (key) => median(runs.map((r) => r[key]));
     console.log(
-      `  ${url.padEnd(9)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
+      `  ${url.padEnd(12)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
     );
   }
 }
@@ -275,8 +312,8 @@ try {
   await waitFor(`${BASE}/login`);
   rmSync('.lighthouseci', { recursive: true, force: true });
 
-  if ((await lhci(['collect', `--url=${BASE}/login`, `--numberOfRuns=${RUNS}`])) !== 0) throw new Error('collect /login failed');
-  for (const page of LOGGED_IN_PAGES) {
+  if (PAGES.includes('/login') && (await lhci(['collect', '--additive', `--url=${BASE}/login`, `--numberOfRuns=${RUNS}`])) !== 0) throw new Error('collect /login failed');
+  for (const page of PAGES.filter((p) => p !== '/login')) {
     for (let i = 0; i < RUNS; i += 1) {
       const chrome = await startSeededChrome(makeToken('sara'));
       let code;

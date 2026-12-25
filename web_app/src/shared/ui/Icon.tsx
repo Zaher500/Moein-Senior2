@@ -2,7 +2,7 @@ import { cn } from '../lib/cn';
 import { iconPaths, type IconName } from './iconPaths';
 
 // Icons that point along the reading direction: mirrored in RTL by default.
-const DIRECTIONAL: ReadonlySet<IconName> = new Set<IconName>(['arrowBack', 'arrowForward', 'chevronLeft', 'chevronRight', 'logout', 'undo']);
+const DIRECTIONAL: ReadonlySet<IconName> = new Set<IconName>(['arrowBack', 'arrowForward', 'chevronLeft', 'chevronRight', 'logout', 'send', 'undo']);
 
 interface IconProps {
   name: IconName;

@@ -6,10 +6,10 @@
     "limit": "160 kB"
   },
   {
-    "name": "App JS (entry + lazy pages, without the lecture page's markdown and pdf.js chunks; it adds all pages, so it grows with every feature)",
-    "path": ["dist/assets/*.js", "!dist/assets/SummaryMarkdown-*.js", "!dist/assets/pdfDocument-*.js"],
+    "name": "App JS (entry + lazy pages, without the markdown and pdf.js chunks; it adds all pages, so it grows with every feature)",
+    "path": ["dist/assets/*.js", "!dist/assets/Markdown-*.js", "!dist/assets/pdfDocument-*.js"],
     "gzip": true,
-    "limit": "192 kB"
+    "limit": "223 kB"
   },
   {
     "name": "Courses chunk (My courses, course page, lecture page)",
@@ -18,8 +18,14 @@
     "limit": "25 kB"
   },
   {
-    "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary only)",
-    "path": "dist/assets/SummaryMarkdown-*.js",
+    "name": "Assistant chunk (conversation list, thread, composer, files)",
+    "path": "dist/assets/assistantChunk-*.js",
+    "gzip": true,
+    "limit": "29 kB"
+  },
+  {
+    "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary and assistant answers)",
+    "path": "dist/assets/Markdown-*.js",
     "gzip": true,
     "limit": "55 kB"
   },
@@ -39,6 +45,6 @@
     "name": "CSS (measured 9.6 kB at the lecture page)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "12 kB"
+    "limit": "14 kB"
   }
 ]
