@@ -7,9 +7,9 @@ from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.utils import timezone
-from django.db.models import Count
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from .models import Quiz, Question, QuizAttempt, Answer
-from .serializers import QuizSerializer
+from .serializers import QuizSerializer, StudentQuizListSerializer
 from .services.file_extractor import extract_text_from_file
 from .services.course_client import (
     fetch_lecture_file,
@@ -1597,4 +1597,125 @@ def review_topics_view(request):
         'Review topics fetched successfully',
         analysis,
         status_code=200
+    )
+
+
+
+@api_view(['GET'])
+def student_quiz_list_view(request):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400,
+        )
+
+    error = _validate_uuid(student_id, 'X-Student-ID')
+    if error is not None:
+        return error
+
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+
+        if page < 1 or not 1 <= page_size <= 50:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return build_response(
+            False,
+            'page must be positive and page_size must be between 1 and 50',
+            status_code=400,
+        )
+
+    owned_quizzes = Quiz.objects.filter(student_id=student_id)
+    count = owned_quizzes.count()
+    offset = (page - 1) * page_size
+
+    if offset >= count:
+        return build_response(
+            True,
+            'Student quizzes fetched successfully',
+            {
+                'count': count,
+                'page': page,
+                'page_size': page_size,
+                'quizzes': [],
+            },
+        )
+
+    owned_attempts = QuizAttempt.objects.filter(
+        quiz_id=OuterRef('pk'),
+        student_id=student_id,
+    )
+
+    in_progress = owned_attempts.filter(
+        status='IN_PROGRESS',
+    ).order_by('-updated_at', '-attempt_id')
+
+    submitted = owned_attempts.filter(
+        status='SUBMITTED',
+    ).order_by('-submitted_at', '-attempt_id')
+
+    quizzes = list(
+        owned_quizzes.annotate(
+            attempts_count=Count(
+                'attempts',
+                filter=Q(
+                    attempts__student_id=student_id,
+                    attempts__status='SUBMITTED',
+                ),
+            ),
+            in_progress_attempt_id=Subquery(
+                in_progress.values('attempt_id')[:1]
+            ),
+            last_result_id=Subquery(
+                submitted.values('attempt_id')[:1]
+            ),
+        ).order_by('-created_at', '-quiz_id')[
+            offset:offset + page_size
+        ]
+    )
+
+    attempt_ids = {
+        attempt_id
+        for quiz in quizzes
+        for attempt_id in (
+            quiz.in_progress_attempt_id,
+            quiz.last_result_id,
+        )
+        if attempt_id is not None
+    }
+
+    attempts = {
+        attempt.attempt_id: attempt
+        for attempt in QuizAttempt.objects.filter(
+            attempt_id__in=attempt_ids,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        ).annotate(
+            answered_questions=Count(
+                'answers',
+                filter=Q(answers__question__quiz_id=F('quiz_id')),
+            ),
+        )
+    }
+
+    serializer = StudentQuizListSerializer(
+        quizzes,
+        many=True,
+        context={'attempts': attempts},
+    )
+
+    return build_response(
+        True,
+        'Student quizzes fetched successfully',
+        {
+            'count': count,
+            'page': page,
+            'page_size': page_size,
+            'quizzes': serializer.data,
+        },
     )

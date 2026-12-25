@@ -9,6 +9,7 @@ urlpatterns = [
     path('generate/exam/', views.generate_exam_view, name='generate_exam'),
     
     # Quiz Management / Retrieval
+    path('mine/', views.student_quiz_list_view, name='student_quiz_list'),
     path('progress/', views.learning_progress_view, name='learning_progress'),
     path('review-topics/', views.review_topics_view, name='review_topics'),
     path('lecture/<uuid:lecture_id>/', views.quiz_by_lecture_view, name='quiz_by_lecture'),
