@@ -2,6 +2,8 @@ import os
 import requests
 from io import BytesIO
 
+from django.conf import settings
+
 
 def fetch_lecture_file(request, lecture_id):
     course_service_url = os.getenv('COURSE_SERVICE_URL', 'http://localhost:8002')
@@ -19,7 +21,15 @@ def fetch_lecture_file(request, lecture_id):
         headers['X-Student-ID'] = student_id
 
     try:
-        response = requests.get(url, headers=headers, stream=True)
+        response = requests.get(
+            url,
+            headers=headers,
+            stream=True,
+            timeout=(
+                settings.QUIZ_COURSE_CONNECT_TIMEOUT,
+                settings.QUIZ_COURSE_READ_TIMEOUT,
+            ),
+        )
         response.raise_for_status()
 
         content_disposition = response.headers.get('content-disposition', '')

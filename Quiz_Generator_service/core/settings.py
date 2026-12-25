@@ -109,3 +109,13 @@ QUIZ_LLM_TIMEOUT = float(
 QUIZ_LLM_MAX_RETRIES = int(
     os.getenv("QUIZ_LLM_MAX_RETRIES", "0")
 )
+
+
+# Course Service lecture download timeouts (seconds).
+QUIZ_COURSE_CONNECT_TIMEOUT = float(
+    os.getenv("QUIZ_COURSE_CONNECT_TIMEOUT", "5")
+)
+
+QUIZ_COURSE_READ_TIMEOUT = float(
+    os.getenv("QUIZ_COURSE_READ_TIMEOUT", "60")
+)
