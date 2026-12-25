@@ -37,3 +37,12 @@ export function canAnimate(element: Element | null | undefined): element is HTML
 export function inlineSign(element: Element): 1 | -1 {
   return getComputedStyle(element).direction === 'rtl' ? -1 : 1;
 }
+
+/**
+ * Just before the page stops scrolling: the width its scrollbar takes, kept as padding so nothing moves
+ * (index.css). Here and not in a file of its own: the build made that a chunk, one more round trip.
+ */
+export function keepScrollbarGap() {
+  const root = document.documentElement;
+  root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - root.clientWidth)}px`);
+}

@@ -110,7 +110,7 @@
   * {
     scrollbar-width: thin;
     @media (forced-colors: none) {
-      scrollbar-color: var(--color-outline) transparent;
+      scrollbar-color: var(--moein-outline) transparent;
     }
   }
 
@@ -142,7 +142,7 @@
 
 /* The page behind a modal dialog or the open menu (NavDrawer) does not scroll (the dialog itself
    scrolls when too tall). Its scrollbar goes away, so the same width is kept as padding (measured
-   into --scrollbar-gap by scrollbarGap.ts; the root scrollbar is on the right in LTR and RTL alike),
+   into --scrollbar-gap by motion.ts; the root scrollbar is on the right in LTR and RTL alike),
    and toasts anchored to the right keep their place too, and so does the phone bottom bar (course
    page). */
 html:is(:has(dialog:modal), [data-drawer]) {

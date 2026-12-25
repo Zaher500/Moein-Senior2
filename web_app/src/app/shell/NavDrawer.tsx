@@ -2,8 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } fr
 import { useTranslation } from 'react-i18next';
 import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { focusableIn, trapTab } from '../../shared/lib/focusable';
-import { inlineSign } from '../../shared/lib/motion';
-import { keepScrollbarGap } from '../../shared/lib/scrollbarGap';
+import { inlineSign, keepScrollbarGap } from '../../shared/lib/motion';
 import { Icon } from '../../shared/ui/Icon';
 
 export const DRAWER_ID = 'nav-drawer';

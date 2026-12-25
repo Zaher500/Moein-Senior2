@@ -2,7 +2,7 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type Sy
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/cn';
 import { playExitGhost, playScrimExit } from '../lib/exitGhost';
-import { keepScrollbarGap } from '../lib/scrollbarGap';
+import { keepScrollbarGap } from '../lib/motion';
 import { Icon } from './Icon';
 
 interface DialogProps {

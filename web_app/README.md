@@ -161,7 +161,7 @@ web_app/
 
 ### Scrollbars
 
-One slim style for the page and every box in it, defined once in `styles/index.css` (standard `scrollbar-width` and `scrollbar-color`, the `outline` token, no track). A new scrolling box needs nothing. High contrast keeps the system’s colours. When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`shared/lib/scrollbarGap.ts`), so nothing moves.
+One slim style for the page and every box in it, defined once in `styles/index.css` (standard `scrollbar-width` and `scrollbar-color`, the `outline` token, no track). A new scrolling box needs nothing. High contrast keeps the system’s colours. When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`keepScrollbarGap` in `shared/lib/motion.ts`), so nothing moves.
 
 ### Motion
 - One small system, in the design tokens (120 ms state changes, 220 ms surfaces in, 150 ms out). Only opacity and transform.
