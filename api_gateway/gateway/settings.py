@@ -48,6 +48,8 @@ MIDDLEWARE = [
     
     'gateway.middleware.jwt_auth.JWTAuthMiddleware',
     'gateway.middleware.student_upload_audit.StudentUploadAuditMiddleware',
+    'gateway.middleware.file_validation.FileValidationMiddleware',
+    'gateway.middleware.antivirus.AntivirusMiddleware',
     'gateway.middleware.request_router.RequestRouterMiddleware',
 ]
 
@@ -152,3 +154,15 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+UPLOAD_MAX_FILE_SIZES = {
+    "COURSE": 50 * 1024 * 1024,
+    "CHATBOT": 15 * 1024 * 1024,
+    "QUIZ": 20 * 1024 * 1024,
+    "STT": 100 * 1024 * 1024,
+}
+
+
+
+VIRUSTOTAL_API_KEY = os.getenv("VIRUSTOTAL_API_KEY", "")
