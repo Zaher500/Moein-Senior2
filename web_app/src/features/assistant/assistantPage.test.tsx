@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse } from 'msw/http';
+import { http, HttpResponse } from 'msw/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { formatTime } from '../../i18n/formatDate';
 import { makeToken } from '../../test/fixtures';
 import { CRASH } from '../../test/chatErrors';
 import { chatId, useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
+import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import './AnswerText'; // loaded before the tests' clock starts (renderApp.tsx)
@@ -55,6 +56,26 @@ describe('a new conversation', () => {
     expect(before).toHaveValue('');
     expect(await within(panel()).findByRole('link', { name: 'What is an index?' })).toHaveAttribute('aria-current', 'page');
     expect(db.sent).toEqual(['What is an index?']);
+  });
+
+  it('asked before the list of conversations arrived: it is in the list', async () => {
+    db.add('An older one', ['Q', 'A']);
+    const old = [...db.conversations];
+    let answerFirst = () => {};
+    let lists = 0;
+    server.use(
+      http.get('*/api/chat/sessions/', async () => {
+        if (++lists > 1) return undefined; // the next ones as usual
+        await new Promise<void>((resolve) => (answerFirst = resolve));
+        return HttpResponse.json(old.map(({ session_id, title, created_at }) => ({ session_id, title, created_at, student_id: 's' })));
+      }),
+    );
+    const { user } = await open();
+    await user.type(box(), 'What is an index?{Enter}');
+    expect(await screen.findByText('Answer to What is an index?')).toBeInTheDocument();
+    answerFirst();
+    expect(await within(panel()).findByRole('link', { name: 'An older one' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('link', { name: 'What is an index?' })).toBeInTheDocument();
   });
 
   it('a starter fills the composer without sending, and never drops what was typed', async () => {

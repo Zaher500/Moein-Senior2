@@ -491,6 +491,22 @@ test('coming back to a conversation started here opens it at its end, with its t
   await expect.poll(() => toEnd(page)).toBeLessThanOrEqual(1);
 });
 
+test('back from a conversation that had not loaded yet: this one opens at its end again', async ({ page }) => {
+  const { state } = await setup(page, 'en');
+  await page.setViewportSize({ width: 1440, height: 500 });
+  state.reply = () => sampleAnswer('en');
+  await page.goto('/assistant');
+  await ask(page, 'en', 'Started here');
+  await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
+  await expect.poll(() => toEnd(page)).toBeGreaterThan(100); // the answer is shown from its question on
+  await page.route(`**/api/chat/sessions/${conversationId(2)}/`, () => {}); // never answers
+  await row(page, 2).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'TCP or UDP' })).toBeFocused();
+  await page.locator('aside').getByRole('link', { name: 'Started here' }).click();
+  await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
+  await expect.poll(() => toEnd(page)).toBeLessThanOrEqual(1);
+});
+
 for (const lang of ['ar', 'en'] as const) {
   test(`${lang}: a deleted row closes its place, Undo opens it again, and rows keep their width`, async ({ page }) => {
     const { t } = await setup(page, lang);

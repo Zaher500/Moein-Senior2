@@ -805,8 +805,12 @@ export const sendStore = {
     const id = session.session_id;
     const queryClient = connection?.queryClient;
     queryClient?.setQueryData<ConversationDetail>(detailKey(id), { session, messages: [] });
-    queryClient?.setQueryData<Conversation[]>(queryKeys.assistant.list(), (old) => old && [session, ...old.filter((c) => c.session_id !== id)]);
-    void queryClient?.invalidateQueries({ queryKey: queryKeys.assistant.list() });
+    const list = { queryKey: queryKeys.assistant.list() };
+    queryClient?.setQueryData<Conversation[]>(list.queryKey, (old) => old && [session, ...old.filter((c) => c.session_id !== id)]);
+    // Still loading for the first time: it was asked for before this conversation existed and would arrive without it,
+    // and a first load is not started again by itself.
+    const firstLoad = !queryClient?.getQueryData(list.queryKey);
+    void (firstLoad ? queryClient?.cancelQueries(list) : Promise.resolve())?.then(() => queryClient?.invalidateQueries(list));
     // What was typed meanwhile is the next question of this conversation.
     const typed = drafts.get(NEW);
     pendings.delete(NEW);

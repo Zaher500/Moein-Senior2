@@ -63,7 +63,6 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
   const nearEnd = useRef(true);
   const lastScroll = useRef(0);
   const composerHeight = useRef(0);
-  const opened = useRef<string | null>(null);
   const [stuck, setStuck] = useState(false);
   // Whether the first question has gone, and in which conversation that was measured. Until the new
   // messages have been measured the title stays: it must not go and come back.
@@ -160,8 +159,9 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
   // later than an answer to a question asked meanwhile: that one is shown from its question on.
   const open = useCallback(
     (conversation: string) => {
-      if (opened.current === conversation) return;
-      opened.current = conversation;
+      // Counted by opening, not by name: back from a conversation that had not loaded yet, this one
+      // is opened again.
+      if (shownStage.current === stage) return;
       shownStage.current = stage;
       if (continued) return;
       scrollTo(conversation === NEW ? 0 : page().scrollHeight, false);
