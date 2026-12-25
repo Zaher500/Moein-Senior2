@@ -19,3 +19,8 @@ class InvalidQuestionDistributionError(QuizGenerationError):
 class StagedFileError(FileNotFoundError):
     error_code = "extraction_failed"
     public_message = "Required staged lecture file is unavailable."
+
+
+class ModelTimeoutError(QuizGenerationError):
+    error_code = "timed_out"
+    public_message = "Quiz generation timed out."

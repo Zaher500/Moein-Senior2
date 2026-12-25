@@ -99,3 +99,13 @@ QUIZ_PROCESSING_LEASE_TIMEOUT = int(
 QUIZ_RECOVERY_INTERVAL = int(
     os.getenv("QUIZ_RECOVERY_INTERVAL", "30")
 )
+
+
+# LLM request reliability configuration.
+QUIZ_LLM_TIMEOUT = float(
+    os.getenv("QUIZ_LLM_TIMEOUT", "180")
+)
+
+QUIZ_LLM_MAX_RETRIES = int(
+    os.getenv("QUIZ_LLM_MAX_RETRIES", "0")
+)
