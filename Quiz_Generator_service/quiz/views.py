@@ -7,9 +7,10 @@ from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.utils import timezone
-from django.db.models import Count
+from .services.attempt_result_service import build_attempt_result
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from .models import Quiz, Question, QuizAttempt, Answer
-from .serializers import QuizSerializer
+from .serializers import QuizSerializer, StudentQuizListSerializer
 from .services.file_extractor import extract_text_from_file
 from .services.course_client import (
     fetch_lecture_file,
@@ -851,9 +852,27 @@ def quiz_detail_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
 
     if request.method == 'GET':
@@ -909,9 +928,27 @@ def quiz_status_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
 
     return build_response(
@@ -936,8 +973,26 @@ def quiz_by_lecture_view(request, lecture_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quizzes = Quiz.objects.filter(
-        lecture_id=lecture_id
+        lecture_id=lecture_id,
+        student_id=student_id
     )
 
     serializer = QuizSerializer(
@@ -986,7 +1041,7 @@ def quiz_attempt_start_view(request, quiz_id):
         quiz = (
             Quiz.objects
             .select_for_update()
-            .filter(quiz_id=quiz_id)
+            .filter(quiz_id=quiz_id, student_id=student_id)
             .first()
         )
 
@@ -1117,6 +1172,7 @@ def quiz_attempt_answer_view(request, attempt_id):
             .filter(
                 attempt_id=attempt_id,
                 student_id=student_id,
+                quiz__student_id=student_id,
             )
             .select_related('quiz')
             .first()
@@ -1199,6 +1255,7 @@ def in_progress_attempts_view(request):
         QuizAttempt.objects
         .filter(
             student_id=student_id,
+            quiz__student_id=student_id,
             status='IN_PROGRESS',
         )
         .select_related('quiz')
@@ -1269,11 +1326,6 @@ def quiz_submit_view(request, quiz_id):
     if error:
         return error
 
-    quiz = get_object_or_404(
-        Quiz,
-        quiz_id=quiz_id
-    )
-
     student_id = request.headers.get(
         'X-Student-ID'
     )
@@ -1292,6 +1344,12 @@ def quiz_submit_view(request, quiz_id):
 
     if student_id_error:
         return student_id_error
+
+    quiz = get_object_or_404(
+        Quiz,
+        quiz_id=quiz_id,
+        student_id=student_id
+    )
 
     answers_data = request.data.get(
         'answers',
@@ -1410,7 +1468,6 @@ def quiz_submit_view(request, quiz_id):
             )
 
         score = 0
-        results = []
 
         for answer in saved_answers:
             question = answer.question
@@ -1435,21 +1492,6 @@ def quiz_submit_view(request, quiz_id):
             if is_correct:
                 score += 1
 
-            results.append({
-                'question_id': str(
-                    question.question_id
-                ),
-                'question_text': question.question_text,
-                'selected_answer': selected_answer,
-                'correct_answer': question.correct_answer,
-                'is_correct': is_correct,
-                'explanation': question.explanation,
-            })
-
-        percentage = (
-            score / total_questions
-        ) * 100.0
-
         attempt.score = score
         attempt.total = total_questions
         attempt.status = 'SUBMITTED'
@@ -1468,19 +1510,68 @@ def quiz_submit_view(request, quiz_id):
     return build_response(
         True,
         'Quiz submitted successfully',
-        {
-            'attempt_id': str(
-                attempt.attempt_id
-            ),
-            'score': score,
-            'total': total_questions,
-            'percentage': round(
-                percentage,
-                2
-            ),
-            'results': results,
-        },
+        build_attempt_result(attempt),
         status_code=201
+    )
+
+
+@api_view(['GET'])
+def quiz_attempt_result_view(request, attempt_id):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
+    attempt_id_error = _validate_uuid(
+        attempt_id,
+        'attempt_id'
+    )
+
+    if attempt_id_error:
+        return attempt_id_error
+
+    attempt = (
+        QuizAttempt.objects
+        .select_related('quiz')
+        .filter(
+            attempt_id=attempt_id,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        )
+        .first()
+    )
+
+    if attempt is None:
+        return build_response(
+            False,
+            'Quiz attempt not found',
+            status_code=404
+        )
+
+    if attempt.status != 'SUBMITTED':
+        return build_response(
+            False,
+            'Quiz attempt has not been submitted',
+            status_code=409
+        )
+
+    return build_response(
+        True,
+        'Quiz attempt result fetched successfully',
+        build_attempt_result(attempt),
+        status_code=200
     )
 
 
@@ -1540,4 +1631,125 @@ def review_topics_view(request):
         'Review topics fetched successfully',
         analysis,
         status_code=200
+    )
+
+
+
+@api_view(['GET'])
+def student_quiz_list_view(request):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400,
+        )
+
+    error = _validate_uuid(student_id, 'X-Student-ID')
+    if error is not None:
+        return error
+
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+
+        if page < 1 or not 1 <= page_size <= 50:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return build_response(
+            False,
+            'page must be positive and page_size must be between 1 and 50',
+            status_code=400,
+        )
+
+    owned_quizzes = Quiz.objects.filter(student_id=student_id)
+    count = owned_quizzes.count()
+    offset = (page - 1) * page_size
+
+    if offset >= count:
+        return build_response(
+            True,
+            'Student quizzes fetched successfully',
+            {
+                'count': count,
+                'page': page,
+                'page_size': page_size,
+                'quizzes': [],
+            },
+        )
+
+    owned_attempts = QuizAttempt.objects.filter(
+        quiz_id=OuterRef('pk'),
+        student_id=student_id,
+    )
+
+    in_progress = owned_attempts.filter(
+        status='IN_PROGRESS',
+    ).order_by('-updated_at', '-attempt_id')
+
+    submitted = owned_attempts.filter(
+        status='SUBMITTED',
+    ).order_by('-submitted_at', '-attempt_id')
+
+    quizzes = list(
+        owned_quizzes.annotate(
+            attempts_count=Count(
+                'attempts',
+                filter=Q(
+                    attempts__student_id=student_id,
+                    attempts__status='SUBMITTED',
+                ),
+            ),
+            in_progress_attempt_id=Subquery(
+                in_progress.values('attempt_id')[:1]
+            ),
+            last_result_id=Subquery(
+                submitted.values('attempt_id')[:1]
+            ),
+        ).order_by('-created_at', '-quiz_id')[
+            offset:offset + page_size
+        ]
+    )
+
+    attempt_ids = {
+        attempt_id
+        for quiz in quizzes
+        for attempt_id in (
+            quiz.in_progress_attempt_id,
+            quiz.last_result_id,
+        )
+        if attempt_id is not None
+    }
+
+    attempts = {
+        attempt.attempt_id: attempt
+        for attempt in QuizAttempt.objects.filter(
+            attempt_id__in=attempt_ids,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        ).annotate(
+            answered_questions=Count(
+                'answers',
+                filter=Q(answers__question__quiz_id=F('quiz_id')),
+            ),
+        )
+    }
+
+    serializer = StudentQuizListSerializer(
+        quizzes,
+        many=True,
+        context={'attempts': attempts},
+    )
+
+    return build_response(
+        True,
+        'Student quizzes fetched successfully',
+        {
+            'count': count,
+            'page': page,
+            'page_size': page_size,
+            'quizzes': serializer.data,
+        },
     )

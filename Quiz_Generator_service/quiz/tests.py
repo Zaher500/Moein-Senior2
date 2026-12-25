@@ -1043,7 +1043,7 @@ class QuizAnswerVisibilityAPITests(TestCase):
         self.assertNotIn("explanation", question_data)
 
     def test_quiz_detail_does_not_expose_answers(self):
-        response = self.client.get(self.quiz_url)
+        response = self.client.get(self.quiz_url, **self.headers)
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["success"])
@@ -1052,7 +1052,7 @@ class QuizAnswerVisibilityAPITests(TestCase):
         self.assert_student_question_safe(response.data["data"]["questions"][0])
 
     def test_quiz_by_lecture_does_not_expose_answers(self):
-        response = self.client.get(self.lecture_url)
+        response = self.client.get(self.lecture_url, **self.headers)
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["success"])
@@ -1131,7 +1131,7 @@ class QuizAnswerVisibilityAPITests(TestCase):
         )
 
         # General quiz retrieval remains safe even after one attempt is submitted.
-        quiz_response = self.client.get(self.quiz_url)
+        quiz_response = self.client.get(self.quiz_url, **self.headers)
         self.assertEqual(quiz_response.status_code, 200)
         self.assert_student_question_safe(
             quiz_response.data["data"]["questions"][0]

@@ -81,3 +81,65 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuizAttempt
         fields = '__all__'
+
+
+class StudentQuizListSerializer(serializers.ModelSerializer):
+    attempts_count = serializers.IntegerField(read_only=True)
+    in_progress_attempt = serializers.SerializerMethodField()
+    last_result = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Quiz
+        fields = [
+            'quiz_id',
+            'title',
+            'source',
+            'lecture_id',
+            'course_id',
+            'status',
+            'error',
+            'num_questions',
+            'difficulty',
+            'created_at',
+            'updated_at',
+            'attempts_count',
+            'in_progress_attempt',
+            'last_result',
+        ]
+
+    def get_in_progress_attempt(self, obj):
+        attempt = self.context['attempts'].get(
+            obj.in_progress_attempt_id
+        )
+
+        if attempt is None:
+            return None
+
+        return {
+            'attempt_id': str(attempt.attempt_id),
+            'answered_questions': attempt.answered_questions,
+            'total_questions': attempt.total,
+            'updated_at': attempt.updated_at,
+        }
+
+    def get_last_result(self, obj):
+        attempt = self.context['attempts'].get(
+            obj.last_result_id
+        )
+
+        if attempt is None:
+            return None
+
+        percentage = (
+            round((attempt.score / attempt.total) * 100, 2)
+            if attempt.total > 0
+            else 0.0
+        )
+
+        return {
+            'attempt_id': str(attempt.attempt_id),
+            'score': attempt.score,
+            'total': attempt.total,
+            'percentage': percentage,
+            'submitted_at': attempt.submitted_at,
+        }
