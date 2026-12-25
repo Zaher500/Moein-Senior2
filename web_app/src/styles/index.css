@@ -14,6 +14,8 @@
    tall: the side column sticks only when the window is tall enough to show it whole. */
 @custom-variant wide (@media (width >= 75rem));
 @custom-variant tall (@media (height >= 40rem));
+/* short: a laptop with the browser's bars, or a small phone. A quiz question is drawn tighter there. */
+@custom-variant short (@media (height < 50rem));
 
 @theme {
   /* Only design-system colors exist; the default Tailwind palette is removed. */
@@ -722,4 +724,18 @@ button.source-chip {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A choice of a quiz question: colours fade, and the dot of the chosen one grows in. */
+.quiz-choice {
+  transition:
+    background-color var(--motion-state) var(--ease-state),
+    border-color var(--motion-state) var(--ease-state);
+}
+.quiz-dot > span {
+  transform: scale(0);
+  transition: transform var(--motion-enter) var(--ease-enter);
+}
+.peer:checked + .quiz-dot > span {
+  transform: none;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { unsavedAttempts } from '../../features/quizzes/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
@@ -29,6 +30,10 @@ export function AppShell() {
   const { pathname } = useLocation();
   usePageEnter(main, pageOf(pathname));
   useEffect(resetToastSpace, [pathname]);
+  // Quiz answers an earlier visit could not send.
+  useEffect(() => {
+    if (unsavedAttempts(user.user_id).length) void import('../../features/quizzes/attemptStore').then((store) => store.sendUnsavedAnswers()).catch(() => {});
+  }, [user.user_id]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {

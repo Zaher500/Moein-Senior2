@@ -13,6 +13,7 @@ const authChunk = () => import('../features/auth/pages');
 const shellChunk = () => import('./shell');
 const coursesChunk = () => import('../features/courses/coursesChunk');
 const assistantChunk = () => import('../features/assistant/assistantChunk');
+const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
@@ -82,6 +83,7 @@ export const routes: RouteObject[] = [
                 handle: handle('nav.courses'),
                 lazy: async () => ({ Component: (await coursesChunk()).LecturePage }),
               },
+              { path: '/quizzes/:quizId', handle: handle('nav.quizzes'), lazy: async () => ({ Component: (await quizzesChunk()).QuizPage }) },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),

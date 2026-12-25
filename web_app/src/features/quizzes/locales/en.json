@@ -1,0 +1,132 @@
+{
+  "quiz": {
+    "loading": "Loading the quiz",
+    "loadError": "The quiz could not be loaded.",
+    "backToLecture": "Back to the lecture",
+    "backToCourse": "Back to the course",
+    "backToCourses": "Back to my courses",
+    "questions_zero": "No questions",
+    "questions_one": "1 question",
+    "questions_two": "2 questions",
+    "questions_few": "{{count}} questions",
+    "questions_many": "{{count}} questions",
+    "questions_other": "{{count}} questions",
+    "types": {
+      "mcq": "Multiple choice",
+      "trueFalse": "True or false",
+      "mixed": "Multiple choice, and true or false"
+    },
+    "answers": {
+      "true": "True",
+      "false": "False",
+      "dontKnow": "I don't know"
+    },
+    "notFound": {
+      "title": "We couldn't find this quiz",
+      "body": "It may have been deleted, or the link is wrong."
+    },
+    "preparing": {
+      "title": "Your quiz is being prepared",
+      "body": "This can take a few minutes. It will appear here when it is ready."
+    },
+    "failed": {
+      "title": "We couldn't prepare this quiz",
+      "body": "Something went wrong while writing the questions."
+    },
+    "start": {
+      "saved": "Your answers are saved as you go. You can leave and come back any time.",
+      "start": "Start the quiz",
+      "continue": "Continue the quiz",
+      "progress": "{{answered}} of {{total}} answered",
+      "error": "The quiz could not be opened."
+    },
+    "take": {
+      "position": "Question {{number}} of {{total}}",
+      "progress": "Questions answered",
+      "previous": "Previous",
+      "next": "Next",
+      "nextOpen": "Next unanswered",
+      "submit": "Submit the quiz"
+    },
+    "save": {
+      "saved": "Saved",
+      "saving": "Saving…",
+      "waiting": "Not saved yet.",
+      "retrying": "We'll keep trying.",
+      "savedAgain": "Your answers are saved."
+    },
+    "list": {
+      "title": "Questions",
+      "open": "All questions, question {{number}} of {{total}}",
+      "item": "Question {{number}}: {{state}}",
+      "answered": "Answered",
+      "dontKnow": "I don't know",
+      "unanswered": "Not answered",
+      "mark": "?",
+      "current": "Current"
+    },
+    "left_zero": "Every question is answered.",
+    "left_one": "1 question is not answered.",
+    "left_two": "2 questions are not answered.",
+    "left_few": "{{count}} questions are not answered.",
+    "left_many": "{{count}} questions are not answered.",
+    "left_other": "{{count}} questions are not answered.",
+    "submit": {
+      "title": "Submit the quiz?",
+      "body": "You can't change your answers after that.",
+      "confirm": "Submit",
+      "unsavedTitle": "Some answers are not saved yet",
+      "unsavedBody": "Check your connection and try again. Your answers are safe on this device.",
+      "notReceived": "The quiz was not submitted. Your answers are saved, and you can try again.",
+      "unknown": "The connection was lost, and we don't know if the quiz was submitted. Try again to check: it won't be submitted twice."
+    },
+    "leave": {
+      "title": "Your last answers are not saved yet",
+      "body": "They stay on this device, and we send them when the connection is back.",
+      "stay": "Stay here",
+      "leave": "Leave"
+    },
+    "logout": {
+      "sending": "Saving your answers",
+      "wait": "One moment, then we log you out.",
+      "title": "Some answers are not saved",
+      "text": "You have a quiz with answers that were not sent yet. If you log out now, you lose them.",
+      "anyway": "Log out and lose them"
+    },
+    "result": {
+      "loading": "Loading the result",
+      "loadError": "The result could not be loaded.",
+      "score": "Your score: {{percentage}}%",
+      "correct": "{{score}} of {{total}} answers are right",
+      "all": "You know everything in this quiz.",
+      "high": "You know most of what is in this quiz.",
+      "good": "A good result, with a little left to review.",
+      "middle": "You know part of it. The rest is worth another look.",
+      "low": "There is more to learn here, and you can take it again any time.",
+      "submittedOn": "Submitted on {{date}}",
+      "again": "Take it again",
+      "againHint": "You get the same questions.",
+      "againError": "A new attempt could not be started.",
+      "deleted": "This quiz was deleted, so it can't be taken again.",
+      "lost": "Your quiz was submitted, but the connection was lost before the details arrived. Your score is saved. The answers and explanations are not available for this attempt.",
+      "elsewhere": "You submitted this quiz in another window or on another device.",
+      "scoreOnly": "The answers and explanations are not available here. They are kept for a while, only in the browser you submitted from.",
+      "review": "Review the questions",
+      "filter": "Questions shown",
+      "filterAll": "All ({{count}})",
+      "filterWrong": "Wrong ({{count}})",
+      "filterDontKnow": "I don't know ({{count}})",
+      "question": "Question {{number}}",
+      "right": "Right",
+      "wrong": "Wrong",
+      "dontKnow": "I don't know",
+      "yourAnswer": "Your answer",
+      "correctAnswer": "Right answer",
+      "explanation": "Why"
+    },
+    "resultNotFound": {
+      "title": "We couldn't find this result",
+      "body": "The quiz may have been deleted, or the link is wrong."
+    }
+  }
+}

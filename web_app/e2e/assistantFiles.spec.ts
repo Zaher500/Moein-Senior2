@@ -253,7 +253,9 @@ for (const lang of ['ar', 'en'] as const) {
 test('adding files on a phone: the greeting glides to its new place, and the box stays', async ({ page }) => {
   await setup(page, 'ar');
   await page.setViewportSize(PHONE);
+  const motionCode = page.waitForResponse(/\/later-[^/]+\.js$/); // it comes after the page; without it nothing glides
   await page.goto('/assistant');
+  await (await motionCode).finished();
   await page.waitForTimeout(500);
   await page.evaluate(() => {
     const w = window as unknown as { steps: number[][] };

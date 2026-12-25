@@ -1,0 +1,13 @@
+// Entry of the lazily loaded quizzes chunk (see app/router.tsx). Its file name names the built
+// chunk (quizzesChunk-*.js), which .size-limit.json measures on its own.
+import './quizzesI18n';
+
+export { LogoutWithUnsaved } from './LogoutWithUnsaved';
+export { QuizPage } from './QuizPage';
+
+// Not used by these pages yet (the list of quizzes will delete with Undo). With them here, all three areas share
+// the same small parts, and the bundler keeps those in one file. Without them it makes two, and an open conversation
+// waits for one more request (Lighthouse 84 instead of 85).
+export { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
+export { createDeleteQueue } from '../../shared/undo/deleteQueue';
+export { useUndoDelete } from '../../shared/undo/useUndoDelete';

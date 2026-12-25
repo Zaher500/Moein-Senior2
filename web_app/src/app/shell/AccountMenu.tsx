@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useCurrentUser } from '../../features/auth/guards';
-import { signOut } from '../../features/auth/session';
+import { logOut } from '../../features/auth/logOut';
 import { Icon } from '../../shared/ui/Icon';
 
 const itemClass =
@@ -95,7 +95,7 @@ export function AccountMenu() {
             <Icon name="settings" />
             {t('nav.settings')}
           </Link>
-          <button type="button" onClick={() => signOut('manual')} className={itemClass}>
+          <button type="button" onClick={() => void logOut()} className={itemClass}>
             <Icon name="logout" />
             {t('auth.logout')}
           </button>

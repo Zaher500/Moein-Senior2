@@ -62,4 +62,11 @@ export const queryKeys = {
     /** One conversation and its messages. */
     detail: (conversationId: string) => ['assistant', 'detail', conversationId] as const,
   },
+  quizzes: {
+    /** One quiz and its questions. */
+    detail: (quizId: string) => ['quizzes', 'detail', quizId] as const,
+    /** The attempts that are not submitted yet. */
+    inProgress: () => ['quizzes', 'inProgress'] as const,
+    result: (attemptId: string) => ['quizzes', 'result', attemptId] as const,
+  },
 };

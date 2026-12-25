@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clearAssistantStorage } from '../features/assistant/storage';
 import { subscribeSessionEnded } from '../features/auth/session';
+import { LogoutHost } from '../features/auth/LogoutHost';
 import { ToastProvider, useToast } from '../shared/ui/Toast';
 
 export function AppProviders({ queryClient, children }: { queryClient: QueryClient; children: ReactNode }) {
@@ -11,6 +12,7 @@ export function AppProviders({ queryClient, children }: { queryClient: QueryClie
     <QueryClientProvider client={queryClient}>
       <ToastProvider dismissLabel={t('common.dismiss')} secondsLabel={(seconds) => t('common.seconds', { seconds })}>
         <SessionEndedNotifier />
+        <LogoutHost />
         {children}
       </ToastProvider>
     </QueryClientProvider>

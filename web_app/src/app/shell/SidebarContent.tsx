@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation } from 'react-router';
-import { signOut } from '../../features/auth/session';
+import { logOut } from '../../features/auth/logOut';
 import { cn } from '../../shared/lib/cn';
 import { Icon } from '../../shared/ui/Icon';
 import { Logo } from '../../shared/ui/Logo';
@@ -50,7 +50,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <ul className="flex flex-col gap-1 border-t border-outline-variant pt-4">
           {renderItem(SETTINGS_NAV)}
           <li>
-            <button type="button" onClick={() => signOut('manual')} className={cn(itemClass, idleClass, 'w-full text-start')}>
+            <button type="button" onClick={() => void logOut()} className={cn(itemClass, idleClass, 'w-full text-start')}>
               <Icon name="logout" />
               <span>{t('auth.logout')}</span>
             </button>
