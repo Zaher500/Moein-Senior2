@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from unittest.mock import Mock, patch
 
 from django.test import TestCase
@@ -125,6 +125,11 @@ class ExamAPIStagingTests(TestCase):
             quiz.error,
             "Failed to prepare exam lecture files",
         )
+        self.assertEqual(quiz.error_code, "course_unavailable")
+        self.assertEqual(
+            response.data["data"]["error_code"],
+            "course_unavailable",
+        )
 
         mock_cleanup.assert_called_once_with(quiz.quiz_id)
 
@@ -172,4 +177,69 @@ class ExamAPIStagingTests(TestCase):
         self.assertEqual(
             quiz.error,
             "Failed to publish exam generation job",
+        )
+        self.assertEqual(quiz.error_code, "queue_unavailable")
+        self.assertEqual(
+            response.data["data"]["error_code"],
+            "queue_unavailable",
+        )
+
+
+    @patch("quiz.services.exam_staging.cleanup_exam_staging")
+    @patch("quiz.services.exam_course_loader.stage_course_lecture_file")
+    @patch("quiz.views.publish_quiz_job")
+    @patch("quiz.views.fetch_course_lectures")
+    def test_exam_download_timeout_is_course_unavailable(
+        self,
+        mock_fetch,
+        mock_publish,
+        mock_stage,
+        mock_cleanup,
+    ):
+        mock_fetch.return_value = self.lectures
+
+        from requests.exceptions import Timeout
+
+        mock_stage.side_effect = [
+            None,
+            Timeout("INTERNAL_SECRET_TEST_VALUE"),
+        ]
+
+        request = self.factory.post(
+            "/api/quiz/generate/exam/",
+            {
+                "course_id": self.course_id,
+                "selection_mode": "selected",
+                "lecture_ids": self.lecture_ids,
+                "num_questions": 6,
+            },
+            format="json",
+            HTTP_X_STUDENT_ID=self.student_id,
+        )
+
+        response = generate_exam_view(request)
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(mock_stage.call_count, 2)
+        mock_publish.assert_not_called()
+
+        quiz = Quiz.objects.get()
+
+        self.assertEqual(quiz.status, "FAILED")
+        self.assertEqual(
+            quiz.error,
+            "Failed to prepare exam lecture files",
+        )
+        self.assertEqual(quiz.error_code, "course_unavailable")
+        self.assertEqual(
+            response.data["data"]["error_code"],
+            "course_unavailable",
+        )
+
+        mock_cleanup.assert_called_once_with(quiz.quiz_id)
+
+
+        self.assertNotIn(
+            "INTERNAL_SECRET_TEST_VALUE",
+            str(response.data),
         )

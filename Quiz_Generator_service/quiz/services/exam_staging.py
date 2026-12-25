@@ -3,7 +3,10 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from .generation_errors import StagedFileError
+from .generation_errors import (
+    StagedFileError,
+    UnsupportedFileError,
+)
 
 
 STAGING_ROOT = (
@@ -36,7 +39,7 @@ def stage_exam_lecture_file(
     extension = Path(str(filename)).suffix.lower()
 
     if extension not in SUPPORTED_EXTENSIONS:
-        raise ValueError(
+        raise UnsupportedFileError(
             f"Unsupported exam file format: {extension}"
         )
 

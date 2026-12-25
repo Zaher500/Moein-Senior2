@@ -4,6 +4,8 @@ from io import BytesIO
 
 from django.conf import settings
 
+from .generation_errors import CourseUnavailableError
+
 
 def fetch_lecture_file(request, lecture_id):
     course_service_url = os.getenv('COURSE_SERVICE_URL', 'http://localhost:8002')
@@ -44,7 +46,9 @@ def fetch_lecture_file(request, lecture_id):
         return file_obj, filename
 
     except requests.RequestException as e:
-        raise Exception(f"Failed to fetch lecture file from Course Service: {str(e)}")
+        raise CourseUnavailableError(
+            "Failed to fetch lecture file from Course Service"
+        ) from e
 
 
 def fetch_course_lectures(request, course_id):
@@ -79,7 +83,7 @@ def fetch_course_lectures(request, course_id):
         data = response.json()
 
     except requests.RequestException as e:
-        raise RuntimeError(
+        raise CourseUnavailableError(
             "Failed to fetch course lectures from Course Service"
         ) from e
 

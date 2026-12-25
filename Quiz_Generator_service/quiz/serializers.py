@@ -1,5 +1,15 @@
 from rest_framework import serializers
 from .models import Quiz, Question, QuizAttempt, Answer
+from .services.public_error_service import get_public_quiz_error
+
+
+class PublicQuizErrorMixin:
+    def get_error(self, obj):
+        return get_public_quiz_error(obj)["error"]
+
+    def get_error_code(self, obj):
+        return get_public_quiz_error(obj)["error_code"]
+
 
 
 class QuestionSerializer(serializers.ModelSerializer):
@@ -47,7 +57,12 @@ class StudentQuestionSerializer(QuestionSerializer):
         ]
 
 
-class QuizSerializer(serializers.ModelSerializer):
+class QuizSerializer(
+    PublicQuizErrorMixin,
+    serializers.ModelSerializer,
+):
+    error = serializers.SerializerMethodField()
+    error_code = serializers.SerializerMethodField()
     questions = StudentQuestionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -61,6 +76,7 @@ class QuizSerializer(serializers.ModelSerializer):
             'source',
             'status',
             'error',
+            'error_code',
             'num_questions',
             'difficulty',
             'created_at',
@@ -83,7 +99,12 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class StudentQuizListSerializer(serializers.ModelSerializer):
+class StudentQuizListSerializer(
+    PublicQuizErrorMixin,
+    serializers.ModelSerializer,
+):
+    error = serializers.SerializerMethodField()
+    error_code = serializers.SerializerMethodField()
     attempts_count = serializers.IntegerField(read_only=True)
     in_progress_attempt = serializers.SerializerMethodField()
     last_result = serializers.SerializerMethodField()
@@ -98,6 +119,7 @@ class StudentQuizListSerializer(serializers.ModelSerializer):
             'course_id',
             'status',
             'error',
+            'error_code',
             'num_questions',
             'difficulty',
             'created_at',

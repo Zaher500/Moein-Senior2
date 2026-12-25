@@ -24,3 +24,23 @@ class StagedFileError(FileNotFoundError):
 class ModelTimeoutError(QuizGenerationError):
     error_code = "timed_out"
     public_message = "Quiz generation timed out."
+
+
+class UnsupportedFileError(QuizGenerationError):
+    error_code = "unsupported_file"
+    public_message = "Unsupported file format."
+
+
+class FileExtractionError(QuizGenerationError):
+    error_code = "extraction_failed"
+    public_message = "Failed to extract text from file."
+
+
+class CourseUnavailableError(RuntimeError):
+    error_code = "course_unavailable"
+    public_message = "Course Service is unavailable."
+
+
+class QueueUnavailableError(RuntimeError):
+    error_code = "queue_unavailable"
+    public_message = "Failed to queue quiz generation."
