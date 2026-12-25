@@ -109,6 +109,8 @@ class StudentUploadAuditMiddleware:
 
             if success:
                 reason = ""
+            elif getattr(request, "upload_rejection_reason", None):
+                reason = request.upload_rejection_reason
             elif status_code >= 500:
                 reason = "SERVICE_ERROR"
             else:
