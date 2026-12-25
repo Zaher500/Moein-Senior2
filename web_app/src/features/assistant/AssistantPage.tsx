@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import i18n from '../../i18n';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
-import { animateGhostOut, createExitGhost } from '../../shared/lib/exitGhost';
 import { followKeyboard } from '../../shared/lib/keyboard';
 import { cn } from '../../shared/lib/cn';
 import { MOTION_STATE_MS, prefersReducedMotion } from '../../shared/lib/motion';
@@ -28,6 +27,8 @@ import type { Conversation } from './api';
 import { Composer, isTouch, nameOf } from './Composer';
 import { conversationDeletes, type DeletedConversation } from './conversationDeletes';
 import { ConversationList } from './ConversationList';
+import { askAboutOf, nameInQuestion, withLecture, withStarter } from './lecturePrompts';
+import { loadLater } from './loadLater';
 import { titleOf, useConversation, useConversations } from './queries';
 import { blocksSending, isActive, NEW, sendStore } from './sendStore';
 import { useStageMotion, useTitleMotion } from './stageMotion';
@@ -35,11 +36,18 @@ import { answerFailure, failureText } from './failureTexts';
 import { isolate, shorten } from './text';
 import { searchNotice, Thread } from './Thread';
 import { useLateSkeleton } from './useLateSkeleton';
+import { useStarterNames } from './useStarters';
 import { useFileIntake } from './useFileIntake';
 import { useThreadScroll } from './useThreadScroll';
 import { useWelcomeRoom } from './useWelcomeRoom';
 
 const NEW_URL = '/assistant';
+const DropHere = lazy<() => ReactNode>(() =>
+  loadLater().then(
+    (later) => ({ default: later.DropHere }),
+    () => ({ default: () => null }), // a dropped file is still taken
+  ),
+);
 /** After the greeting is on screen, and long before a first question can be written and answered. */
 const ANSWER_CODE_AFTER_MS = 1500;
 const urlOf = (id: string) => (id === NEW ? NEW_URL : `${NEW_URL}/${id}`);
@@ -168,6 +176,28 @@ export function AssistantPage() {
       node?.setSelectionRange(node.value.length, node.value.length);
     });
   }, []);
+  // Not part of the first load: with it an open conversation took one more network round trip.
+  useEffect(() => {
+    let stop: (() => void) | null = () => {};
+    void loadLater().then(
+      ({ listenForTyping }) => stop && (stop = listenForTyping(box)),
+      () => {}, // the box still works with a click
+    );
+    return () => {
+      stop?.();
+      stop = null;
+    };
+  }, []);
+  // From a lecture page: its name is ready in the box, once (a reload or Back does not write it again).
+  // It is there from the first render: a box that grows while the page comes in is drawn too low for a moment.
+  const askAbout = askAboutOf(useLocation().state);
+  const draftAbout = () => (askAbout === undefined ? sendStore.draft(current) : withLecture(sendStore.draft(NEW), askAbout, i18n.t, i18n.language));
+  const takeLecture = useEffectEvent(() => fill(() => sendStore.setDraft(NEW, draftAbout())));
+  useLayoutEffect(() => {
+    if (askAbout === undefined) return;
+    takeLecture();
+    void navigate(NEW_URL, { replace: true, state: null });
+  }, [askAbout, navigate]);
   const onAskAgain = useCallback((question: string) => fill(() => sendStore.giveBack(current, question)), [current, fill]);
 
   /** For screen readers: what just happened to the files beside the box (what was refused is an alert of its own). */
@@ -300,7 +330,11 @@ export function AssistantPage() {
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {dropping && <DropHere />}
+        {dropping && (
+          <Suspense>
+            <DropHere />
+          </Suspense>
+        )}
         <div
           ref={bar}
           className={cn(
@@ -354,7 +388,7 @@ export function AssistantPage() {
             <Composer
               ref={composer}
               boxRef={box}
-              value={sendStore.draft(current)}
+              value={draftAbout()}
               onChange={(text) => sendStore.setDraft(current, text)}
               onSend={send}
               ready={open}
@@ -416,24 +450,27 @@ function NewConversation({ onClick }: { onClick?: () => void }) {
 }
 
 const STARTERS = [
-  { label: 'assistant.welcome.explain', text: 'assistant.welcome.explainText', icon: 'lightbulb' },
-  { label: 'assistant.welcome.compare', text: 'assistant.welcome.compareText', icon: 'compareArrows' },
-  { label: 'assistant.welcome.quiz', text: 'assistant.welcome.quizText', icon: 'quiz' },
-] as const satisfies ReadonlyArray<{ label: string; text: string; icon: IconName }>;
+  { id: 'explain', icon: 'lightbulb' },
+  { id: 'compare', icon: 'compareArrows' },
+  { id: 'quiz', icon: 'quiz' },
+] as const satisfies ReadonlyArray<{ id: string; icon: IconName }>;
 
-/** The empty state. A starter puts its first words in the composer; the student finishes the question. */
+/**
+ * The empty state. A starter puts a question about one of the student's lectures in the composer, or
+ * only its first words when there are no names (yet). The names come in under the same words, in room
+ * that is always there, so nothing moves when they arrive.
+ */
 function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHeadingElement>; onStart: (text: string) => void; onShown: (id: string) => void; enter: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const names = useStarterNames();
+  const [hadNames] = useState(names !== null);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => onShown(NEW), [onShown]);
   useWelcomeRoom(root);
   useStageMotion(root, enter);
   const username = useSession()?.claims.username ?? '';
-  const start = (starter: string) => {
-    const draft = sendStore.draft(NEW);
-    const untouched = !draft.trim() || STARTERS.some((s) => t(s.text) === draft);
-    onStart(untouched ? starter : starter + draft);
-  };
+  const start = (id: (typeof STARTERS)[number]['id']) =>
+    onStart(withStarter(sendStore.draft(NEW), names ? t(`assistant.about.${id}`, { name: nameInQuestion(names[id], i18n.language) }) : t(`assistant.welcome.${id}Text`), t));
   return (
     <div ref={root} data-room="all" className="relative flex flex-col items-center gap-6 py-3 text-center sm:gap-8 sm:py-8">
       <div data-piece="" className="flex flex-col items-center gap-3 sm:gap-4">
@@ -448,17 +485,28 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
         <p className="max-w-md text-body-lg text-on-surface-variant">{t('assistant.welcome.body')}</p>
       </div>
       <ul aria-label={t('assistant.welcome.starters')} className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-        {STARTERS.map((starter) => (
-          <li key={starter.label} data-piece="" className="flex">
+        {STARTERS.map(({ id, icon }) => (
+          <li key={id} data-piece="" className="flex">
             <button
               type="button"
-              onClick={() => start(t(starter.text))}
-              className="group flex w-full items-center gap-3 rounded-md border border-outline-variant bg-surface px-4 py-3 text-start text-body-lg text-on-surface transition-[border-color,transform] duration-(--motion-state) hover:border-primary motion-safe:active:scale-[0.98] sm:flex-col sm:items-start sm:py-4"
+              onClick={() => start(id)}
+              className="group flex w-full items-center gap-3 rounded-md border border-outline-variant bg-surface px-4 py-2 text-start text-body-lg text-on-surface transition-[border-color,transform] duration-(--motion-state) hover:border-primary motion-safe:active:scale-[0.98] sm:flex-col sm:items-start sm:py-4"
             >
-              <span className="flex size-9 items-center justify-center rounded-md bg-primary-container text-on-primary-container">
-                <Icon name={starter.icon} />
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-container text-on-primary-container">
+                <Icon name={icon} />
               </span>
-              {t(starter.label)}
+              <span className="flex w-full min-w-0 flex-col">
+                {/* Phones: alone, the words are in the middle of the card. */}
+                <span className={cn('transition-transform duration-(--motion-enter) ease-state', !names && 'max-sm:translate-y-2.5')}>{t(`assistant.welcome.${id}`)}</span>{' '}
+                <span className="flex h-5 text-body-md text-on-surface-variant">
+                  {names && (
+                    <span className={cn('flex min-w-0 gap-1', !hadNames && 'content-enter')}>
+                      {id === 'compare' && <span className="shrink-0">{t('assistant.about.ideasFrom')}</span>}{' '}
+                      <NameText className="min-w-0">{names[id]}</NameText>
+                    </span>
+                  )}
+                </span>
+              </span>
             </button>
           </li>
         ))}
@@ -474,28 +522,6 @@ function BarTitle({ name, shown, enter }: { name: string; shown: boolean; enter:
     <span ref={root} className="flex min-w-0 font-headline text-title-md text-on-surface sm:text-headline-sm">
       <NameText className="min-w-0">{name}</NameText>
     </span>
-  );
-}
-
-/** Files are over the page: the whole chat takes them. */
-function DropHere() {
-  const { t } = useTranslation();
-  const area = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = area.current;
-    return () => {
-      const copy = createExitGhost(node, node?.getBoundingClientRect() ?? null);
-      if (copy) animateGhostOut(copy, copy, [{ opacity: getComputedStyle(node!.parentElement!).opacity }, { opacity: 0 }]);
-    };
-  }, []);
-  return (
-    <div className="drop-here content-enter pointer-events-none absolute -inset-x-2 inset-y-0 z-20">
-      <div ref={area} className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary-container text-center text-on-primary-container">
-        <Icon name="upload" size={36} />
-        <p className="font-headline text-headline-sm">{t('assistant.files.drop')}</p>
-        <p className="text-body-md">{t('assistant.files.dropHint')}</p>
-      </div>
-    </div>
   );
 }
 

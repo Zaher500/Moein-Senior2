@@ -50,6 +50,16 @@ export interface DeleteQueue<T> {
   cancelAll: () => void;
 }
 
+/** Every queue, for code that must not load the one it asks about (its page's code comes with it). */
+const queues = new Set<Pick<DeleteQueue<unknown>, 'getSnapshot'>>();
+const watchers = new Set<() => void>();
+export const watchDeletes = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+};
+/** The ids of everything hidden right now, whatever it is, as one text. */
+export const hiddenIds = () => [...queues].flatMap((queue) => [...queue.getSnapshot().keys()]).join();
+
 export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: DeleteQueueOptions<T>): DeleteQueue<T> {
   const entries = new Map<string, Entry<T>>();
   const listeners = new Set<() => void>();
@@ -77,6 +87,7 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
       stopListening = null;
     }
     listeners.forEach((listener) => listener());
+    watchers.forEach((watcher) => watcher());
   }
 
   const findQueued = () => [...entries.values()].find((entry) => entry.state === 'queued');
@@ -113,6 +124,7 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
     }
   }
 
+  queues.add({ getSnapshot: () => snapshot });
   return {
     subscribe(listener) {
       listeners.add(listener);

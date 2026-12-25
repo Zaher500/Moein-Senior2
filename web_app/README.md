@@ -192,6 +192,8 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - Assistant files and sources (`assistantFiles.spec.ts`): add, paste, drop, remove and send; a connection lost before and after the file has left (a small local server that hangs up); reload, logout and another conversation during an upload; source chips, card, sheet and Copy; the daily limit; axe.
   - Assistant on phones, by keyboard and with a screen reader (`assistantPhone.spec.ts`): the screen keyboard, notches, landscape, 320 px, 200% zoom, 44 px touch areas; the whole way with the keyboard only; what is announced, and that it is said once; what loads when; axe on the states the other specs don't open.
   - Answers after the live check (`assistantAnswers.spec.ts`): a crash of the server against a gateway timeout, with the real responses (`src/test/chatErrors.ts`); the search notice; the phone panel; file labels; numbers beside their word at every width.
+  - Questions about lectures (`lectureQuestions.spec.ts`): from a lecture to the box, long and English names, the starters’ names arriving, typing anywhere (with "لا" as Windows sends it), axe.
+  - The message box (`boxGrowth.spec.ts`): its lower edge stays in every frame while lines and files come and go, and the sidebar changes in the same frame as the header.
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant` and a conversation with a Markdown answer, on the production preview, default (mobile) preset, 3 runs each (median).
@@ -204,16 +206,16 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
 
-  | Budget | Measured (assistant, after the live check) | Limit |
+  | Budget | Measured (card 4, assistant additions) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 153.8 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 218.5 kB | 223 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.4 kB | 29 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 153.9 kB | 160 kB |
+  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 221.5 kB | 223 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.4 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 27.2 kB | 29 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 13.7 kB | 14 kB |
+  | CSS | 13.9 kB | 14 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -276,6 +278,7 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - serve `*.mjs` as `text/javascript` (the worker is `assets/pdf.worker.min-<hash>.mjs`; browsers refuse a module worker served as `application/octet-stream`),
   - serve `*.wasm` as `application/wasm`, `*.ttf` as `font/ttf`, `*.js` (the wasm fallbacks) as `text/javascript`, and `*.bcmap`, `*.pfb`, `*.icc` as binary (`application/octet-stream`),
   - allow the worker from the same origin (with a CSP: `worker-src 'self'`).
+- **"Ask Moein about this lecture"**, on a READY lecture only, opens a new conversation with the lecture's name ready in the message box (see Assistant). Until then one line keeps the button's place, so nothing below it moves when the lecture turns ready or fails.
 - **Known limitations.**
   - The PDF viewer has no text layer: page text can't be selected, searched or read by a screen reader (each page has a label; the original can be downloaded).
   - No preview for DOCX and PPTX.
@@ -304,6 +307,10 @@ One slim style for the page and every box in it, defined once in `styles/index.c
 - **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut (`answer_truncated`) and one whose lecture search failed (`course_search_unavailable`) are known only from the send response, so these notices are remembered in this tab only: they survive a reload, not a new tab or a logout. The search notice is an amber box above the answer; red is for real failures.
   - `course_search_unavailable` means that **at least one** search failed, not all of them: another one may have found passages, and earlier answers are given to the model too. So "this answer isn’t based on them" is said only for a first answer without lecture sources; otherwise the notice says that something may be missing.
 - **Per student.** Drafts, the question being sent and the notices are in `sessionStorage` under the user id, and are cleared on logout and when the session ends.
+- **From a lecture** (`lecturePrompts.ts`): the router state `askAbout` holds its name; it is written in the box once and cleared, so a reload or Back does not repeat it. What the student had typed always stays; only our own untouched words are replaced. No text promises answers from that lecture only: the backend searches all of them. A name of the other language gets a direction mark at an end that is a sign or a digit ("01 - Intro to C++").
+- **Starters** (`useStarters.ts`) name the student's newest lectures and one course with lectures, from the courses list. Without names (loading, an error, no lectures) they are general. The names come in under the same words, in room that is always there. What is being deleted (undo still runs) is left out, and READY lectures come first when another page has already loaded their status; nothing extra is requested.
+- **The message box grows upward** (`boxMotion.ts`): its lower edge and buttons never move; its text, the files, the hint and the messages move with its upper edge. So everything that comes and goes, the hint too, is above the box.
+- **Typing anywhere** (`typeAnywhere.ts`) goes to the message box, from its first character. Chrome on Windows reports the Arabic keys that type two letters ("لا") as `Unidentified`, with the key's `code`. Off on touch screens, in other fields, behind dialogs and open menus, and while a control has the keyboard focus.
 - **Title.** It is usually the first question, so the bar shows it only once that question has scrolled away. The h2 is always there for screen readers. From 1200 px the bar takes no room in the page and lies over the thread.
 - **Moving between conversations** (`stageMotion.ts`, `useListMotion.ts`). Everything is at its final place at once; only the drawing moves, so nothing waits and a second click starts from where things are:
   - the old messages leave as a still copy under the header and the composer; the new ones in view rise in, 20 ms apart. While the new ones load, the copy stays, dimmed; the skeleton comes after 400 ms and then stays at least 350 ms (`useLateSkeleton.ts`). The composer never leaves;
@@ -336,5 +343,5 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - The empty page never shows a cut greeting: when files, a warning or the keyboard take its room, the starters go first, then the mark, then the greeting (`useWelcomeRoom.ts`).
 - **Screen readers.** One polite line says what arrived, another what happened to the files; refusals are alerts. The clock and the moving dots of the waiting line are silent. When a button that had the focus goes away, the focus moves to what took its place.
 - **Long conversations.** The last 20 messages are drawn first and the older ones after them, without moving the page. Rows are memoized, and the browser sizes the message box itself (`field-sizing`; by script in browsers without it), so a letter does not lay out the whole conversation again. With 200 messages on a 4× slowed CPU a letter takes about 45 ms.
-- **What loads when.** A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text.
+- **What loads when.** The assistant chunk is just under the size where an open conversation takes one more simulated network round trip (150 ms, Lighthouse 85 → 84; about 27.0 kB by `gzip -9`, measured by padding it), so what nothing on screen needs at first is in `later.ts`. A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text.
 - **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.

@@ -177,12 +177,24 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
       {refusal && (until === undefined || mustWait) && <Notice key={until} refusal={refusal} secondsLeft={mustWait ? secondsUntil(until, now) : 0} />}
       {(notes.length > 0 || lost) && <FileNotice key={notes.map((n) => n.name).join()} notes={notes} lost={lost} onChoose={choose} onDismiss={onDismissNotes} />}
       <FileTray files={files} onRemove={remove} />
+      {/* Above the box: whatever comes and goes, the box's lower edge stays where it is (useThreadScroll.ts). */}
+      <div className={cn('flex items-start justify-between gap-4 px-2', (hint || quota || length >= COUNTER_FROM) && 'pb-1.5')}>
+        <p id="composer-hint" role="status" className={cn('text-body-sm', over > 0 ? 'text-error' : 'text-on-surface-variant')}>
+          {hint}
+        </p>
+        {!hint && quota && !refusal && <QuotaLine {...quota} />}
+        {length >= COUNTER_FROM && (
+          <span className={cn('shrink-0 text-body-sm tabular-nums', over > 0 ? 'text-error' : 'text-on-surface-variant')}>
+            {t('assistant.composer.count', { count: length, max: MAX_QUESTION })}
+          </span>
+        )}
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           send();
         }}
-        className="flex items-end gap-2 rounded-lg border border-outline bg-surface p-2 shadow-overlay transition-colors duration-(--motion-state) focus-within:border-primary"
+        className="composer-box relative isolate flex items-end gap-2 border border-transparent p-2"
       >
         <input
           ref={picker}
@@ -205,22 +217,24 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
         >
           <Icon name="attachFile" size={22} />
         </button>
-        <textarea
-          ref={box}
-          rows={1}
-          // An empty box follows the page, so the placeholder is on the right side in Arabic.
-          dir={value ? 'auto' : undefined}
-          value={value}
-          aria-label={t('assistant.composer.label')}
-          aria-describedby="composer-hint"
-          aria-invalid={over > 0 || undefined}
-          placeholder={t('assistant.composer.placeholder')}
-          onChange={(event) => onChange(event.target.value)}
-          onCompositionStart={() => (composing.current = true)}
-          onCompositionEnd={() => (composing.current = false)}
-          onKeyDown={onKeyDown}
-          className="field-sizing-content max-h-44 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
-        />
+        <div className="composer-text flex min-w-0 flex-1">
+          <textarea
+            ref={box}
+            rows={1}
+            // An empty box follows the page, so the placeholder is on the right side in Arabic.
+            dir={value ? 'auto' : undefined}
+            value={value}
+            aria-label={t('assistant.composer.label')}
+            aria-describedby="composer-hint"
+            aria-invalid={over > 0 || undefined}
+            placeholder={t('assistant.composer.placeholder')}
+            onChange={(event) => onChange(event.target.value)}
+            onCompositionStart={() => (composing.current = true)}
+            onCompositionEnd={() => (composing.current = false)}
+            onKeyDown={onKeyDown}
+            className="field-sizing-content max-h-44 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body-lg text-on-surface outline-none placeholder:text-on-surface-variant"
+          />
+        </div>
         {/* aria-disabled, not disabled: keyboard focus stays on it after sending. */}
         <button
           type="submit"
@@ -235,17 +249,6 @@ export function Composer({ value, onChange, onSend, blockedReason, ready, refusa
           <Icon name="send" size={22} />
         </button>
       </form>
-      <div className={cn('flex items-start justify-between gap-4 px-2', (hint || quota || length >= COUNTER_FROM) && 'pt-1.5')}>
-        <p id="composer-hint" role="status" className={cn('text-body-sm', over > 0 ? 'text-error' : 'text-on-surface-variant')}>
-          {hint}
-        </p>
-        {!hint && quota && !refusal && <QuotaLine {...quota} />}
-        {length >= COUNTER_FROM && (
-          <span className={cn('shrink-0 text-body-sm tabular-nums', over > 0 ? 'text-error' : 'text-on-surface-variant')}>
-            {t('assistant.composer.count', { count: length, max: MAX_QUESTION })}
-          </span>
-        )}
-      </div>
     </div>
   );
 }

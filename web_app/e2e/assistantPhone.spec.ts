@@ -243,6 +243,7 @@ test('the focus is never lost when the button that had it goes away', async ({ p
   state.onLook = (f) => void Object.assign(f, { status: 'failed', processing_step: 'encrypted' });
   state.delayMs = 500;
   await page.goto(urlOf(2));
+  await expect(page.locator('[data-answer]')).toBeVisible(); // Enter sends nothing while the conversation loads
   await add(page, file('a.pdf'));
   await box(page).fill('Question');
   await page.keyboard.press('Enter');

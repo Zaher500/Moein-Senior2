@@ -29,6 +29,13 @@
       "quiz": "Quiz me on…",
       "quizText": "Quiz me on "
     },
+    "about": {
+      "lecture": "In the lecture “{{name}}”: ",
+      "explain": "Explain the main ideas in the lecture “{{name}}”",
+      "compare": "Compare the main concepts in the course “{{name}}”",
+      "quiz": "Quiz me on the lecture “{{name}}”",
+      "ideasFrom": "ideas from"
+    },
     "composer": {
       "label": "Your question for Moein",
       "placeholder": "Ask about your lectures…",

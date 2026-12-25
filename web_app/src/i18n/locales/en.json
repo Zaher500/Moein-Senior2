@@ -316,6 +316,8 @@
     "backTo": "Back to",
     "loading": "Loading the lecture…",
     "loadError": "Couldn’t load this lecture.",
+    "ask": "Ask Moein about this lecture",
+    "askLater": "Ask Moein about it when it’s ready.",
     "notFound": {
       "title": "Lecture not found",
       "body": "It may have been deleted, or the link is wrong."

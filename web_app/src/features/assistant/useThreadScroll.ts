@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { measureToasts, resetToastSpace } from '../../shared/ui/Toast';
-import { canAnimate, EASE_ENTER, MOTION_ENTER_MS, prefersReducedMotion } from '../../shared/lib/motion';
+import { prefersReducedMotion } from '../../shared/lib/motion';
+import type { glideWithBox } from './boxMotion';
+import { loadLater } from './loadLater';
 import { NEW } from './sendStore';
 import { setCoveredTo } from './stageMotion';
 
@@ -60,6 +62,7 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
   const [away, setAway] = useState(false);
   const nearEnd = useRef(true);
   const lastScroll = useRef(0);
+  const composerHeight = useRef(0);
   const opened = useRef<string | null>(null);
   const [stuck, setStuck] = useState(false);
   // Whether the first question has gone, and in which conversation that was measured. Until the new
@@ -97,7 +100,8 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
   useEffect(() => {
     const measure = () => {
       const distance = toEnd();
-      lastScroll.current = window.scrollY;
+      // Not when the browser scrolled because the composer has just become smaller: that is part of its glide.
+      if (!composer.current || composer.current.offsetHeight >= composerHeight.current) lastScroll.current = window.scrollY;
       nearEnd.current = distance < NEAR_END_PX;
       setAway(distance >= NEAR_END_PX);
       measureBar();
@@ -111,46 +115,45 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
       window.removeEventListener('scroll', measure);
       window.removeEventListener('resize', measure);
     };
-  }, [measureBar]);
+  }, [measureBar, composer]);
 
   // The composer's height, for the toasts and the end of the thread; and when it grows while the
   // end is on screen, the page follows, so the last line is never behind it.
   useLayoutEffect(() => {
     const node = composer.current;
     if (!node || typeof ResizeObserver !== 'function') return;
-    let height = node.offsetHeight;
-    page().style.setProperty('--composer-height', `${height}px`);
-    measureToasts();
-    // offsetTop: the place itself, also while something is still moving there.
-    const places = () => {
-      const thread = document.querySelector<HTMLElement>('.assistant-thread > *');
-      const form = node.querySelector('form')!;
-      return [
-        { el: thread, y: (thread?.offsetTop ?? 0) - window.scrollY, scroll: window.scrollY },
-        { el: form, y: form.offsetTop - node.offsetHeight, scroll: 0 }, // from the end of the window, where the composer stays
-      ];
+    const setHeight = () => {
+      composerHeight.current = node.offsetHeight;
+      page().style.setProperty('--composer-height', `${node.offsetHeight}px`);
     };
-    let before = places();
+    setHeight();
+    measureToasts();
+    const form = node.querySelector('form')!;
+    // How it moves then is not needed for the first screen (later.ts).
+    let glide: ReturnType<typeof glideWithBox> | undefined;
+    let gone = false;
+    void loadLater().then(
+      (later) => {
+        if (!gone) glide = later.glideWithBox(node, form);
+      },
+      () => {}, // without it everything is at its new place at once
+    );
     const observer = new ResizeObserver(() => {
-      const grown = node.offsetHeight - height;
-      height = node.offsetHeight;
-      page().style.setProperty('--composer-height', `${height}px`);
+      const grown = node.offsetHeight - composerHeight.current;
+      setHeight();
       const from = lastScroll.current;
       // Not on the empty page: there the greeting makes room (useWelcomeRoom.ts).
       if (grown > 0 && nearEnd.current && !document.querySelector('[data-room]')) window.scrollBy({ top: grown, behavior: 'instant' });
-      const now = places();
-      now.forEach(({ el, y }, i) => {
-        const was = before[i];
-        // The messages: also by what the page has scrolled since. Not while a question is on its way up (stageMotion.ts).
-        const moved = was.y - y - (i === 0 ? from - was.scroll : 0);
-        // Added to a glide that has just begun (backToComposer).
-        if (el === was.el && Math.abs(moved) > 1 && !isWaiting() && canAnimate(el)) el.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: MOTION_ENTER_MS, easing: EASE_ENTER, composite: 'add' }).onfinish = () => window.dispatchEvent(new Event('scroll'));
-      });
-      before = now;
+      glide?.move(from, isWaiting());
       lastScroll.current = window.scrollY;
     });
     observer.observe(node);
-    return () => observer.disconnect();
+    observer.observe(form); // it can grow by just what goes above it
+    return () => {
+      gone = true;
+      glide?.stop();
+      observer.disconnect();
+    };
   }, [composer, ready]);
 
   // Opening a conversation: at its latest message, before the first paint. The answers' code can load

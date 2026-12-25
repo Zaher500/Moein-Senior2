@@ -445,7 +445,7 @@ test('resting on a conversation loads it, so the click does not', async ({ page 
 
 test('the first question moves from the box to its place, as one piece', async ({ page }) => {
   const { state, t } = await setup(page, 'en');
-  state.delayMs = 900;
+  state.delayMs = 3000; // its answer, which takes the row's place, comes after the count
   await page.goto('/assistant');
   await expect(page.getByRole('button', { name: t.welcome.compare })).toBeVisible();
   const stop = await everyFrame(page, () => {

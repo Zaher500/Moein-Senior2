@@ -15,6 +15,7 @@ import { isUuid } from '../../shared/lib/uuid';
 import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
+import type { AskAboutState } from '../assistant/lecturePrompts';
 import type { LectureStatus } from './api';
 import { BackLabel, BackLinkTo, DeletingNotice } from './CoursePage';
 import { COURSE_PAGE_CLASS } from './layout';
@@ -31,6 +32,9 @@ import { useUndoableDelete } from './useUndoableDelete';
 import { useWideLayout } from './useWideLayout';
 import { useLecturePolling } from './useLecturePolling';
 import { useReplaceLecture } from './useReplaceLecture';
+
+/** So the click does not wait for the page's code. If it cannot be loaded now, the click tries again. */
+const preloadAssistant = () => void import('../assistant/assistantChunk').catch(() => {});
 
 /**
  * /courses/:courseId/lectures/:lectureId. Keyed by both ids: switching lectures unmounts the old
@@ -68,9 +72,12 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const contentEnter = useContentEnter(!!query.data);
   const [announcement, setAnnouncement] = useState('');
   // The PDF thumbnail waits for the summary (SummaryPanel says when it has settled).
+  /** The state this visit began with: the question button fades in only when the lecture turned ready later. */
+  const [openedAs, setOpenedAs] = useState<LectureStatus | null>(null);
   const [summarySettled, setSummarySettled] = useState(false);
 
   const lecture = query.data?.lectures.find((l) => l.lecture_id === lectureId);
+  if (lecture && openedAs === null) setOpenedAs(lecture.summary_status);
   // This lecture, or its whole course, waiting for its DELETE (undo window).
   const deleting = hidden.get(lectureId) ?? hidden.get(courseId);
   const polled = useMemo(() => (lecture && !deleting ? [lecture] : []), [lecture, deleting]);
@@ -108,6 +115,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
             <div className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
               <Skeleton className="h-7 w-1/2" />
               <Skeleton className="h-4 w-1/4" />
+              <Skeleton className="mt-2 h-11 w-56 max-w-full" />
             </div>
             <div className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
               <Skeleton className="h-4 w-full" />
@@ -150,27 +158,49 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           wrapped and a short one did not, so the page moved when the summary turned ready. */}
       <section
         aria-labelledby="lecture-title"
-        className={cn('flex items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
+        className={cn('rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
       >
-        <div className="min-w-0">
-          <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
-            {name}
-          </h2>
-          <div className="mt-2 flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
-            <p className="text-body-md text-on-surface-variant">
-              {t('lectures.uploadedOn', { date: formatLongDate(lecture.created_at, i18n.language) })}
-            </p>
-            <LectureStatusChip status={status} />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
+              {name}
+            </h2>
+            <div className="mt-2 flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
+              <p className="text-body-md text-on-surface-variant">
+                {t('lectures.uploadedOn', { date: formatLongDate(lecture.created_at, i18n.language) })}
+              </p>
+              <LectureStatusChip status={status} />
+            </div>
           </div>
+          <Menu
+            label={t('common.optionsFor', { name })}
+            className="-me-2 shrink-0"
+            items={[
+              { label: t('lectures.rename.action'), icon: 'edit', onSelect: () => setRenaming(true) },
+              { label: t('courses.card.delete'), icon: 'delete', onSelect: () => setConfirmingDelete(true), danger: true },
+            ]}
+          />
         </div>
-        <Menu
-          label={t('common.optionsFor', { name })}
-          className="-me-2 shrink-0"
-          items={[
-            { label: t('lectures.rename.action'), icon: 'edit', onSelect: () => setRenaming(true) },
-            { label: t('courses.card.delete'), icon: 'delete', onSelect: () => setConfirmingDelete(true), danger: true },
-          ]}
-        />
+        {/* While it is prepared the line keeps the button's place, so nothing below moves when it is
+            ready, or has failed. */}
+        {(status !== 'FAILED' || openedAs !== 'FAILED') && (
+          <div className="mt-4 flex min-h-11 items-center">
+            {status === 'READY' ? (
+              <Button
+                variant="secondary"
+                icon="forum"
+                className={cn('min-h-11 max-sm:w-full max-sm:px-2', openedAs !== 'READY' && 'content-enter')}
+                onPointerEnter={preloadAssistant}
+                onFocus={preloadAssistant}
+                onClick={() => void navigate('/assistant', { state: { askAbout: name } satisfies AskAboutState })}
+              >
+                {t('lecture.ask')}
+              </Button>
+            ) : status === 'FAILED' ? null : (
+              <p className="text-body-md text-on-surface-variant">{t('lecture.askLater')}</p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* "Open": the PDF viewer, full width above the columns (empty, it takes no room). */}

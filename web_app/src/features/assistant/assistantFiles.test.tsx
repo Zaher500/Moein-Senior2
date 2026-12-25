@@ -88,7 +88,7 @@ describe('adding files', () => {
     await open();
     const dataTransfer = { types: ['Files'], files: [pdf('dropped.pdf')] };
     fireEvent.dragOver(document.body, { dataTransfer });
-    expect(screen.getByText(t('assistant.files.drop'))).toBeInTheDocument();
+    expect(await screen.findByText(t('assistant.files.drop'))).toBeInTheDocument();
     fireEvent.drop(document.body, { dataTransfer });
     expect(await screen.findByText('dropped.pdf')).toBeInTheDocument();
     expect(screen.queryByText(t('assistant.files.drop'))).toBeNull();

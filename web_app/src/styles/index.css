@@ -365,11 +365,35 @@ html:has([data-composer]) .toast-region {
 }
 /* Messages fade out just above the composer instead of being cut by its edge. */
 .composer {
-  background: linear-gradient(to top, var(--color-background) calc(100% - 1rem), transparent);
+  bottom: var(--keyboard, 0px);
   padding-top: 1rem;
 }
-.composer {
-  bottom: var(--keyboard, 0px);
+/* This and the box are drawn by layers of their own, so their upper edges can move on their own when
+   the box grows or shrinks (useThreadScroll.ts). */
+.composer::before,
+.composer-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.composer::before {
+  background: linear-gradient(to top, var(--color-background) calc(100% - 1rem), transparent);
+}
+.composer-box::before {
+  margin: -1px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  transition: border-color var(--motion-state);
+}
+.composer-box:focus-within::before {
+  border-color: var(--color-primary);
+}
+/* A new line comes up from behind the box's lower edge. */
+.composer-text {
+  clip-path: inset(-100vh -1rem 0);
 }
 /* The starters and the mark go before the greeting glides through their place, and come back after it. */
 [data-room],
