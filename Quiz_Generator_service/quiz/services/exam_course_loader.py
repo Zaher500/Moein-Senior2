@@ -9,6 +9,8 @@ from .exam_staging import stage_exam_lecture_file
 CONTENT_TYPE_EXTENSIONS = {
     "application/pdf": ".pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+    "application/msword": ".doc",
 }
 
 

@@ -14,7 +14,7 @@ STAGING_ROOT = (
     / "moein_quiz_exam_staging"
 )
 
-SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".pptx"}
 MAX_STAGED_FILE_BYTES = 50 * 1024 * 1024
 
 

@@ -150,13 +150,13 @@ def _validate_file(file_obj):
             status_code=400
         )
 
-    allowed_extensions = ['.pdf', '.docx']
+    allowed_extensions = ['.pdf', '.docx', '.pptx']
     filename = file_obj.name.lower()
 
     if not any(filename.endswith(ext) for ext in allowed_extensions):
         return build_response(
             False,
-            'Only PDF and DOCX files are allowed',
+            'Only PDF, DOCX and PPTX files are allowed',
             data={"error_code": "unsupported_file"},
             status_code=400
         )
