@@ -1,0 +1,55 @@
+{
+  "myProgress": {
+    "loading": "Loading your progress",
+    "loadError": "We couldn't load your results.",
+    "empty": "Your results appear here after you finish your first quiz.",
+    "first": "Create your first quiz",
+    "open": "Open your quizzes",
+    "numbers": {
+      "title": "Your numbers",
+      "correct": "Correct",
+      "correctOf": "{{correct}} of {{total}}",
+      "finished": "Quizzes done",
+      "attempts_zero": "No attempts",
+      "attempts_one": "One attempt",
+      "attempts_two": "2 attempts",
+      "attempts_few": "{{count}} attempts",
+      "attempts_many": "{{count}} attempts",
+      "attempts_other": "{{count}} attempts",
+      "best": "Best score",
+      "latest": "Latest {{percentage}}%"
+    },
+    "difficulty": "Difficulty adapts to you: now {{level}} of 5.",
+    "topics": {
+      "title": "Worth reviewing",
+      "note": "“I don't know” counts as wrong.",
+      "wrong": "{{wrong}} of {{total}} wrong",
+      "fromFile": "From a file: {{name}}",
+      "test": "Quiz me on it",
+      "testLabel": "Quiz me on it: {{topic}}",
+      "none": "No topic needs reviewing right now.",
+      "few": "There aren't enough answers yet to suggest what to review. Each topic needs at least three.",
+      "loadError": "We couldn't load what to review.",
+      "loading": "Loading what to review",
+      "openFailed": "The quiz window couldn't open. Check your connection and try again."
+    },
+    "scores": {
+      "title": "Your scores over time",
+      "last": "Last {{total}} scores",
+      "choose": "Choose a score",
+      "all": "All scores shown",
+      "one": "Your first score is {{percentage}}% in “{{title}}”. After your next quiz, you'll see here how it changes.",
+      "show": "Show result"
+    },
+    "lectures": {
+      "title": "Your scores by lecture",
+      "average": "Average {{percentage}}%",
+      "deleted": "Deleted lecture",
+      "deletedAll": "Deleted lectures",
+      "others": "Quizzes from several lectures or from a file aren't in this list.",
+      "namesError": "We couldn't load the lecture names."
+    },
+    "deletedCourse": "Deleted course",
+    "all": "Show all ({{total}})"
+  }
+}

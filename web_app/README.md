@@ -15,7 +15,7 @@ Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, 
 
 Card 3 (in progress) adds the AI assistant: conversations, asking, recovering a question whose answer got lost, files, sources and the daily limit. See [Assistant](#assistant-card-3).
 
-The other feature pages (progress, study plans, transcription) are placeholders for now.
+The other feature pages (study plans, transcription) are placeholders for now.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -85,6 +85,7 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
@@ -212,6 +213,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
   - Creating quizzes (`quizCreating.spec.ts`): from a lecture, a topic and several lectures, at 1530×650, 375 and 320 px; one press, a double click, a lost answer or a closed form never make two; late, failed, ready while elsewhere or after logging in again; the lecture page never waits for its quizzes.
   - The quizzes page (`quizzesPage.spec.ts`): the list by state, more pages, a new quiz from a lecture or a file, a refused file, deleting with Undo, a failed delete, a quiz deleted on another device.
+  - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen) and a result with its questions, on the production preview, default (mobile) preset, 3 runs each (median).
@@ -224,17 +226,18 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 4 where noted):
 
-  | Budget | Measured (card 4, the quizzes page) | Limit |
+  | Budget | Measured (card 4, the progress page) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 156.5 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 266.3 kB | 275 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.4 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.5 kB | 29 kB |
-  | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.5 kB | 28 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 156.7 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 275.7 kB | 285 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.5 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.6 kB | 29 kB |
+  | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 25.4 kB | 28 kB |
+  | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 15.6 kB | 17 kB |
+  | CSS | 16.2 kB | 17 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -367,7 +370,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 
 ## Quizzes (card 4)
 
-All quizzes, creating one from lectures or a file, waiting for it, taking it, its result, and deleting it. Progress comes later in the card.
+All quizzes, creating one from lectures or a file, waiting for it, taking it, its result, deleting it, and the progress page.
 
 - **Routes.** `/quizzes` lists all quizzes; `/quizzes/:quizId` is the start screen and then the questions; `/quizzes/:quizId/results/:attemptId` is the result. An attempt starts only when the student presses a button. A reload shows the start screen again, with "Continue".
 - **The list** (`QuizzesPage.tsx`, `quizLists.ts`). Four sections: waiting for the student (to continue, being prepared), ready to start, finished (latest submitted first), could not be prepared. Each shows five and "Show all (N)", and is hidden when empty. The newest 20 quizzes are shown at once; then all of them load by themselves behind that, 50 at a time and up to 500 (`MAX_PAGES`), and above that a button loads 50 more at a time. A number is shown only once it is certain. A quiz whose state changes glides to its new section (`sectionMotion.ts`). One main action by state; Delete is in the ⋯ menu. The whole row opens the quiz, also in a course's and a lecture's list: the title is the one link, stretched over the row, and the main button is a copy of it for the mouse, hidden from screen readers and the keyboard. Lecture and course names come from Course.
@@ -384,4 +387,10 @@ All quizzes, creating one from lectures or a file, waiting for it, taking it, it
 - **Waiting.** `/quizzes/:quizId` says what the server says (waiting, writing), "longer than usual" after 3 minutes, and offers "Create it again" after 10: the status is checked once more, the old quiz deleted, then the new one made. `QuizWatch` (loaded only when something is being prepared) looks every 8, 20, then 60 seconds, and after an hour only when the app is opened or looked at again. It shows one message when a quiz is ready elsewhere in the app.
 - **A lecture's quizzes** are asked for by the lecture page itself (`courses/quizParts.ts`, `QuizSection.tsx`), once it has been drawn; the 20 kB of quiz code load only when the form is about to be opened. (Loading them for the list cost the lecture page 4 Lighthouse points.) If the list fails, the section is just not there. The course page shows quizzes from several lectures while they are prepared or unfinished.
 - **Quizzes to say "ready" about** stay in the browser after logging out (only id, kind and time, per student). What they were made from is kept for the tab only (`sessionStorage`, removed at logout); without it, "Create it again" opens the form.
+- **Progress** (`features/progress/`, its own chunk). Every number is the server's, of all submitted attempts; "I don't know" counts as wrong. `progress.ts` decides the rest:
+  - *Worth reviewing*: the server's HIGH and MEDIUM topics with at least two wrong answers. The others are never called weak.
+  - *"Quiz me on it"* opens the form with the topic. The form shows the topic as what the quiz is about, with "Edit", and does not ask "whole lecture or one topic". The server groups topics by course, so the lecture is filled in only when it is certain, otherwise the student chooses it. If a topic has the optional field `lectures` (the server does not send it yet), it decides: one usable lecture is filled in, several are offered with the most wrong answers first. No button when no quiz can be made (a file, a deleted course, PowerPoint).
+  - What is under the numbers appears at once, when each part has its answer or failed once, so nothing is pushed down. Each part has its own error and Retry.
+  - Its two queries are under the key of the lists of quizzes: a submit and a delete refresh them.
+  - `progressChunk.ts` re-exports small shared parts it does not use. Without them the bundler splits those into more files, and the course page and a conversation wait for more requests.
 - **Server texts are never shown.** Not found, being prepared, failed and "could not be loaded" have their own texts.

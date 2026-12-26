@@ -15,6 +15,7 @@ const shellChunk = () => import('./shell');
 const coursesChunk = () => import('../features/courses/coursesChunk');
 const assistantChunk = () => import('../features/assistant/assistantChunk');
 const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
+const progressChunk = () => import('../features/progress/progressChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
@@ -22,6 +23,7 @@ const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
   '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
   '/quizzes': async () => ({ Component: (await quizzesChunk()).QuizzesPage }),
+  '/progress': async () => ({ Component: (await progressChunk()).ProgressPage }),
 };
 
 // One route with and without a conversation: the page stays mounted when moving between them.

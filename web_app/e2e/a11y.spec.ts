@@ -21,7 +21,7 @@ import {
   type MockApi,
   type Theme,
 } from './support';
-import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz } from './quizSupport';
+import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz, fillProgress, progressTexts } from './quizSupport';
 import { attemptId, quizId, type ServerQuiz } from '../src/test/quizServer';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
@@ -52,7 +52,7 @@ const CASES: PageCase[] = [
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/progress', session: 'student' },
+  { name: 'coming soon', path: '/study-plans', session: 'student' },
   { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
   { name: 'my courses (empty)', path: '/courses', session: 'student' },
   {
@@ -464,6 +464,37 @@ function creatingCases(): PageCase[] {
         await expect(page.locator('[data-quiz-link]')).toHaveCount(3);
         await page.getByRole('button', { name: new RegExp(`^${quizTexts[lang].filter.course}`) }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
+      },
+    },
+    { name: 'progress: nothing finished yet', path: '/progress', session: 'student', mock: (api) => mockQuizzes(api, []), setup: async (page, lang) => expect(page.getByText(progressTexts[lang].empty)).toBeVisible() },
+    {
+      name: 'progress: results, a deleted lecture',
+      path: '/progress',
+      session: 'student',
+      mock: (api, lang) => fillProgress(lectures(api, lang), lang, sampleLectures(lang, course.course_id)[0]),
+      setup: async (page, lang) => {
+        await expect(page.getByText(progressTexts[lang].lectures.deleted)).toBeVisible();
+        await expect(page.getByRole('slider')).toBeAttached();
+      },
+    },
+    {
+      name: 'progress: a part that did not load',
+      path: '/progress',
+      session: 'student',
+      mock: (api, lang) => {
+        fillProgress(lectures(api, lang), lang, sampleLectures(lang, course.course_id)[0]);
+        api.on('GET /api/quiz/review-topics/', (route) => fulfillJson(route, 400, {}));
+      },
+      setup: async (page, lang) => expect(page.getByText(progressTexts[lang].topics.loadError)).toBeVisible(),
+    },
+    {
+      name: 'progress: which lecture is the topic in',
+      path: '/progress',
+      session: 'student',
+      mock: (api, lang) => fillProgress(lectures(api, lang), lang, sampleLectures(lang, course.course_id)[0]),
+      setup: async (page, lang) => {
+        await page.getByText(progressTexts[lang].topics.test, { exact: true }).first().click();
+        await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(4);
       },
     },
     {

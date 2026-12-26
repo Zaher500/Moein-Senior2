@@ -76,5 +76,10 @@ export const queryKeys = {
     rows: () => ['quizzes', 'lists', 'rows'] as const,
     /** The quizzes page, page by page. */
     pages: () => ['quizzes', 'lists', 'pages'] as const,
+    /** Is there any quiz? */
+    any: () => ['quizzes', 'lists', 'any'] as const,
+    /** The two parts of the progress page. Under the lists: a submit and a delete make them old too. */
+    progress: () => ['quizzes', 'lists', 'progress'] as const,
+    reviewTopics: () => ['quizzes', 'lists', 'reviewTopics'] as const,
   },
 };

@@ -10,6 +10,8 @@ export interface ServerQuestion {
   order: number;
   correct_answer: string;
   explanation: string;
+  /** What the model says the question is about. Used by review-topics only. */
+  topic?: string;
 }
 
 export interface ServerQuiz {
@@ -22,6 +24,7 @@ export interface ServerQuiz {
   source?: 'EXISTING' | 'SCOPE' | 'EXAM' | 'FILE';
   created_at?: string;
   num_questions?: number;
+  difficulty?: number;
   error_code?: string | null;
 }
 
@@ -64,6 +67,8 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     /** The requests that created a quiz: [existing | scope | exam | file, body]. */
     created: [] as Array<[string, Record<string, unknown>]>,
     deleted: [] as string[],
+    /** The service may once say which lectures a topic is from. */
+    topicLectures: false,
   };
   const progressOf = (attempt: ServerAttempt) => {
     const total = state.quizzes.find((quiz) => quiz.quiz_id === attempt.quiz_id)?.questions.length ?? 0;
@@ -157,6 +162,70 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     return ok({ count: all.length, page, page_size: size, quizzes: all.slice((page - 1) * size, page * size) });
   }
 
+  const round = (value: number) => Math.round(value * 100) / 100;
+  /** Every submitted attempt with its quiz, oldest first. */
+  const finished = () =>
+    state.attempts
+      .filter((attempt) => attempt.status === 'SUBMITTED')
+      .map((attempt) => ({ attempt, quiz: state.quizzes.find((quiz) => quiz.quiz_id === attempt.quiz_id)! }))
+      .sort((a, b) => Date.parse(a.attempt.submitted_at!) - Date.parse(b.attempt.submitted_at!));
+  function groups<T>(items: T[], keyOf: (item: T) => string) {
+    const map = new Map<string, T[]>();
+    for (const item of items) map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]);
+    return map;
+  }
+  /** progress_service.py */
+  function progressData() {
+    const all = finished().map(({ attempt, quiz }) => ({ ...resultOf(attempt), quiz }));
+    const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+    const [correct, questions, scores] = [sum(all.map((one) => one.score)), sum(all.map((one) => one.total)), all.map((one) => one.percentage)];
+    const lectures = groups(all.filter((one) => one.quiz.lecture_id), (one) => one.quiz.lecture_id!);
+    return {
+      overview: {
+        total_attempts: all.length,
+        unique_quizzes_completed: new Set(all.map((one) => one.quiz_id)).size,
+        average_score: all.length ? round(sum(scores) / all.length) : 0,
+        best_score: Math.max(0, ...scores),
+        latest_score: scores.at(-1) ?? 0,
+        total_questions: questions,
+        correct_answers: correct,
+        accuracy: questions ? round((correct / questions) * 100) : 0,
+      },
+      score_trend: all.map(({ attempt_id, quiz_id, title, submitted_at, percentage }) => ({ attempt_id, quiz_id, title, submitted_at, percentage })),
+      lecture_performance: [...lectures].map(([lecture_id, own]) => ({ lecture_id, attempts: own.length, average_score: round(sum(own.map((one) => one.percentage)) / own.length) })),
+      difficulty_progression: all.map(({ attempt_id, quiz_id, submitted_at, percentage, quiz }) => ({ attempt_id, quiz_id, submitted_at, difficulty: quiz.difficulty ?? 3, percentage })),
+    };
+  }
+  /** error_analysis_service.py */
+  function reviewTopics() {
+    const asked = finished().flatMap(({ attempt, quiz }) => {
+      const [scope_type, scope_id] = quiz.course_id ? ['course', quiz.course_id] : quiz.lecture_id ? ['lecture', quiz.lecture_id] : ['quiz', quiz.quiz_id];
+      return rowsOf(quiz, attempt).flatMap((row) => (row.topic ? [{ topic: row.topic, scope_type, scope_id, lecture_id: quiz.lecture_id, right: row.is_correct, none: row.selected_answer === null }] : []));
+    });
+    const ORDER = ['HIGH', 'MEDIUM', 'LOW', 'INSUFFICIENT_DATA'];
+    const topics = [...groups(asked, (row) => `${row.scope_id}:${row.topic.toLowerCase()}`).values()].map((rows) => {
+      const [total, correct, unanswered] = [rows.length, rows.filter((row) => row.right).length, rows.filter((row) => row.none).length];
+      const error = ((total - correct) / total) * 100;
+      return {
+        topic: rows[0].topic,
+        scope_type: rows[0].scope_type,
+        scope_id: rows[0].scope_id,
+        total_questions: total,
+        correct_answers: correct,
+        incorrect_answers: total - correct - unanswered,
+        unanswered_questions: unanswered,
+        ungraded_answers: 0,
+        evaluated_questions: total,
+        accuracy: round(100 - error),
+        error_rate: round(error),
+        ...(state.topicLectures && { lectures: [...groups(rows.filter((row) => row.lecture_id), (row) => row.lecture_id!)].map(([lecture_id, own]) => ({ lecture_id, total_questions: own.length, incorrect_answers: own.filter((row) => !row.right).length })) }),
+        priority: total < 3 ? 'INSUFFICIENT_DATA' : error >= 60 ? 'HIGH' : error >= 30 ? 'MEDIUM' : 'LOW',
+      };
+    });
+    topics.sort((a, b) => ORDER.indexOf(a.priority) - ORDER.indexOf(b.priority) || b.error_rate - a.error_rate || b.evaluated_questions - a.evaluated_questions);
+    return { overview: { total_analyzed_attempts: finished().length }, topic_performance: topics, review_topics: topics.filter((topic) => topic.error_rate > 0) };
+  }
+
   /** A new quiz is PENDING; `finish` ends it. */
   function create(kind: 'existing' | 'scope' | 'exam' | 'file', body: Record<string, unknown>): QuizReply {
     const lectures = body.lecture_ids as string[] | undefined;
@@ -184,6 +253,8 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     const parts = path.split('/').filter(Boolean).slice(2); // after /api/quiz/
     const call = `${method} ${parts.map((part) => (/^[0-9a-f-]{36}$/.test(part) ? ':id' : part)).join('/')}`;
     if (call === 'GET mine') return mine(searchParams);
+    if (call === 'GET progress') return ok(progressData());
+    if (call === 'GET review-topics') return ok(reviewTopics());
     if (call === 'GET attempts/:id/result') {
       const attempt = state.attempts.find((other) => other.attempt_id === parts[1]);
       if (!attempt) return missing('QuizAttempt');

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
 import { cn } from '../../shared/lib/cn';
@@ -35,6 +36,16 @@ export type QuizTarget = { kind: 'file' } | { kind: 'lecture'; courseId: string;
 export interface QuizFormStart {
   initial?: Partial<QuizChoices>;
   replaces?: string;
+  /** "Quiz me on it", on the progress page. */
+  topic?: TopicStart;
+}
+/** A topic, and where a quiz about it can be made from. */
+export interface TopicStart {
+  topic: string;
+  courseId: string;
+  /** Known for certain; otherwise the student chooses `among` these, in this order. */
+  lectureId?: string;
+  among: string[];
 }
 
 const LECTURE_COUNTS = [5, 10, 15, 20];
@@ -61,7 +72,7 @@ const isTouch = () => typeof window.matchMedia === 'function' && window.matchMed
 const shorten = (title: string) => [...title].slice(0, MAX_TITLE).join('');
 
 /** `back`: the way to choose something else, while nothing is being created. */
-export function CreateQuizForm({ target, initial, replaces, back, onClose }: { target: QuizTarget; back?: ReactNode; onClose: () => void } & QuizFormStart) {
+export function CreateQuizForm({ target, initial, replaces, topic: given, back, onClose }: { target: QuizTarget; back?: ReactNode; onClose: () => void } & QuizFormStart) {
   const { t, i18n } = useTranslation();
   const problemText = useProblemText();
   const toast = useToast();
@@ -74,10 +85,11 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
   const usable = exam ? target.lectures.filter((lecture) => !lecture.reason) : [];
   const allFit = usable.length <= MAX_LECTURES;
 
-  // Opened to change the choices of a quiz: those, not what was left here before.
-  const kept = `quiz:${targetId}:`;
-  const [about, setAbout] = useKept<'whole' | 'topic'>(`${kept}about`, initial?.kind === 'topic' ? 'topic' : 'whole', !!initial);
-  const [topic, setTopic] = useKept(`${kept}topic`, initial?.topic ?? '', !!initial);
+  // Opened to change the choices of a quiz: those, not what was left here before. Opened for a topic: what was
+  // left here for this one.
+  const kept = given ? `quiz:${targetId}:${given.topic}:` : `quiz:${targetId}:`;
+  const [about, setAbout] = useKept<'whole' | 'topic'>(`${kept}about`, given || initial?.kind === 'topic' ? 'topic' : 'whole', !!initial);
+  const [topic, setTopic] = useKept(`${kept}topic`, given ? [...given.topic].slice(0, MAX_TOPIC).join('') : (initial?.topic ?? ''), !!initial);
   const [chosen, setChosen] = useKept(`${kept}lectures`, () => {
     const before = initial?.lectureIds?.filter((id) => usable.some((lecture) => lecture.id === id)) ?? [];
     return new Set(before.length ? before : allFit ? usable.map((lecture) => lecture.id) : []);
@@ -97,6 +109,8 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
   const [creating, setCreating] = useState(() => !!runningCreation(targetId));
   const [slow, setSlow] = useState(false);
   const topicField = useRef<HTMLInputElement>(null);
+  /** For a given topic: its text is there to read, until it is to be changed. */
+  const [editing, setEditing] = useState(false);
   /** Pressed, not chosen with the arrow keys: the caret goes to the topic, once it can be seen. */
   const [picked, setPicked] = useState(false);
   useEffect(() => {
@@ -178,6 +192,24 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
     setChosen(new Set(ids));
   };
   const allChosen = chosen.size === usable.length;
+  const topicInput = (
+    <TextField
+      ref={topicField}
+      className={given ? undefined : '[&>label]:sr-only'}
+      label={t('quiz.create.topicLabel')}
+      value={topic}
+      maxLength={MAX_TOPIC}
+      dir={topic ? dirOf(topic) : undefined}
+      autoComplete="off"
+      enterKeyHint="go"
+      disabled={creating}
+      {...(missing ? { error: t('quiz.create.topicMissing') } : { hint: given ? undefined : t('quiz.create.topicHint') })}
+      onChange={(event) => {
+        setMissing(false);
+        setTopic(event.target.value);
+      }}
+    />
+  );
   return (
     <>
       {back && (
@@ -193,7 +225,7 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
           void submit();
         }}
       >
-        {target.kind === 'lecture' && (
+        {target.kind === 'lecture' && !given && (
           <p dir={dirOf(target.lecture.name)} className="-mb-1 line-clamp-2 text-body-lg text-on-surface [overflow-wrap:anywhere] text-align-match-parent">
             {target.lecture.name}
           </p>
@@ -230,6 +262,40 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
               error={fileError && (fileError === 'fileMissing' || fileError === 'oneFile' ? t(`quiz.create.${fileError}`) : `${problemText(fileError, false)} ${t('quiz.create.anotherFile')}`)}
               disabled={creating}
             />
+          ) : given ? (
+            <div className="flex flex-col gap-2">
+              {/* As high as the field that takes its place. */}
+              <div className="flex min-h-[4.5rem] flex-col">
+                {editing ? (
+                  topicInput
+                ) : (
+                  <>
+                    <p className="text-label-md text-on-surface-variant">{t('quiz.create.aboutTopic')}</p>
+                    <div className="mt-0.5 flex items-start gap-3">
+                      <p dir={dirOf(topic)} className="min-w-0 flex-1 pt-1.5 font-headline text-headline-sm text-on-surface [overflow-wrap:anywhere] text-align-match-parent">
+                        {topic}
+                      </p>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon="edit"
+                        className="-me-3 min-h-11 shrink-0"
+                        aria-label={t('quiz.create.editTopicLabel')}
+                        onClick={() => {
+                          flushSync(() => setEditing(true));
+                          topicField.current?.focus();
+                        }}
+                      >
+                        {t('quiz.create.editTopic')}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+              <p className="line-clamp-2 text-body-md text-on-surface-variant [overflow-wrap:anywhere]">
+                {t('quiz.create.fromLecture')} <bdi>{target.lecture.name}</bdi>
+              </p>
+            </div>
           ) : (
             <div className="flex flex-col gap-2">
               <Options
@@ -247,23 +313,8 @@ export function CreateQuizForm({ target, initial, replaces, back, onClose }: { t
               <div className="grid *:col-start-1 *:row-start-1">
                 <p inert={about === 'topic'} className={cn('pt-1 text-body-md text-on-surface-variant', about === 'topic' && 'opacity-0')}>{t('quiz.create.wholeHint')}</p>
                 <div inert={about === 'whole'} className={cn(about === 'whole' && 'opacity-0')}>
-                  {/* Named by the choice above it. */}
-                  <TextField
-                    ref={topicField}
-                    className="[&>label]:sr-only"
-                    label={t('quiz.create.topicLabel')}
-                    value={topic}
-                    maxLength={MAX_TOPIC}
-                    dir={topic ? dirOf(topic) : undefined}
-                    autoComplete="off"
-                    enterKeyHint="go"
-                    disabled={creating}
-                    {...(missing ? { error: t('quiz.create.topicMissing') } : { hint: t('quiz.create.topicHint') })}
-                    onChange={(event) => {
-                      setMissing(false);
-                      setTopic(event.target.value);
-                    }}
-                  />
+                  {/* Named by the choice above it, so its own name is not shown. */}
+                  {topicInput}
                 </div>
               </div>
             </div>

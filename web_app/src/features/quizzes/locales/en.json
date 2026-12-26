@@ -130,6 +130,7 @@
       "againError": "A new attempt could not be started.",
       "deleted": "This quiz was deleted, so it can't be taken again.",
       "elsewhere": "You submitted this quiz in another window or on another device.",
+      "progress": "See all your scores in My progress",
       "review": "Review the questions",
       "filter": "Questions shown",
       "filterAll": "All ({{count}})",

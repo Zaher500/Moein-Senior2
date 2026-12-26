@@ -25,15 +25,18 @@ const SOURCES: Array<{ source: Source; icon: IconName }> = [
 
 /**
  * "New quiz" on the quizzes page: first what it is made from, then the course and the lecture, then the
- * same form as on their pages. One dialog, whose steps have the same height.
+ * same form as on their pages. One dialog, whose steps have the same height. For a topic (from the progress page)
+ * the course is known: only the lecture is asked for, and only when it is not certain.
  */
 export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   // Sent here to choose another file.
   const sent = start.initial?.kind === 'file';
-  const [source, setSource] = useKept<Source | null>('new:source', sent ? 'file' : null, sent);
-  const [courseId, setCourseId] = useKept<string | null>('new:course', null, sent);
-  const [lecture, setLecture] = useKept<QuizLecture | null>('new:lecture', null, sent);
+  const about = start.topic;
+  const kept = about ? `new:${about.topic}:` : 'new:';
+  const [source, setSource] = useKept<Source | null>(`${kept}source`, about ? 'lecture' : sent ? 'file' : null, sent);
+  const [courseId, setCourseId] = useKept<string | null>(`${kept}course`, about?.courseId ?? null, sent);
+  const [chosen, setLecture] = useKept<QuizLecture | null>(`${kept}lecture`, null, sent);
   const courses = useCourseNames(true);
   const only = courses.data?.length === 1 ? courses.data[0].course_id : null;
   const chosenCourse = source === 'file' ? null : (courseId ?? only);
@@ -47,6 +50,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
       lectures: data.lectures.map((item): QuizLecture => ({ id: item.lecture_id, name: item.lecture_name, reason: !item.has_file || !item.file_exists ? 'noFile' : canQuiz(/\.([^.]+)$/.exec(item.filename ?? '')?.[1].toLowerCase() ?? '') ? undefined : 'fileType' })),
     }),
   });
+  const lecture = chosen ?? lectures.data?.lectures.find((item) => item.id === about?.lectureId) ?? null;
   const usable = lectures.data?.lectures.filter((item) => !item.reason).length ?? 0;
   const step = !source ? 'source' : source === 'file' ? 'form' : !chosenCourse ? 'course' : source === 'exam' && lectures.data && usable > 1 ? 'form' : lecture ? 'form' : 'lecture';
 
@@ -60,17 +64,17 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
   }, [step]);
 
   const back = () => {
-    if (lecture) setLecture(null);
+    if (chosen) setLecture(null);
     else if (courseId) setCourseId(null);
     else setSource(null);
   };
-  const backButton = step !== 'source' && (
+  const backButton = (about ? chosen : step !== 'source') && (
     <Button variant="ghost" size="sm" className="-ms-3 -mt-2 self-start" onClick={back}>
       <Icon name="arrowBack" size={18} />
       {t('quiz.new.back')}
     </Button>
   );
-  const title = step === 'source' ? 'quiz.create.title' : step === 'course' ? 'quiz.new.course' : step === 'lecture' && source === 'lecture' ? 'quiz.new.lecture' : source === 'exam' ? 'quiz.create.examTitle' : source === 'file' ? 'quiz.new.fileTitle' : 'quiz.create.title';
+  const title = step === 'source' ? 'quiz.create.title' : step === 'course' ? 'quiz.new.course' : step === 'lecture' && source === 'lecture' && !about ? 'quiz.new.lecture' : source === 'exam' ? 'quiz.create.examTitle' : source === 'file' ? 'quiz.new.fileTitle' : 'quiz.create.title';
 
   let content: ReactNode;
   if (step === 'source') {
@@ -130,7 +134,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
             />
           ) : (
             <Choices
-              items={all.map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames(i18n.language) }), off: !!item.reason }))}
+              items={(about ? about.among.flatMap((id) => all.find((item) => item.id === id) ?? []) : all).map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames(i18n.language) }), off: !!item.reason }))}
               onChoose={(id) => setLecture(all.find((item) => item.id === id)!)}
             />
           )
@@ -140,7 +144,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
   } else {
     content = (
       <CreateQuizForm
-        {...(source === 'file' && start.initial?.kind === 'file' ? start : {})}
+        {...(about || (source === 'file' && start.initial?.kind === 'file') ? start : {})}
         target={source === 'file' ? { kind: 'file' } : source === 'exam' ? { kind: 'exam', courseId: chosenCourse!, courseName: lectures.data!.name, lectures: lectures.data!.lectures } : { kind: 'lecture', courseId: chosenCourse!, lecture: lecture! }}
         back={backButton}
         onClose={onClose}
@@ -153,6 +157,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
       <div ref={body} tabIndex={-1} className="flex min-h-[calc(85dvh-7.5rem)] flex-col outline-none sm:min-h-[min(29.7rem,100dvh-9.5rem)]">
         <div key={step} className="content-enter flex flex-1 flex-col gap-4">
           {step !== 'form' && backButton}
+          {about && step === 'lecture' && <p className="-mt-1 text-body-lg text-on-surface">{t('quiz.new.topicFrom')}</p>}
           {content}
         </div>
       </div>

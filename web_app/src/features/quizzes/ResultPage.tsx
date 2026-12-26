@@ -112,6 +112,9 @@ function Result({ result, quiz, deleted, enter }: { result: AttemptResult; quiz:
               {origin.label}
             </Link>
           </Again>
+          <Link to="/progress" className="mt-1 flex min-h-11 items-center self-center text-label-lg text-primary underline-offset-4 hover:underline sm:self-start">
+            {t('quiz.result.progress')}
+          </Link>
         </div>
       </section>
       <ReviewList items={result.items} />

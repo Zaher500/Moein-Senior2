@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz and its result.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result and the progress page.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -47,7 +47,7 @@ const CONVERSATION_URL = `/assistant/${CONVERSATION_IDS[0]}`;
 const QUIZ_ID = '60000000-0000-4000-8000-000000000001';
 const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
 const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
-const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result' };
+const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -207,6 +207,17 @@ const MINE = Array.from({ length: 120 }, (_, i) => {
   };
 });
 
+// Thirty results of three lectures, and eight topics worth reviewing.
+const PROGRESS = {
+  overview: { total_attempts: 30, unique_quizzes_completed: 24, average_score: 71, best_score: 100, latest_score: 80, total_questions: 150, correct_answers: 106, accuracy: 70.67 },
+  score_trend: Array.from({ length: 30 }, (_, i) => ({ attempt_id: `80000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`, quiz_id: QUIZ_ID, title: LECTURE_NAMES[i % 3], submitted_at: new Date(Date.UTC(2026, 9, 1 + i, 9)).toISOString(), percentage: [60, 80, 40, 100, 60, 80][i % 6] })),
+  lecture_performance: LECTURE_IDS.slice(0, 3).map((lecture_id, i) => ({ lecture_id, attempts: 10, average_score: 55 + i * 12 })),
+  difficulty_progression: [{ difficulty: 3 }],
+};
+const TOPICS = ['المتطلبات غير الوظيفية', 'أصحاب المصلحة', 'المتطلبات الوظيفية', 'مراجعة المتطلبات', 'دورة حياة البرمجيات', 'النموذج الشلالي', 'التطوير الرشيق', 'اختبار البرمجيات'].map((topic, i) => ({
+  topic, scope_type: 'course', scope_id: COURSE_ID, incorrect_answers: 6 - (i >> 1), unanswered_questions: 0, evaluated_questions: 8, priority: i < 3 ? 'HIGH' : 'MEDIUM',
+}));
+
 function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
@@ -232,6 +243,8 @@ function startMockGateway(pdf) {
       if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
       if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
       if (url.pathname === `/api/quiz/${QUIZ_ID}/`) return send({ success: true, message: 'ok', data: QUIZ });
+      if (url.pathname === '/api/quiz/progress/') return send({ success: true, message: 'ok', data: PROGRESS });
+      if (url.pathname === '/api/quiz/review-topics/') return send({ success: true, message: 'ok', data: { topic_performance: TOPICS } });
       if (url.pathname === '/api/quiz/mine/') {
         const [page, size] = ['page', 'page_size'].map((name) => Number(url.searchParams.get(name)));
         return send({ success: true, message: 'ok', data: { count: MINE.length, page, page_size: size, quizzes: MINE.slice((page - 1) * size, page * size) } });
@@ -336,7 +349,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/` }[url];
+    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({
