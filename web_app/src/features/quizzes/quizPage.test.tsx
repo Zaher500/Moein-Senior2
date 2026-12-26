@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -8,8 +8,10 @@ import { quizHandlers } from '../../test/msw/quizzes';
 import { server } from '../../test/msw/server';
 import { mixedQuiz, quizId, sampleQuiz, type QuizServer, type ServerQuiz } from '../../test/quizServer';
 import { renderApp } from '../../test/renderApp';
+import { queryKeys } from '../../shared/api/queryClient';
 import { setPreferences } from '../../theme/preferences';
 import { getSession } from '../auth/session';
+import type { Quiz } from './api';
 import { DONT_KNOW } from './choices';
 import { readUnsaved, storeUnsaved } from './deviceStorage';
 import './LogoutWithUnsaved'; // loaded before the tests' clock starts (renderApp.tsx)
@@ -39,7 +41,7 @@ const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.
 
 async function open(path = `/quizzes/${quiz.quiz_id}`) {
   const app = await renderApp(path, { token: makeToken() });
-  return { user: userEvent.setup(), path: () => app.router.state.location.pathname, router: app.router };
+  return { user: userEvent.setup(), path: () => app.router.state.location.pathname, router: app.router, queryClient: app.queryClient };
 }
 async function begin() {
   const app = await open();
@@ -285,6 +287,71 @@ describe('submitting', () => {
     expect(await screen.findByText(t('quiz.result.elsewhere'))).toBeInTheDocument();
     expect(await screen.findByText('20%')).toBeInTheDocument();
     expect(db.state.attempts).toHaveLength(1);
+  });
+});
+
+/** Every way to leave questions of a 5-question quiz without an answer. */
+const GAPS = Array.from({ length: 31 }, (_, n) => [0, 1, 2, 3, 4].filter((i) => (n + 1) & (1 << i)));
+
+describe('sent back to the questions left, and going on without an answer', () => {
+  const main = () => screen.getAllByRole('button').find((other) => [t('quiz.take.next'), t('quiz.take.nextOpen')].includes(other.textContent ?? '')) ?? submitButton();
+  const expectQuestion = async (number: number, total = 5) => {
+    await position(number, total);
+    expect(document.activeElement?.tagName, `the focus is on question ${number}`).toBe('H3');
+  };
+  const left = (count: number) => screen.queryByText(t('quiz.left', { count }));
+
+  it.each(GAPS.map((gaps) => [gaps.map((i) => i + 1).join(', '), gaps] as const))('left: %s', async (_, gaps) => {
+    db.attempt(quiz, [0, 1, 2, 3, 4].map((i) => (gaps.includes(i) ? null : 'right')));
+    const { user } = await begin();
+    await position(gaps[0] + 1);
+    // From each of them, in the list or as it comes.
+    await user.click(submitButton());
+    for (let i = 0; i < gaps.length; i++) {
+      await expectQuestion(gaps[i] + 1);
+      expect(left(gaps.length)).toBeInTheDocument();
+      await user.click(main());
+    }
+    if (gaps.length > 1) await expectQuestion(gaps[0] + 1);
+    else if (gaps[0] < 4) await expectQuestion(gaps[0] + 2);
+    else {
+      await expectQuestion(5);
+      expect(left(1)).toBeInTheDocument();
+      expect(main()).toHaveTextContent(t('quiz.take.submit'));
+    }
+    expect(db.state.submits).toHaveLength(0);
+  });
+
+  it('a quiz of one question', async () => {
+    const one = { ...quiz, questions: quiz.questions.slice(0, 1) };
+    install([one]);
+    const { user } = await begin();
+    expect(button(t('quiz.take.previous'))).toBeDisabled();
+    for (let i = 0; i < 3; i++) {
+      await user.click(main());
+      await expectQuestion(1, 1);
+      expect(left(1)).toBeInTheDocument();
+    }
+    await choose(user, RIGHT[0]);
+    await confirm(user);
+    expect(await screen.findByText(t('quiz.result.correct', { score: 1, total: 1 }))).toBeInTheDocument();
+  });
+
+  it('"Previous" on the first question does nothing', async () => {
+    const { user } = await begin();
+    const previous = button(t('quiz.take.previous'));
+    await user.click(previous);
+    previous.removeAttribute('disabled'); // pressed all the same
+    fireEvent.click(previous);
+    await position(1);
+  });
+
+  it('the quiz has fewer questions than before: the last one is shown', async () => {
+    const { user, queryClient } = await begin();
+    await user.click(button(t('quiz.list.item', { number: 5, state: t('quiz.list.unanswered') })));
+    await position(5);
+    act(() => void queryClient.setQueryData<Quiz>(queryKeys.quizzes.detail(quiz.quiz_id), (now) => ({ ...now!, questions: now!.questions.slice(0, 3) })));
+    await position(3, 3);
   });
 });
 

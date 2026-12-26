@@ -77,6 +77,43 @@ test('submitting with questions left goes to the first one, and "Next" goes from
   expect(state.quiz.state.submits).toEqual([]);
 });
 
+for (const lang of ['ar', 'en'] as const) {
+  for (const width of [1440, 375]) {
+    test(`${lang}, ${width}px: only the last question is left: the main button is Submit, and without an answer it stays there`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.setViewportSize({ width, height: 800 });
+      const { state, quiz, server, t } = await setup(page, lang);
+      server.attempt(quiz, ['right', 'right', 'right', 'right']);
+      await page.goto(quizUrl(quiz));
+      await begin(page, lang);
+      const left = page.getByText(lang === 'ar' ? 'بقي سؤال واحد بلا إجابة.' : '1 question is not answered.', { exact: true });
+      const position = page.getByText(t.take.position.replace('{{number}}', '5').replace('{{total}}', '5'), { exact: true });
+      for (let i = 0; i < 3; i++) {
+        await button(page, t.take.submit).click();
+        await expect(left).toBeVisible();
+        await expect(position).toBeVisible();
+        await expect(question(page)).toBeFocused();
+        await expect(button(page, t.take.next)).toHaveCount(0);
+      }
+      if (width === 375) {
+        // The same from the list of questions.
+        await page.locator('[data-bottom-bar] button[aria-haspopup]').click();
+        await page.getByRole('dialog').getByRole('button', { name: t.take.submit, exact: true }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(position).toBeVisible();
+        await expect(question(page)).toBeFocused();
+      }
+      expect(state.quiz.state.submits).toEqual([]);
+      await choice(page, 0).click();
+      await button(page, t.take.submit).click();
+      await button(page, t.submit.confirm).click();
+      await expect(page).toHaveURL(/\/results\//);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
 test('320px: the note about questions left follows the count, and moves nothing', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const { quiz, server, t } = await setup(page, 'en');

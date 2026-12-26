@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
 import { canAnimate, EASE_ENTER, inlineSign, MOTION_ENTER_MS } from '../../shared/lib/motion';
@@ -35,7 +35,9 @@ export function TakeQuiz({ quiz, attempt, enter }: { quiz: Quiz; attempt: Attemp
   const isOpen = (i: number) => answerState(questions[i], answers[questions[i].question_id]) === 'open';
   const openOnes = questions.map((_, i) => i).filter(isOpen);
   // Coming back: at the first question without an answer; with none left at the end, where the quiz is submitted.
-  const [index, setIndex] = useState(() => openOnes[0] ?? total - 1);
+  const [wanted, setIndex] = useState(() => openOnes[0] ?? total - 1);
+  // Whoever asks for a question, it is one of them.
+  const index = Math.min(Math.max(wanted, 0), total - 1);
   /** Submitted too early: going through the questions left. */
   const [gaps, setGaps] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -68,22 +70,26 @@ export function TakeQuiz({ quiz, attempt, enter }: { quiz: Quiz; attempt: Attemp
     setIndex(to);
   };
   const goToGap = (to: number) => {
-    setGaps(true);
-    setListOpen(false);
-    setIndex(to);
+    // At once: from the list on phones, the focus can go to the question only when the sheet is gone.
+    flushSync(() => {
+      setGaps(true);
+      setListOpen(false);
+      setIndex(to);
+    });
     if (to === index) heading.current?.focus();
   };
   const submit = () => {
+    if (openOnes.length) return goToGap(openOnes[0]);
     setListOpen(false);
-    if (openOnes.length) goToGap(openOnes[0]);
-    else void submitting.ask();
+    void submitting.ask();
   };
 
   const question = questions[index];
   const last = index === total - 1;
-  // Filling the gaps, "Next" goes from gap to gap; with none left, or at the end, the way on is to submit.
+  // Filling the gaps, "Next" goes from gap to gap. With none left the way on is to submit, and also at the end
+  // when only the last question is left: submitting stays there and says so.
   const nextGap = gaps ? (openOnes.find((i) => i > index) ?? openOnes.find((i) => i !== index)) : undefined;
-  const atEnd = gaps ? openOnes.length === 0 : last;
+  const atEnd = (gaps && !openOnes.length) || (last && nextGap === undefined);
   const position = { number: index + 1, total };
   // The highlighted button is the next step: "Next" until every question has an answer.
   const submitButton = (variant: 'primary' | 'secondary', className?: string) => (
