@@ -161,13 +161,18 @@ export function QuizzesPage() {
   const [opening, setOpening] = useState(false);
   const show = (start: QuizFormStart) =>
     loadForms().then(
-      ({ NewQuizDialog }) => setForm({ start, Dialog: NewQuizDialog }),
-      () => toast.show({ tone: 'error', message: t('lecture.quiz.openFailed') }),
+      ({ NewQuizDialog }) => {
+        setForm({ start, Dialog: NewQuizDialog });
+        setOpening(false); // together with the form: the focus comes back to the button
+      },
+      () => {
+        toast.show({ tone: 'error', message: t('lecture.quiz.openFailed') });
+        setOpening(false);
+      },
     );
-  const openForm = async () => {
+  const openForm = () => {
     setOpening(true);
-    await show({});
-    setOpening(false);
+    void show({});
   };
   const openAsked = useEffectEvent((start: QuizFormStart) => void show(start));
   useEffect(() => {
@@ -200,7 +205,7 @@ export function QuizzesPage() {
     requestAnimationFrame(() => (links()[place] ?? links().at(-1) ?? newButton.current)?.focus({ preventScroll: true }));
   };
   const newQuiz = (label: string) => (
-    <Button ref={newButton} icon="add" className="min-h-11" loading={opening} onPointerEnter={preloadForms} onClick={() => void openForm()}>
+    <Button ref={newButton} icon="add" className="min-h-11" loading={opening} onPointerEnter={preloadForms} onClick={openForm}>
       {label}
     </Button>
   );

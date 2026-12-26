@@ -87,6 +87,24 @@ for (const viewport of [DESKTOP, PHONE]) {
   });
 }
 
+test('a quiz form closed, opened and closed again while it creates: one message', async ({ page }) => {
+  const s = await setup(page);
+  s.control.createDelayMs = 2500;
+  await page.goto(lectureUrl(s.lecture));
+  const opener = button(page, m.lecture.quiz.action);
+  await opener.click();
+  await button(page, q.create.submit).click();
+  await page.keyboard.press('Escape');
+  await expect(opener, 'the focus is back').toBeFocused();
+  await opener.click();
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  const toasts = page.locator('[data-toast]').filter({ hasText: q.create.started });
+  await expect(toasts).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await expect(toasts).toHaveCount(1);
+});
+
 /** A quiz is open, and its answers cannot be saved. */
 async function unsaved(page: Page, s: Setup) {
   await page.goto('/quizzes');

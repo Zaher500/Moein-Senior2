@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { quizId, type ServerQuiz } from '../src/test/quizServer';
-import { mockQuizzes, quizTexts, quizUrl, sampleQuiz } from './quizSupport';
+import { fillProgress, mockQuizzes, progressTexts, quizTexts, quizUrl, sampleQuiz } from './quizSupport';
 import { fulfillJson, lectureUrl, locales, makeToken, mockApi, mockCourses, mockLectures, prepare, sampleCourses, sampleLectures, sampleSummary, type Lang, type MockLecture } from './support';
 
 // Creating a quiz costs money: whatever happens, one press makes one quiz. Then waiting for it, anywhere in the app.
@@ -196,6 +196,49 @@ test('closed while it is being created, and opened again: the same one goes on',
   await expect(page.locator('[data-toast]')).toContainText(s.t.create.started);
   await expect(page.getByRole('region', { name: s.m.quizzesOf.title })).toContainText(s.m.quizzesOf.preparing);
   expect(s.state.created).toHaveLength(2);
+});
+
+for (const width of [1440, 375]) {
+  test(`${width}px: closed, opened and closed again while it is being created: one message`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const s = await setup(page, 'ar');
+    s.control.createDelayMs = 2500;
+    await openForm(page, s);
+    await button(page, s.t.create.submit).click();
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press('Escape');
+      await expect(form(page)).toHaveCount(0);
+      await button(page, s.m.lecture.quiz.action).click();
+      await expect(form(page)).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    const toasts = page.locator('[data-toast]').filter({ hasText: s.t.create.started });
+    await expect(toasts).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(toasts).toHaveCount(1);
+    expect(s.state.created).toHaveLength(1);
+  });
+}
+
+test('closing the form gives the focus back to the button that opened it', async ({ page }) => {
+  const s = await setup(page, 'en', { quizzes: [] });
+  fillProgress(s.control, 'en', s.lectures[0]);
+  const places: Array<[path: string, opener: Locator]> = [
+    [lectureUrl(s.lectures[0]), button(page, s.m.lecture.quiz.action)],
+    [s.courseUrl, button(page, s.m.course.quiz)],
+    ['/quizzes', button(page, s.t.create.title)],
+    ['/progress', page.getByText(progressTexts.en.topics.test, { exact: true }).first().locator('xpath=ancestor-or-self::button')],
+  ];
+  for (const [path, opener] of places) {
+    await page.goto(path);
+    for (const how of ['click', 'Enter', 'click']) {
+      await (how === 'click' ? opener.click() : opener.press('Enter'));
+      await expect(form(page), path).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(form(page)).toHaveCount(0);
+      await expect(opener, `${path}, ${how}`).toBeFocused();
+    }
+  }
 });
 
 const base = (lang: Lang): ServerQuiz => ({ ...sampleQuiz(lang), questions: [], num_questions: 10 });

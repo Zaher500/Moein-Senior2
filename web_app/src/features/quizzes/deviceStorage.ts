@@ -3,12 +3,14 @@
 //   moein.quiz.unsaved.<student>.<attempt>  answers the server has not confirmed yet
 //   moein.quiz.waiting.<student>            the quizzes to say "ready" about (QuizWatch): only id, kind and time. Stays after logout
 //   moein.quiz.choices.<student>            what they were made from, for "Create it again" (sessionStorage: this tab only)
+//   moein.quiz.submitted.<student>          the attempts whose submit was sent from this tab (sessionStorage)
 
 import type { QuizChoices } from './api';
 
 const UNSAVED = 'moein.quiz.unsaved.';
 const WAITING = 'moein.quiz.waiting.';
 const CHOICES = 'moein.quiz.choices.';
+const SUBMITTED = 'moein.quiz.submitted.';
 
 export interface UnsavedAnswers {
   quizId: string;
@@ -114,8 +116,17 @@ const allChoices = (userId: string) => read<Array<[quizId: string, QuizChoices]>
 export const readChoices = (userId: string, quizId: string) => allChoices(userId).find(([id]) => id === quizId)?.[1];
 export const saveChoices = (userId: string, quizId: string, choices: QuizChoices) => write(CHOICES + userId, [...allChoices(userId), [quizId, choices]].slice(-MAX_CHOICES), session);
 
+// A submit whose answer was lost may have arrived. Found closed later, the attempt was then not submitted "elsewhere".
+const submitted = (userId: string) => read<string[]>(SUBMITTED + userId, session) ?? [];
+export const wasSubmitted = (userId: string, attemptId: string) => submitted(userId).includes(attemptId);
+export function rememberSubmit(userId: string, attemptId: string, sent: boolean) {
+  const others = submitted(userId).filter((id) => id !== attemptId);
+  write(SUBMITTED + userId, sent ? [...others, attemptId].slice(-MAX_CHOICES) : others, session);
+}
+
 /** At logout: nothing of this student's quizzes stays on the device, except which ones are being prepared. */
 export function clearQuizStorage(userId: string) {
   for (const key of keysOf(unsavedKey(userId, ''))) write(key, null);
   write(CHOICES + userId, null, session);
+  write(SUBMITTED + userId, null, session);
 }

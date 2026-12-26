@@ -114,6 +114,33 @@ for (const lang of ['ar', 'en'] as const) {
   }
 }
 
+for (const how of ['here, its answers were lost', 'on another device'] as const) {
+  test(`submitted ${how}, and found on coming back to the tab`, async ({ page }) => {
+    const { quiz, server, t } = await setup(page, 'ar');
+    const attempt = server.attempt(quiz, ['right', 'right', 'right', 'right', 'right']);
+    const submit = () => server.handle('POST', `/api/quiz/${quiz.quiz_id}/submit/`, { attempt_id: attempt });
+    let sent = 0;
+    await page.route('**/submit/', (route) => {
+      if (!sent++) submit();
+      return route.abort('connectionreset');
+    });
+    await page.goto(quizUrl(quiz));
+    await begin(page, 'ar');
+    await button(page, t.take.submit).click();
+    const here = how.startsWith('here');
+    if (here) {
+      await button(page, t.submit.confirm).click();
+      await expect(page.getByText(t.submit.failed, { exact: true })).toBeVisible({ timeout: 10_000 });
+      expect(sent).toBe(3);
+    } else submit();
+    await button(page, locales.ar.common.cancel).click();
+    await expect(button(page, t.take.submit), 'the focus is back').toBeFocused();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByText(t.result.review)).toBeVisible();
+    await expect(page.getByText(t.result.elsewhere)).toHaveCount(here ? 0 : 1);
+  });
+}
+
 test('320px: the note about questions left follows the count, and moves nothing', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const { quiz, server, t } = await setup(page, 'en');

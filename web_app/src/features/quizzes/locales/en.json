@@ -99,7 +99,7 @@
       "confirm": "Submit",
       "unsavedTitle": "Some answers are not saved yet",
       "unsavedBody": "Check your connection and try again. Your answers are safe on this device.",
-      "failed": "The quiz was not submitted. Your answers are saved, and you can try again."
+      "failed": "We couldn't confirm that your quiz was submitted. Your answers are saved, and it's safe to try again."
     },
     "leave": {
       "title": "Your last answers are not saved yet",

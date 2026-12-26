@@ -25,7 +25,7 @@ import { DeletingQuiz } from './DeletingQuiz';
 import { quizDeletes } from './quizDeletes';
 import { CARD_CLASS, OriginLink, QUIZ_PAGE_CLASS, QuizNotice, useFrom, type FromState } from './QuizFrame';
 import { TakeQuiz } from './TakeQuiz';
-import { resultPath, type ResultState } from './useSubmitQuiz';
+import { noticeFor, resultPath, type ResultState } from './useSubmitQuiz';
 import { viewQuiz } from './watchQuizzes';
 
 /** What the result page passes on after "Take it again": the attempt it has just started. */
@@ -76,7 +76,7 @@ function QuizPageContent({ quizId }: { quizId: string }) {
   if (!valid || (isApiError(quiz.error) && quiz.error.status === 404)) {
     return <QuizNotice icon="searchOff" title={t('quiz.notFound.title')} body={t('quiz.notFound.body')} />;
   }
-  if (submittedElsewhere) return <Navigate to={resultPath(quizId, leftOver)} replace state={{ notice: 'elsewhere', ...from } satisfies ResultState} />;
+  if (submittedElsewhere) return <Navigate to={resultPath(quizId, leftOver)} replace state={{ ...noticeFor(user.user_id, leftOver), ...from } satisfies ResultState} />;
   if (quiz.data && attempt) return <TakeQuiz key={attempt.attemptId} quiz={quiz.data} attempt={attempt} enter={attemptId !== passedOn} />;
 
   const failed = quiz.error ? quiz : inProgress.error ? inProgress : null;
@@ -148,7 +148,7 @@ function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProg
       if (open) {
         // Submitted meanwhile somewhere else: starting now would quietly begin a new attempt.
         if ((await isAttemptOpen(open.attempt_id)) === false) {
-          void navigate(resultPath(quiz.quiz_id, open.attempt_id), { replace: true, state: { notice: 'elsewhere', from } satisfies ResultState });
+          void navigate(resultPath(quiz.quiz_id, open.attempt_id), { replace: true, state: { ...noticeFor(user.user_id, open.attempt_id), from } satisfies ResultState });
           return;
         }
         unsaved = readUnsaved(user.user_id, open.attempt_id);

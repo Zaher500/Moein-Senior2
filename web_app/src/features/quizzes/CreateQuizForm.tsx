@@ -60,6 +60,8 @@ const MODES: QuizMode[] = ['mixed', 'mcq', 'true_false'];
 
 /** Open forms, by lecture or course: a creation that ends while its form is open is told there, not in a toast. */
 const openForms = new Set<string>();
+/** Creations whose end was told: every form that was closed meanwhile hears of it, one of them says so. */
+const told = new WeakSet<CreateOutcome>();
 
 type FileError = 'fileMissing' | 'oneFile' | ProblemKey;
 function checkFile(file: File): ProblemKey | null {
@@ -145,6 +147,9 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
   const finish = (outcome: CreateOutcome) => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.lists() });
     if ('quizId' in outcome) forgetKept(kept);
+    if (!mounted.current && openForms.has(targetId)) return; // opened again: that one tells
+    if (told.has(outcome)) return;
+    told.add(outcome);
     if (mounted.current) {
       setCreating(false);
       if ('problem' in outcome) {
@@ -156,7 +161,6 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
       showPreparing(queryClient, user.user_id, outcome);
       return void navigate(`/quizzes/${outcome.quizId}`, { state: fromList });
     }
-    if (openForms.has(targetId)) return; // opened again: that one tells
     if ('problem' in outcome) {
       if (outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, exam) });
     } else toast.show({ message: t('quiz.create.started'), action: { label: t('quiz.watch.show'), icon: 'quiz', onClick: () => void navigate(`/quizzes/${outcome.quizId}`) } });

@@ -13,7 +13,7 @@ import { setPreferences } from '../../theme/preferences';
 import { getSession } from '../auth/session';
 import type { Quiz } from './api';
 import { DONT_KNOW } from './choices';
-import { readUnsaved, storeUnsaved } from './deviceStorage';
+import { readUnsaved, storeUnsaved, wasSubmitted } from './deviceStorage';
 import './LogoutWithUnsaved'; // loaded before the tests' clock starts (renderApp.tsx)
 import './forms'; // loaded before the tests' clock starts
 import './quizzesChunk';
@@ -267,6 +267,77 @@ describe('submitting', () => {
     await user.click(button(t('common.retry')));
     expect(await screen.findByText(t('quiz.result.correct', { score: 5, total: 5 }))).toBeInTheDocument();
   }, 15_000);
+
+  describe('found closed on coming back', () => {
+    const comeBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    /** Submits; the answers are lost, `arrived` or not. */
+    const submitAndLose = async (user: ReturnType<typeof userEvent.setup>, arrived: boolean) => {
+      const attempt = db.state.attempts[0].attempt_id;
+      let sent = 0;
+      before = (call) => {
+        if (!call.endsWith('/submit/')) return;
+        if (arrived && !sent) db.handle('POST', call.slice(5), { attempt_id: attempt });
+        sent += 1;
+        return HttpResponse.error();
+      };
+      await confirm(user);
+      await screen.findByText(t('quiz.submit.failed'), {}, { timeout: 8000 });
+      before = undefined;
+      return attempt;
+    };
+
+    it.each(['the message is still there', 'the message was closed'])('submitted here, only the answer was lost (%s): the plain result', async (which) => {
+      const { user, path } = await begin();
+      await answerAll(user, RIGHT);
+      const attempt = await submitAndLose(user, true);
+      if (which.endsWith('closed')) await user.click(button(t('common.cancel')));
+      comeBack();
+      expect(await screen.findByText(t('quiz.result.correct', { score: 5, total: 5 }))).toBeInTheDocument();
+      expect(path()).toBe(resultUrl(attempt));
+      expect(screen.queryByText(t('quiz.result.elsewhere'))).not.toBeInTheDocument();
+    }, 15_000);
+
+    it('submitted in another tab or on another device: says so', async () => {
+      const { user } = await begin();
+      await answerAll(user, RIGHT);
+      await waitFor(() => expect(db.state.saved).toHaveLength(5));
+      db.handle('POST', `/api/quiz/${quiz.quiz_id}/submit/`);
+      comeBack();
+      expect(await screen.findByText(t('quiz.result.elsewhere'))).toBeInTheDocument();
+    });
+
+    it('refused here, then submitted elsewhere: says so', async () => {
+      const { user } = await begin();
+      await answerAll(user, RIGHT);
+      before = (call) => (call.endsWith('/submit/') ? HttpResponse.json({}, { status: 400 }) : undefined);
+      await confirm(user);
+      await screen.findByText(t('quiz.submit.failed'));
+      before = undefined;
+      db.handle('POST', `/api/quiz/${quiz.quiz_id}/submit/`);
+      comeBack();
+      expect(await screen.findByText(t('quiz.result.elsewhere'))).toBeInTheDocument();
+    });
+
+    it('submitted here, the answer was lost, and the quiz is deleted: says so', async () => {
+      const { user } = await begin();
+      await answerAll(user, RIGHT);
+      await submitAndLose(user, true);
+      db.handle('DELETE', `/api/quiz/${quiz.quiz_id}/`);
+      comeBack();
+      expect(await screen.findByRole('heading', { name: t('quiz.gone.title') })).toBeInTheDocument();
+    }, 15_000);
+
+    it('reloaded after that, with an answer that was changed and never sent: the plain result', async () => {
+      const id = db.attempt(quiz, ['right', 'right', 'right', 'right', 'right'], true);
+      storeUnsaved('user-1', id, quiz.quiz_id, quiz.questions[1].question_id, 'False');
+      sessionStorage.setItem('moein.quiz.submitted.user-1', JSON.stringify([id]));
+      expect(wasSubmitted('user-1', id)).toBe(true);
+      const { path } = await open();
+      expect(await screen.findByText('100%')).toBeInTheDocument();
+      expect(path()).toBe(resultUrl(id));
+      expect(screen.queryByText(t('quiz.result.elsewhere'))).not.toBeInTheDocument();
+    });
+  });
 
   it('deleted on another device while it is open here: says so', async () => {
     const { user } = await begin();
