@@ -68,7 +68,8 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     // Some browsers close a dialog on a second Escape (Android: Back) even when "cancel" is prevented.
     // While a request runs it must stay open, so reopen it.
     const onNativeClose = () => {
-      if (!dialog.isConnected) return;
+      // The browser sends "close" later. Open again by then: an old event (StrictMode's extra run in development).
+      if (dialog.open || !dialog.isConnected) return;
       if (isBusy()) dialog.showModal();
       else requestClose();
     };
