@@ -91,6 +91,8 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('POST /api/resend-otp/', (route, body) => json(route, 200, { message: 'OTP resent successfully', email: body.email }));
   handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
   handlers.set('GET /api/chat/sessions/', (route) => json(route, 200, []));
+  // No quizzes yet (lecture and course pages ask); quizSupport.ts has a whole Quiz service.
+  for (const key of ['GET /api/quiz/lecture/:id/', 'GET /api/quiz/attempts/in-progress/']) handlers.set(key, (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();

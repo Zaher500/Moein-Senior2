@@ -231,7 +231,8 @@
       "title": "Course not found",
       "body": "It may have been deleted, or the link is wrong."
     },
-    "deleting": "Course “{{name}}” is being deleted."
+    "deleting": "Course “{{name}}” is being deleted.",
+    "quiz": "Quiz from several lectures"
   },
   "lectures": {
     "title": "Lectures",
@@ -318,6 +319,12 @@
     "loadError": "Couldn’t load this lecture.",
     "ask": "Ask Moein about this lecture",
     "askLater": "Ask Moein about it when it’s ready.",
+    "quiz": {
+      "action": "Quiz me on it",
+      "fileType": "Quizzes work with PDF and Word files only.",
+      "noFile": "No quiz can be made: the lecture's file is missing.",
+      "openFailed": "We couldn't open the window. Check your connection and try again."
+    },
     "notFound": {
       "title": "Lecture not found",
       "body": "It may have been deleted, or the link is wrong."
@@ -419,5 +426,22 @@
       "pendingTitle": "This file wasn’t processed",
       "body": "Upload the file again to replace this one."
     }
+  },
+  "quizzesOf": {
+    "title": "Quizzes on this lecture",
+    "courseTitle": "Quizzes from several lectures",
+    "preparing": "Being prepared",
+    "failed": "Couldn't be prepared",
+    "new": "New",
+    "done": "Last result: {{percentage}}%",
+    "all": "Show all ({{count}})",
+    "whole": "The whole lecture",
+    "progress": "{{answered}} of {{total}} answered",
+    "questions_zero": "No questions",
+    "questions_one": "1 question",
+    "questions_two": "2 questions",
+    "questions_few": "{{count}} questions",
+    "questions_many": "{{count}} questions",
+    "questions_other": "{{count}} questions"
   }
 }

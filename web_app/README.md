@@ -200,6 +200,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Questions about lectures (`lectureQuestions.spec.ts`): from a lecture to the box, long and English names, the starters’ names arriving, typing anywhere (with "لا" as Windows sends it), axe.
   - The message box (`boxGrowth.spec.ts`): its lower edge stays in every frame while lines and files come and go, and the sidebar changes in the same frame as the header.
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
+  - Creating quizzes (`quizCreating.spec.ts`): from a lecture, a topic and several lectures, at 1530×650, 375 and 320 px; one press, a double click, a lost answer or a closed form never make two; late, failed, ready while elsewhere or after logging in again; the lecture page never waits for its quizzes.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, a quiz (its start screen) and a result with its questions, on the production preview, default (mobile) preset, 3 runs each (median).
@@ -212,17 +213,17 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 4 where noted):
 
-  | Budget | Measured (card 4, taking a quiz and results) | Limit |
+  | Budget | Measured (card 4, creating and waiting) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 154.8 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 237.7 kB | 260 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.2 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.6 kB | 29 kB |
-  | Quizzes chunk (`quizzesChunk-*.js`; the limit leaves room for creating and listing quizzes) | 13.0 kB | 28 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 155.6 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 248.4 kB | 260 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.9 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.5 kB | 29 kB |
+  | Quizzes chunk (`quizzesChunk-*.js`; the limit leaves room for listing quizzes) | 19.7 kB | 28 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 14.9 kB | 15.5 kB |
+  | CSS | 15.3 kB | 15.5 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -355,7 +356,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 
 ## Quizzes (card 4)
 
-Taking a quiz and its result. Creating a quiz, the list of quizzes and progress come later in the card.
+Creating a quiz from lectures, waiting for it, taking it, and its result. Creating from a file, the list of all quizzes and progress come later in the card.
 
 - **Routes.** `/quizzes/:quizId` is the start screen and then the questions; `/quizzes/:quizId/results/:attemptId` is the result. An attempt starts only when the student presses a button. A reload shows the start screen again, with "Continue".
 - **Every question needs an answer before submitting.** "I don't know" is an answer: it is saved as the fixed text `I don't know` in both languages, and counts as wrong. A question that really has that option doesn't get it twice (`choices.ts`). The submit is therefore always sent without answers.
@@ -364,4 +365,8 @@ Taking a quiz and its result. Creating a quiz, the list of quizzes and progress 
 - **A submit is never repeated blindly.** If its answer is lost, the list of open attempts says whether it arrived: still open → submitting again is safe; closed → the result page shows the score and says why there are no explanations.
 - **Results** (`attemptResult.ts`, the only place that reads them). The server sends the questions, right answers and explanations only once, in the answer to the submit. The last 20 results of each student are kept in this browser. Anywhere else, only the score and date can be read, from the progress data. An endpoint for full results would go into `readAttemptResult`.
 - **What stays in the browser** (`deviceStorage.ts`): unsent answers and the last results, per student. Both survive an expired session. Logging out first tries to send the answers, and asks if it can't; then it removes both (`features/auth/logOut.ts`). That dialog is part of the quiz pages' code, so it is there without a connection.
+- **Creating** (`create.ts`). It costs money, so one press sends one request and nothing repeats it. One creation at a time per lecture or course; a window opened again joins the one that is running. When the answer is lost, the lecture's quizzes are compared with those from before (after 0, 2 and 6 seconds, and again before the next try). A quiz from several lectures is in no list of the server, so the student is told that nobody knows. It always sends the chosen lectures (`selection_mode: "selected"`), at least one question for each. PDF and Word files only.
+- **Waiting.** `/quizzes/:quizId` says what the server says (waiting, writing), "longer than usual" after 3 minutes, and offers "Create it again" after 10: the status is checked once more, the old quiz deleted, then the new one made. `QuizWatch` (loaded only when something is being prepared) looks every 8, 20, then 60 seconds, and after an hour only when the app is opened or looked at again. It shows one message when a quiz is ready elsewhere in the app. A quiz this browser waited for is then started quietly, once, unless it was already taken: the server lists only quizzes that were started.
+- **A lecture's quizzes** are asked for by the lecture page itself (`courses/quizParts.ts`, `QuizSection.tsx`), once it has been drawn; the 20 kB of quiz code load only when the form is about to be opened. (Loading them for the list cost the lecture page 4 Lighthouse points.) If the list fails, the section is just not there. The course page shows quizzes from several lectures while they are prepared or unfinished.
+- **Quizzes being prepared** stay in the browser after logging out (only id, kind and time, per student). What they were made from is kept for the tab only (`sessionStorage`, removed at logout); without it, "Create it again" opens the form.
 - **Server texts are never shown.** Not found, being prepared, failed and "could not be loaded" have their own texts.

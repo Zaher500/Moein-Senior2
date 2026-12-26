@@ -18,6 +18,9 @@ export function mockQuizzes(api: MockApi, quizzes: ServerQuiz[], quiz = createQu
     submitDelayMs: 0,
     /** The next submit: its answer is lost after it 'arrived', or it is lost on the way ('sent'). */
     loseSubmit: null as 'arrived' | 'sent' | null,
+    createDelayMs: 0,
+    /** The next creation, in the same two ways. */
+    loseCreate: null as 'arrived' | 'sent' | null,
   };
   const handler = async (route: Route, body: Record<string, unknown>) => {
     const method = route.request().method();
@@ -31,9 +34,16 @@ export function mockQuizzes(api: MockApi, quizzes: ServerQuiz[], quiz = createQu
       if (lost === 'arrived') quiz.handle(method, path, body);
       if (lost) return route.abort('connectionreset');
     }
+    if (path.includes('/generate/')) {
+      if (control.createDelayMs) await new Promise((resolve) => setTimeout(resolve, control.createDelayMs));
+      const lost = control.loseCreate;
+      control.loseCreate = null;
+      if (lost === 'arrived') quiz.handle(method, path, body);
+      if (lost) return route.abort('connectionreset');
+    }
     if (control.down) return route.abort('internetdisconnected');
     const reply = quiz.handle(method, path, body);
-    await route.fulfill({ status: reply?.status ?? 501, contentType: 'application/json', body: JSON.stringify(reply?.body ?? {}) });
+    await route.fulfill({ status: reply?.status ?? 501, contentType: 'application/json', body: reply?.status === 204 ? '' : JSON.stringify(reply?.body ?? {}) });
   };
   for (const key of [
     'GET /api/quiz/progress/',
@@ -42,6 +52,10 @@ export function mockQuizzes(api: MockApi, quizzes: ServerQuiz[], quiz = createQu
     'POST /api/quiz/:id/attempts/start/',
     'POST /api/quiz/:id/submit/',
     'GET /api/quiz/:id/',
+    'GET /api/quiz/:id/status/',
+    'DELETE /api/quiz/:id/',
+    'GET /api/quiz/lecture/:id/',
+    'POST /api/quiz/generate/:kind/',
   ]) {
     api.on(key, handler);
   }

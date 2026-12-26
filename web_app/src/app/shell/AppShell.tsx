@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { unsavedAttempts } from '../../features/quizzes/deviceStorage';
+import { readWaiting, subscribeWaiting, unsavedAttempts } from '../../features/quizzes/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
@@ -34,6 +34,13 @@ export function AppShell() {
   useEffect(() => {
     if (unsavedAttempts(user.user_id).length) void import('../../features/quizzes/attemptStore').then((store) => store.sendUnsavedAnswers()).catch(() => {});
   }, [user.user_id]);
+
+  // While a quiz is being prepared, someone says when it is ready. That code comes only then.
+  const waiting = useSyncExternalStore(subscribeWaiting, () => readWaiting(user.user_id).length > 0);
+  const [QuizWatch, setQuizWatch] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (waiting && !QuizWatch) void import('../../features/quizzes/quizzesChunk').then((quizzes) => setQuizWatch(() => quizzes.QuizWatch)).catch(() => {});
+  }, [waiting, QuizWatch]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -84,6 +91,7 @@ export function AppShell() {
       <NavDrawer open={drawerOpen} onClose={closeDrawer}>
         <SidebarContent onNavigate={() => closeDrawer(false)} />
       </NavDrawer>
+      {QuizWatch && <QuizWatch />}
 
       {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
           scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}

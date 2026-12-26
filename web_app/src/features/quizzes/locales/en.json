@@ -25,13 +25,71 @@
       "title": "We couldn't find this quiz",
       "body": "It may have been deleted, or the link is wrong."
     },
+    "create": {
+      "title": "New quiz",
+      "examTitle": "Quiz from several lectures",
+      "about": "What should the quiz cover?",
+      "whole": "The whole lecture",
+      "topic": "One topic",
+      "wholeHint": "Questions from every part of the lecture.",
+      "topicLabel": "Topic",
+      "topicHint": "A few words, as they are in the lecture.",
+      "topicMissing": "Write the topic first.",
+      "lectures": "Lectures",
+      "all": "Select all",
+      "none": "Clear",
+      "chosen": "{{chosen}} of {{total}} selected",
+      "full": "{{max}} selected, the most possible.",
+      "lecturesMissing": "Select at least one lecture.",
+      "reasons": {
+        "fileType": "Only for PDF and Word files.",
+        "noFile": "The lecture's file is missing."
+      },
+      "count": "Number of questions",
+      "mode": "Type of questions",
+      "modes": {
+        "mixed": "Mixed",
+        "mcq": "Multiple choice",
+        "true_false": "True or false"
+      },
+      "submit": "Create quiz",
+      "anyway": "Create again",
+      "slow": "This can take a minute. You can close this window.",
+      "started": "Your quiz is being prepared.",
+      "problems": {
+        "failed": "We couldn't create the quiz. Try again.",
+        "notReceived": "The connection was lost, and we found no new quiz. Try again.",
+        "unknown": "The connection was lost, and we don't know if the quiz was created. Try again: we check first.",
+        "unknownExam": "The connection was lost, and we don't know if the quiz was created. If you create it again, you may get two.",
+        "notReplaced": "We couldn't delete the old quiz, so we didn't create a new one. Try again."
+      }
+    },
     "preparing": {
-      "title": "Your quiz is being prepared",
-      "body": "This can take a few minutes. It will appear here when it is ready."
+      "title": "Preparing your quiz",
+      "queued": "Waiting for its turn.",
+      "writing": "Writing the questions now.",
+      "long": "This is taking longer than usual.",
+      "late": "This is very late. You can create it again.",
+      "leave": "No need to wait here. We'll tell you when it's ready.",
+      "leaveLater": "No need to wait here. You can come back later.",
+      "again": "Create it again",
+      "ready": "Your quiz is ready."
     },
     "failed": {
       "title": "We couldn't prepare this quiz",
-      "body": "Something went wrong while writing the questions."
+      "body": "Something went wrong while writing the questions.",
+      "topicTitle": "We couldn't make a quiz on this topic",
+      "topic": "It may not be in the lecture. Try words from the lecture itself.",
+      "noText": "We found no text in the lecture's file to write questions from.",
+      "noTextExam": "One of the selected lectures has no text to write questions from.",
+      "change": "Change the choices",
+      "changeTopic": "Change the topic"
+    },
+    "watch": {
+      "ready": "The quiz “{{title}}” is ready.",
+      "failed": "We couldn't prepare the quiz “{{title}}”.",
+      "open": "Open it",
+      "show": "Show"
     },
     "start": {
       "saved": "Your answers are saved as you go. You can leave and come back any time.",

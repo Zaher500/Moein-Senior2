@@ -22,7 +22,7 @@ import {
   type Theme,
 } from './support';
 import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz } from './quizSupport';
-import { attemptId } from '../src/test/quizServer';
+import { attemptId, quizId, type ServerQuiz } from '../src/test/quizServer';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -168,6 +168,7 @@ const CASES: PageCase[] = [
   },
   ...lectureCases(),
   ...quizCases(),
+  ...creatingCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -361,6 +362,70 @@ function quizCases(): PageCase[] {
       mock: withAnswers(ALL, true),
       setup: async (page, lang) => expect(page.getByText(quizTexts[lang].result.scoreOnly)).toBeVisible(),
     },
+  ];
+}
+
+function creatingCases(): PageCase[] {
+  const course = sampleCourses('en')[0];
+  const path = `/courses/${course.course_id}`;
+  const lecture = `${path}/lectures/${sampleLectures('en', course.course_id)[0].lecture_id}`;
+  const lectures = (api: MockApi, lang: Lang, quizzes: ServerQuiz[] = []) => {
+    const all = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('pptx' as const) : ('docx' as const), body: Buffer.from('x') } }));
+    mockLectures(api, mockCourses(api, sampleCourses(lang)), all);
+    return mockQuizzes(api, quizzes);
+  };
+  const pending = (lang: Lang, over: Partial<ServerQuiz>): ServerQuiz => ({ ...sampleQuiz(lang), questions: [], num_questions: 10, created_at: new Date().toISOString(), ...over });
+  const quizCase = (name: string, over: Partial<ServerQuiz>, shown: (lang: Lang) => string): PageCase => ({
+    name,
+    path: quizUrl(sampleQuiz('en')),
+    session: 'student',
+    mock: (api, lang) => mockQuizzes(api, [pending(lang, over)]),
+    setup: async (page, lang) => expect(page.getByText(shown(lang))).toBeVisible(),
+  });
+  return [
+    {
+      name: 'new quiz: a topic is missing',
+      path: lecture,
+      session: 'student',
+      mock: (api, lang) => lectures(api, lang),
+      setup: async (page, lang) => {
+        const t = quizTexts[lang].create;
+        await page.getByRole('button', { name: locales[lang].lecture.quiz.action }).click();
+        await page.getByRole('dialog').getByText(t.topic, { exact: true }).click();
+        await page.getByRole('button', { name: t.submit }).click();
+        await expect(page.getByText(t.topicMissing)).toBeVisible();
+      },
+    },
+    {
+      name: 'new quiz: several lectures, on a phone',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 667 },
+      mock: (api, lang) => lectures(api, lang),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: locales[lang].course.quiz }).click();
+        await expect(page.getByRole('dialog').getByRole('checkbox').first()).toBeVisible();
+      },
+    },
+    {
+      name: "a lecture's quizzes",
+      path: lecture,
+      session: 'student',
+      mock: (api, lang) => {
+        const [fresh, half, done] = [1, 2, 3].map((n) => sampleQuiz(lang, n));
+        const { quiz } = lectures(api, lang, [fresh, half, done, pending(lang, { quiz_id: quizId(4), status: 'PENDING' })]);
+        quiz.attempt(half, ['right']);
+        quiz.attempt(done, ['right', 'right', 'right', 'right', 'wrong'], true);
+      },
+      setup: async (page, lang) => {
+        const section = page.getByRole('region', { name: locales[lang].quizzesOf.title });
+        await section.getByRole('button').click();
+        await expect(section.getByRole('link')).toHaveCount(4);
+      },
+    },
+    quizCase('quiz: being prepared', { status: 'PENDING' }, (lang) => quizTexts[lang].preparing.queued),
+    quizCase('quiz: very late', { status: 'PROCESSING', created_at: '2026-01-01T00:00:00Z' }, (lang) => quizTexts[lang].preparing.late),
+    quizCase('quiz: failed, its topic was not found', { status: 'FAILED', source: 'SCOPE' }, (lang) => quizTexts[lang].failed.topic),
   ];
 }
 

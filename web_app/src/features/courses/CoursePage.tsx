@@ -26,6 +26,8 @@ import { LectureRow } from './LectureRow';
 import { rowStatusOf } from './LectureStatusChip';
 import { deleteKey, pendingDeletes, type PendingDelete } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { QuizSection } from './QuizSection';
+import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { UploadLectureDialog } from './UploadLectureDialog';
 import { useReplaceLecture } from './useReplaceLecture';
@@ -64,6 +66,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const [draggingFile, setDraggingFile] = useState(false);
   const lecturesHeading = useRef<HTMLHeadingElement>(null);
   const close = () => setDialog(null);
+  const quizForm = useQuizForm(useQuizStart());
 
   // The course waiting for its DELETE (undo window): only that is shown, with Undo.
   const deletingCourse = hidden.get(courseId);
@@ -72,6 +75,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
     () => (deletingCourse ? [] : (query.data?.lectures ?? []).filter((l) => !hidden.has(l.lecture_id))),
     [query.data, hidden, deletingCourse],
   );
+  const quizzes = useQuizRows({ courseId }, !!query.data && !deletingCourse);
   // Rows added while the page is open (upload, undo) fade in; the first list does not.
   const addedRows = useAddedIds(query.data ? lectures.map((l) => l.lecture_id) : undefined);
   // Content that replaces the loading skeleton fades in (content from the cache does not).
@@ -159,7 +163,8 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   // Names taken in this course; a lecture being replaced gives its name to the new one.
   const names = lectures.filter((l) => l.lecture_id !== replacing?.lecture_id).map((l) => l.lecture_name);
   const openUpload = () => setDialog({ kind: 'upload' });
-
+  const quizLectures = lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, reason: quizReason(lecture) }));
+  const usable = quizLectures.filter((lecture) => !lecture.reason).length;
 
   return (
     <div className={COURSE_PAGE_CLASS}>
@@ -205,14 +210,17 @@ function CoursePageContent({ courseId }: { courseId: string }) {
       </section>
 
       <section aria-labelledby="lectures-title" className={cn('rounded-md border border-outline-variant bg-surface', contentEnter)}>
-        <h3
-          id="lectures-title"
-          ref={lecturesHeading}
-          tabIndex={-1}
-          className="border-b border-outline-variant px-4 py-4 font-headline text-headline-sm text-on-surface outline-none sm:px-6"
-        >
-          {t('lectures.title')}
-        </h3>
+        <div className="flex min-h-[3.75rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-outline-variant px-4 py-2 sm:px-6">
+          <h3 id="lectures-title" ref={lecturesHeading} tabIndex={-1} className="py-2 font-headline text-headline-sm text-on-surface outline-none">
+            {t('lectures.title')}
+          </h3>
+          {/* With one usable lecture, its own page has the button. */}
+          {usable > 1 && (
+            <Button variant="secondary" size="sm" icon="quiz" className="min-h-11 sm:min-h-9" loading={quizForm.opening} onPointerEnter={preloadQuizzes} onFocus={preloadQuizzes} onClick={() => void quizForm.open()}>
+              {t('course.quiz')}
+            </Button>
+          )}
+        </div>
 
         {lectures.length === 0 ? (
           <div className="flex flex-col items-center gap-4 p-8 text-center sm:p-12">
@@ -241,6 +249,8 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           </ul>
         )}
       </section>
+
+      {quizzes.rows.length > 0 && <QuizSection rows={quizzes.rows} className="content-enter" />}
 
       {/* Phones: "Upload lecture" stays at the bottom of the screen, above the safe area. In <body>, so
           the page's slide-in never moves it. The page ends with room for it, and toasts sit above it
@@ -271,6 +281,9 @@ function CoursePageContent({ courseId }: { courseId: string }) {
         {announcement}
       </p>
 
+      {quizForm.Form && usable > 0 && (
+        <quizForm.Form {...quizForm.start} target={{ kind: 'exam', courseId, courseName: course.course_name, lectures: quizLectures }} onClose={quizForm.close} />
+      )}
       {dialog?.kind === 'editCourse' && (
         <CourseFormDialog
           course={course}

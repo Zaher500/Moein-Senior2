@@ -24,6 +24,8 @@ import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
 import { lectureWatch } from './lectureWatch';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { QuizSection } from './QuizSection';
+import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { Menu } from '../../shared/ui/Menu';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
@@ -75,11 +77,17 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   /** The state this visit began with: the question button fades in only when the lecture turned ready later. */
   const [openedAs, setOpenedAs] = useState<LectureStatus | null>(null);
   const [summarySettled, setSummarySettled] = useState(false);
+  const quizForm = useQuizForm(useQuizStart());
 
   const lecture = query.data?.lectures.find((l) => l.lecture_id === lectureId);
   if (lecture && openedAs === null) setOpenedAs(lecture.summary_status);
   // This lecture, or its whole course, waiting for its DELETE (undo window).
   const deleting = hidden.get(lectureId) ?? hidden.get(courseId);
+  const quizzes = useQuizRows({ lectureId }, !!lecture && !deleting);
+  // Under 1200 px the quizzes are above the summary, or below it when they arrive once it can be read:
+  // nothing being read moves down. In the side column they move nothing.
+  const [quizPlace, setQuizPlace] = useState<'above' | 'below' | null>(null);
+  if (quizzes.rows.length > 0 && quizPlace === null) setQuizPlace(summarySettled ? 'below' : 'above');
   const polled = useMemo(() => (lecture && !deleting ? [lecture] : []), [lecture, deleting]);
   const polling = useLecturePolling(
     courseId,
@@ -116,6 +124,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
               <Skeleton className="h-7 w-1/2" />
               <Skeleton className="h-4 w-1/4" />
               <Skeleton className="mt-2 h-11 w-56 max-w-full" />
+              <Skeleton className="h-11 w-56 max-w-full sm:hidden" />
             </div>
             <div className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
               <Skeleton className="h-4 w-full" />
@@ -147,6 +156,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
 
   const status = rowStatusOf(lecture, polling);
   const name = lecture.lecture_name;
+  const noQuiz = quizReason(lecture);
+  const quizSection = quizzes.rows.length > 0 && <QuizSection rows={quizzes.rows} lectureName={name} className="content-enter" />;
+  const besideFile = wide || quizPlace === 'above';
   const otherNames = query.data.lectures.filter((l) => l.lecture_id !== lectureId && !hidden.has(l.lecture_id)).map((l) => l.lecture_name);
 
   return (
@@ -181,26 +193,34 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
             ]}
           />
         </div>
-        {/* While it is prepared the line keeps the button's place, so nothing below moves when it is
-            ready, or has failed. */}
-        {(status !== 'FAILED' || openedAs !== 'FAILED') && (
-          <div className="mt-4 flex min-h-11 items-center">
-            {status === 'READY' ? (
-              <Button
-                variant="secondary"
-                icon="forum"
-                className={cn('min-h-11 max-sm:w-full max-sm:px-2', openedAs !== 'READY' && 'content-enter')}
-                onPointerEnter={preloadAssistant}
-                onFocus={preloadAssistant}
-                onClick={() => void navigate('/assistant', { state: { askAbout: name } satisfies AskAboutState })}
-              >
-                {t('lecture.ask')}
-              </Button>
-            ) : status === 'FAILED' ? null : (
-              <p className="text-body-md text-on-surface-variant">{t('lecture.askLater')}</p>
-            )}
-          </div>
-        )}
+        {/* While the summary is prepared its line keeps the ask button's place, so nothing below moves when
+            it is ready, or has failed. A quiz is made from the file, so it does not wait for the summary. */}
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {!noQuiz && (
+            <Button icon="quiz" className="min-h-11" loading={quizForm.opening} onPointerEnter={preloadQuizzes} onFocus={preloadQuizzes} onClick={() => void quizForm.open()}>
+              {t('lecture.quiz.action')}
+            </Button>
+          )}
+          {(status !== 'FAILED' || openedAs !== 'FAILED') && (
+            <div className="flex min-h-11 items-center">
+              {status === 'READY' ? (
+                <Button
+                  variant="secondary"
+                  icon="forum"
+                  className={cn('min-h-11 max-sm:w-full max-sm:px-2', openedAs !== 'READY' && 'content-enter')}
+                  onPointerEnter={preloadAssistant}
+                  onFocus={preloadAssistant}
+                  onClick={() => void navigate('/assistant', { state: { askAbout: name } satisfies AskAboutState })}
+                >
+                  {t('lecture.ask')}
+                </Button>
+              ) : status === 'FAILED' ? null : (
+                <p className="text-body-md text-on-surface-variant">{t('lecture.askLater')}</p>
+              )}
+            </div>
+          )}
+          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`)}</p>}
+        </div>
       </section>
 
       {/* "Open": the PDF viewer, full width above the columns (empty, it takes no room). */}
@@ -212,12 +232,11 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           (inline end) that stays in view while reading. The card comes first in the DOM, as it is
           shown under 1200 px, so the keyboard order matches what is seen there. */}
       <div className={cn('flex flex-col gap-6 wide:grid wide:grid-cols-[minmax(0,1fr)_18rem] wide:items-start', contentEnter)}>
-        <LectureFileCard
-          lecture={lecture}
-          thumbnailAllowed={summarySettled}
-          viewerSlot={wide ? viewerSlot : null}
-          className="wide:col-start-2 wide:row-start-1 wide:tall:sticky wide:tall:top-24"
-        />
+        {/* With quizzes under it the side column is taller than most windows, so it scrolls with the page. */}
+        <div className={cn('flex min-w-0 flex-col gap-6 wide:col-start-2 wide:row-start-1', !quizSection && 'wide:tall:sticky wide:tall:top-24')}>
+          <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} viewerSlot={wide ? viewerSlot : null} />
+          {besideFile && quizSection}
+        </div>
         <SummaryPanel
           className="wide:col-start-1 wide:row-start-1"
           courseId={courseId}
@@ -229,6 +248,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           onReplace={() => setReplacing(true)}
           onSettled={() => setSummarySettled(true)}
         />
+        {!besideFile && quizSection}
       </div>
 
       {/* READY / FAILED found by polling. */}
@@ -236,6 +256,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
         {announcement}
       </p>
 
+      {quizForm.Form && !noQuiz && (
+        <quizForm.Form {...quizForm.start} target={{ kind: 'lecture', courseId, lecture: { id: lectureId, name } }} onClose={quizForm.close} />
+      )}
       {confirmingDelete && (
         <ConfirmDeleteDialog
           name={name}

@@ -19,6 +19,10 @@ export interface ServerQuiz {
   title: string;
   status: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
   questions: ServerQuestion[];
+  source?: 'EXISTING' | 'SCOPE' | 'EXAM' | 'FILE';
+  created_at?: string;
+  num_questions?: number;
+  error?: string | null;
 }
 
 interface ServerAttempt {
@@ -51,6 +55,9 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     saved: [] as Array<[string, string]>,
     /** The bodies of the submits. */
     submits: [] as unknown[],
+    /** The requests that created a quiz: [existing | scope | exam, body]. */
+    created: [] as Array<[string, Record<string, unknown>]>,
+    deleted: [] as string[],
   };
   const progressOf = (attempt: ServerAttempt) => {
     const total = state.quizzes.find((quiz) => quiz.quiz_id === attempt.quiz_id)?.questions.length ?? 0;
@@ -95,6 +102,40 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     return ok({ attempt_id: attempt.attempt_id, score, total: quiz.questions.length, percentage: Math.round(attempt.percentage * 100) / 100, results }, 201);
   }
 
+  /** Without the right answers, as the real one. */
+  const quizOut = (quiz: ServerQuiz) => ({
+    student_id: 'student',
+    difficulty: 3,
+    source: 'EXISTING',
+    error: null,
+    created_at: '2026-12-25T08:00:00Z',
+    updated_at: '2026-12-25T08:01:00Z',
+    num_questions: quiz.questions.length,
+    ...quiz,
+    questions: quiz.status === 'READY' ? quiz.questions.map(({ question_id, question_type, question_text, options, order }) => ({ question_id, question_type, question_text, options, order })) : [],
+  });
+
+  /** A new quiz is PENDING; `finish` ends it. */
+  function create(kind: string, body: Record<string, unknown>): QuizReply {
+    const lectures = body.lecture_ids as string[] | undefined;
+    if (kind === 'scope' && !body.scope) return refused('lecture_id, course_id, and scope are required fields');
+    if (kind === 'exam' && (body.selection_mode !== 'selected' || !lectures?.length || Number(body.num_questions) < lectures.length)) return refused('Invalid exam');
+    state.created.push([kind, body]);
+    const quiz: ServerQuiz = {
+      quiz_id: quizId(500 + state.created.length),
+      lecture_id: kind === 'exam' ? null : String(body.lecture_id),
+      course_id: String(body.course_id),
+      title: String(body.title),
+      status: 'PENDING',
+      questions: [],
+      source: kind === 'exam' ? 'EXAM' : kind === 'scope' ? 'SCOPE' : 'EXISTING',
+      num_questions: Number(body.num_questions),
+      created_at: new Date().toISOString(),
+    };
+    state.quizzes.push(quiz);
+    return ok({ quiz_id: quiz.quiz_id, status: 'PENDING', difficulty: 3 }, 202);
+  }
+
   /** The answer to one request, or undefined when it is not one of these endpoints. */
   function handle(method: string, path: string, body: Record<string, unknown> = {}): QuizReply | undefined {
     const parts = path.split('/').filter(Boolean).slice(2); // after /api/quiz/
@@ -126,19 +167,31 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
       state.saved.push([String(body.question_id), answer]);
       return ok(progressOf(attempt));
     }
+    if (/^POST generate\/(existing|scope|exam)$/.test(call)) return create(parts[1], body);
+    if (call === 'GET lecture/:id') return ok(state.quizzes.filter((other) => other.lecture_id === parts[1]).map(quizOut));
     const quiz = state.quizzes.find((other) => other.quiz_id === parts[0]);
-    if (!['GET :id', 'POST :id/attempts/start', 'POST :id/submit'].includes(call)) return undefined;
+    if (!['GET :id', 'GET :id/status', 'DELETE :id', 'POST :id/attempts/start', 'POST :id/submit'].includes(call)) return undefined;
     if (!quiz) return missing('Quiz');
     if (call === 'POST :id/attempts/start') return start(quiz);
     if (call === 'POST :id/submit') return submit(quiz, body);
-    // Without the right answers, as the real one.
-    const questions = quiz.questions.map(({ question_id, question_type, question_text, options, order }) => ({ question_id, question_type, question_text, options, order }));
-    return ok({ ...quiz, questions, student_id: 'student', source: 'EXISTING', error: null, num_questions: questions.length, difficulty: 3, created_at: '2026-12-25T08:00:00Z', updated_at: '2026-12-25T08:01:00Z' });
+    if (call === 'GET :id/status') return ok({ quiz_id: quiz.quiz_id, status: quiz.status, error: quiz.error ?? null });
+    if (call === 'DELETE :id') {
+      state.quizzes = state.quizzes.filter((other) => other !== quiz);
+      state.attempts = state.attempts.filter((attempt) => attempt.quiz_id !== quiz.quiz_id);
+      state.deleted.push(quiz.quiz_id);
+      return { status: 204, body: null };
+    }
+    return ok(quizOut(quiz));
   }
 
   return {
     state,
     handle,
+    /** The end of a quiz that was being prepared: ready with the questions of `like`, or failed. */
+    finish(quiz: string, like: ServerQuiz | null, error = 'LLM failed to generate valid questions matching the requested schema.') {
+      const own = state.quizzes.find((other) => other.quiz_id === quiz);
+      if (own) Object.assign(own, like ? { status: 'READY', questions: like.questions } : { status: 'FAILED', error });
+    },
     /** An attempt that exists already, with the first `answers` in the quiz's order ('right' | 'wrong' | a text). */
     attempt(quiz: ServerQuiz, answers: string[], submitted = false): string {
       start(quiz);

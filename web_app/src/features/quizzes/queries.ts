@@ -3,9 +3,7 @@ import { queryKeys } from '../../shared/api/queryClient';
 import { useCurrentUser } from '../auth/guards';
 import { getQuiz, listInProgress } from './api';
 import { readAttemptResult, readKeptResult } from './attemptResult';
-
-/** While a quiz is still being prepared its page looks again by itself. */
-const PREPARING_CHECK_MS = 10_000;
+import { checkDelay } from './watchQuizzes';
 
 export function useQuiz(quizId: string, enabled: boolean) {
   return useQuery({
@@ -13,7 +11,8 @@ export function useQuiz(quizId: string, enabled: boolean) {
     queryFn: ({ signal }) => getQuiz(quizId, signal),
     select: (quiz) => ({ ...quiz, questions: [...quiz.questions].sort((a, b) => a.order - b.order) }),
     enabled,
-    refetchInterval: ({ state }) => (state.data?.status === 'PENDING' || state.data?.status === 'PROCESSING' ? PREPARING_CHECK_MS : false),
+    // While it is being prepared its page looks again by itself, for as long as it is open.
+    refetchInterval: ({ state: { data } }) => (data?.status === 'PENDING' || data?.status === 'PROCESSING' ? (checkDelay(Date.now() - Date.parse(data.created_at)) ?? 60_000) : false),
   });
 }
 

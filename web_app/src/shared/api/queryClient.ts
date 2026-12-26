@@ -68,5 +68,9 @@ export const queryKeys = {
     /** The attempts that are not submitted yet. */
     inProgress: () => ['quizzes', 'inProgress'] as const,
     result: (attemptId: string) => ['quizzes', 'result', attemptId] as const,
+    /** Prefix of the lists of quizzes on lecture and course pages. */
+    lists: () => ['quizzes', 'lists'] as const,
+    ofLecture: (lectureId: string) => ['quizzes', 'lists', 'lecture', lectureId] as const,
+    ofCourse: (courseId: string) => ['quizzes', 'lists', 'course', courseId] as const,
   },
 };

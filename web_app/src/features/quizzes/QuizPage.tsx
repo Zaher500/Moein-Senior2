@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -20,9 +20,11 @@ import { startAttempt, type InProgressAttempt, type Quiz } from './api';
 import { attemptStore, isAttemptOpen, sendUnsavedAnswers } from './attemptStore';
 import { readUnsaved, unsavedAttempts } from './deviceStorage';
 import { useInProgress, useQuiz } from './queries';
+import { FailedPage, PreparingPage, useReplaceQuiz } from './PreparingPage';
 import { CARD_CLASS, OriginLink, QUIZ_PAGE_CLASS, QuizNotice } from './QuizFrame';
 import { TakeQuiz } from './TakeQuiz';
 import { resultPath, type ResultState } from './useSubmitQuiz';
+import { settleReady, viewQuiz } from './watchQuizzes';
 
 /** What the result page passes on after "Take it again": the attempt it has just started. */
 export interface QuizPageState {
@@ -44,7 +46,8 @@ function QuizPageContent({ quizId }: { quizId: string }) {
   const [attemptId, setAttemptId] = useState(() => (passedOn && attemptStore.get(passedOn) ? passedOn : null));
   const attempt = useSyncExternalStore(attemptStore.subscribe, () => (attemptId ? attemptStore.get(attemptId) : undefined));
   const valid = isUuid(quizId);
-  const quiz = useQuiz(quizId, valid);
+  const replace = useReplaceQuiz(quizId);
+  const quiz = useQuiz(quizId, valid && !replace.replacing);
   const inProgress = useInProgress(valid && !attemptId);
   const enter = useContentEnter(!!quiz.data && !!inProgress.data);
   /** Answers an earlier visit could not send. */
@@ -58,6 +61,21 @@ function QuizPageContent({ quizId }: { quizId: string }) {
   useEffect(() => {
     if (listed) void sendLeftOver();
   }, [listed]);
+
+  // Open here: no message elsewhere in the app says that it is ready.
+  useEffect(() => viewQuiz(quizId), [quizId]);
+  const status = quiz.data?.status;
+  /** The quiet start of a quiz this browser waited for (settleReady). "Start" waits for it, so there is one attempt. */
+  const settling = useRef<Promise<unknown>>(undefined);
+  useEffect(() => {
+    if (status !== 'READY') return;
+    settling.current = settleReady(user.user_id, quizId).then(
+      (started) => {
+        if (started) void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.inProgress() });
+      },
+      () => {}, // looked at again when the app is opened
+    );
+  }, [status, user.user_id, quizId, queryClient]);
 
   if (!valid || (isApiError(quiz.error) && quiz.error.status === 404)) {
     return <QuizNotice icon="searchOff" title={t('quiz.notFound.title')} body={t('quiz.notFound.body')} />;
@@ -93,14 +111,9 @@ function QuizPageContent({ quizId }: { quizId: string }) {
     );
   }
   if (!quiz.data || !inProgress.data) return <Loading />;
-  const { status, questions } = quiz.data;
-  if (status === 'PENDING' || status === 'PROCESSING') {
-    return <QuizNotice icon="quiz" title={t('quiz.preparing.title')} body={t('quiz.preparing.body')} origin={quiz.data} />;
-  }
-  if (status === 'FAILED' || !questions.length) {
-    return <QuizNotice icon="error" title={t('quiz.failed.title')} body={t('quiz.failed.body')} origin={quiz.data} />;
-  }
-  return <StartScreen quiz={quiz.data} open={inProgress.data.find((other) => other.quiz_id === quizId)} onOpened={setAttemptId} enter={enter} />;
+  if (status === 'PENDING' || status === 'PROCESSING') return <PreparingPage quiz={quiz.data} replace={replace} />;
+  if (status === 'FAILED' || !quiz.data.questions.length) return <FailedPage quiz={quiz.data} replace={replace} />;
+  return <StartScreen quiz={quiz.data} open={inProgress.data.find((other) => other.quiz_id === quizId)} settled={() => settling.current} onOpened={setAttemptId} enter={enter} />;
 }
 
 function Loading() {
@@ -121,15 +134,18 @@ function Loading() {
   );
 }
 
-function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProgressAttempt | undefined; onOpened: (attemptId: string) => void; enter: string | undefined }) {
+function StartScreen({ quiz, open, settled, onOpened, enter }: { quiz: Quiz; open: InProgressAttempt | undefined; settled: () => Promise<unknown> | undefined; onOpened: (attemptId: string) => void; enter: string | undefined }) {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const [state, setState] = useState<'idle' | 'opening' | 'error'>('idle');
+  /** An attempt without an answer was started quietly, or left at once: for the student it is new. */
+  const begun = !!open && (open.answered_questions > 0 || Object.keys(readUnsaved(user.user_id, open.attempt_id)).length > 0);
   const kinds = new Set(quiz.questions.map((question) => question.question_type));
 
   const begin = useCallback(async () => {
     setState('opening');
+    await settled();
     try {
       let unsaved = {};
       if (open) {
@@ -146,7 +162,7 @@ function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProg
     } catch {
       setState('error');
     }
-  }, [navigate, onOpened, open, quiz.quiz_id, user.user_id]);
+  }, [navigate, onOpened, open, quiz.quiz_id, settled, user.user_id]);
 
   const total = quiz.questions.length;
   return (
@@ -162,7 +178,7 @@ function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProg
           </Fact>
           <Fact icon="checkCircle">{t('quiz.start.saved')}</Fact>
         </ul>
-        {open && (
+        {begun && (
           <div className="flex max-w-md flex-col gap-2">
             <p className="text-label-lg text-on-surface">{t('quiz.start.progress', { answered: open.answered_questions, total })}</p>
             <ProgressBar label={t('quiz.take.progress')} value={(open.answered_questions / total) * 100} />
@@ -170,7 +186,7 @@ function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProg
         )}
         {state === 'error' && <Banner tone="error">{t('quiz.start.error')}</Banner>}
         <Button onClick={() => void begin()} loading={state === 'opening'} className="mt-1 min-h-12 px-6 sm:self-start">
-          {t(state === 'error' ? 'common.retry' : open ? 'quiz.start.continue' : 'quiz.start.start')}
+          {t(state === 'error' ? 'common.retry' : begun ? 'quiz.start.continue' : 'quiz.start.start')}
         </Button>
       </section>
     </div>

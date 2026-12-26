@@ -164,6 +164,10 @@ const QUIZ = {
   course_id: COURSE_ID,
   title: 'اختبار هندسة المتطلبات',
   status: 'READY',
+  source: 'EXISTING',
+  num_questions: 5,
+  created_at: '2026-11-09T08:30:00Z',
+  error: null,
   questions: [
     ['ما الهدف الأول من هندسة المتطلبات؟', ['فهم ما يحتاجه المستخدمون', 'اختيار لغة البرمجة', 'تقليل عدد المطوّرين', 'كتابة الاختبارات']],
     ['زمن الاستجابة متطلب غير وظيفي.', []],
@@ -215,6 +219,8 @@ function startMockGateway(pdf) {
       if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
       if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
       if (url.pathname === `/api/quiz/${QUIZ_ID}/`) return send({ success: true, message: 'ok', data: QUIZ });
+      if (url.pathname === `/api/quiz/lecture/${LECTURE_IDS[0]}/`) return send({ success: true, message: 'ok', data: [QUIZ] });
+      if (url.pathname === '/api/quiz/progress/') return send({ success: true, message: 'ok', data: { score_trend: [] } });
       if (url.pathname === '/api/quiz/attempts/in-progress/') return send({ success: true, message: 'ok', data: [] });
       if (url.pathname === `/api/lectures/${LECTURE_IDS[0]}/summary/`) return send({ lecture_id: LECTURE_IDS[0], summary: SUMMARY });
       if (url.pathname === `/api/media/${STUDENT_ID}/${COURSE_ID}/${LECTURE_IDS[0]}.pdf/`) {
