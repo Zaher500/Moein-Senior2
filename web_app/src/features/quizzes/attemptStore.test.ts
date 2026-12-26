@@ -132,3 +132,27 @@ it('the session ends: this tab forgets the attempt, the device keeps the answer 
   expect(await sendUnsavedAnswers()).toBe(true);
   expect(db.state.saved).toEqual([]);
 });
+
+it('a save from before the session ended does not go on with the attempt when it is opened again', async () => {
+  const id = await open();
+  const held: Array<() => void> = [];
+  before = async (call) => {
+    if (call.startsWith('PUT')) await new Promise<void>((resolve) => held.push(resolve));
+  };
+  attemptStore.choose(id, q1, a);
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  signOut('expired');
+  signIn(makeToken());
+  await open(); // sends what the device kept
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  attemptStore.choose(id, q2, 'True');
+  held[0]();
+  await vi.waitFor(() => expect(db.state.saved).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(held).toHaveLength(2); // still one request at a time
+  held[1]();
+  await vi.waitFor(() => expect(held).toHaveLength(3));
+  held[2]();
+  await settled(id);
+  expect(db.state.saved.at(-1)).toEqual([q2, 'True']);
+});

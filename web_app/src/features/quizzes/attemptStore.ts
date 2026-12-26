@@ -38,6 +38,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The student everything here belongs to. */
 let owner: string | null = null;
+/** Changes when everything is forgotten: a save from before must not go on with an attempt opened after. */
+let epoch = 0;
 const currentUser = () => getSession()?.claims.userId ?? null;
 
 function patch(attemptId: string, changes: Partial<AttemptState>) {
@@ -99,7 +101,8 @@ export async function isAttemptOpen(attemptId: string): Promise<boolean | null> 
 /** True when everything there was is saved; false when it stopped (it tries again by itself if that can help). */
 async function saveLoop(attemptId: string): Promise<boolean> {
   const user = owner;
-  const mine = () => (owner === user ? attempts.get(attemptId) : undefined);
+  const began = epoch;
+  const mine = () => (owner === user && epoch === began ? attempts.get(attemptId) : undefined);
   const startedAt = Date.now();
   // While it is trying again, it still says "not saved yet".
   if (mine()?.save === 'saved') patch(attemptId, { save: 'saving' });
@@ -147,7 +150,10 @@ async function save(attemptId: string): Promise<void> {
   clearTimeout(timers.get(attemptId));
   let run = running.get(attemptId);
   if (!run) {
-    run = saveLoop(attemptId).finally(() => running.delete(attemptId));
+    const own = saveLoop(attemptId).finally(() => {
+      if (running.get(attemptId) === own) running.delete(attemptId);
+    });
+    run = own;
     running.set(attemptId, run);
   }
   // Again for a choice made in the very last moment of the loop.
@@ -182,6 +188,7 @@ function connect() {
 }
 
 function forgetAll() {
+  epoch += 1;
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
   failures.clear();
