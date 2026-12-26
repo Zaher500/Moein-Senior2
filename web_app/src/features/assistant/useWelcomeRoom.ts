@@ -1,6 +1,9 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { canAnimate, EASE_ENTER, MOTION_ENTER_MS } from '../../shared/lib/motion';
 
+/** Sent to the composer when its size changed: the greeting makes room now, not when its own observer is called. */
+export const MAKE_ROOM = 'moein:make-room';
+
 const heightOf = (node: Element | null) => (node instanceof HTMLElement ? node.offsetHeight : 0);
 
 /**
@@ -38,6 +41,10 @@ export function useWelcomeRoom(root: RefObject<HTMLElement | null>) {
     const observer = new ResizeObserver(fit);
     observer.observe(composer);
     observer.observe(page);
-    return () => observer.disconnect();
+    composer.addEventListener(MAKE_ROOM, fit);
+    return () => {
+      observer.disconnect();
+      composer.removeEventListener(MAKE_ROOM, fit);
+    };
   }, [root]);
 }

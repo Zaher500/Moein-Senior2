@@ -38,6 +38,9 @@ async function film(page: Page, act: () => Promise<unknown>): Promise<Frame[]> {
     const film: Frame[] = (w.film = []);
     const look = () => {
       if (w.film !== film) return;
+      // The box has a new size that the page has not reacted to yet: this is never drawn (the page notes the size when it reacts).
+      const composer = document.querySelector<HTMLElement>('[data-composer]')!;
+      if (composer.offsetHeight !== parseFloat(document.documentElement.style.getPropertyValue('--composer-height'))) return next();
       const form = document.querySelector<HTMLElement>('[data-composer] form')!;
       const { top, bottom } = form.getBoundingClientRect();
       const layer = parseFloat(getComputedStyle(form, '::before').top) || 0;
@@ -102,6 +105,43 @@ for (const [lang, width] of [['ar', 375], ['en', 375], ['ar', 1440], ['en', 1440
     }
   });
 }
+
+test('files on the empty page: the greeting goes one way, whichever size observer the browser calls first', async ({ page }) => {
+  // They are called in the order they were made, which depends on what loads first: here the last one is first.
+  await page.addInitScript(() => {
+    const Native = window.ResizeObserver;
+    const made: Array<() => void> = [];
+    window.ResizeObserver = class {
+      private native: ResizeObserver | null = null;
+      private targets = new Set<Element>();
+      constructor(callback: ResizeObserverCallback) {
+        made.unshift(() => {
+          this.native = new Native(callback);
+          this.targets.forEach((target) => this.native!.observe(target));
+        });
+        setTimeout(() => made.splice(0).forEach((make) => make()), 300);
+      }
+      observe(target: Element) {
+        this.targets.add(target);
+        this.native?.observe(target);
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target);
+        this.native?.unobserve(target);
+      }
+      disconnect() {
+        this.targets.clear();
+        this.native?.disconnect();
+      }
+    };
+  });
+  await setup(page, 'en', 375);
+  await page.goto('/assistant');
+  await expect(page.locator('[data-room]')).toBeVisible();
+  await page.waitForTimeout(900);
+  const added = await film(page, () => page.getByTestId('file-picker').setInputFiles(FILES));
+  smooth(added.map((f) => f.above), 'what is above');
+});
 
 for (const [lang, width] of [['ar', 1440], ['en', 1440], ['ar', 375], ['en', 375], ['ar', 320]] as const) {
   test(`${lang} ${width}px: with 1, 2 and 3 files, the cards move only up and down, and typing changes no height`, async ({ page }) => {

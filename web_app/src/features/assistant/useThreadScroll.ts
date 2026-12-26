@@ -5,6 +5,7 @@ import type { glideWithBox } from './boxMotion';
 import { loadLater } from './loadLater';
 import { NEW } from './sendStore';
 import { setCoveredTo } from './stageMotion';
+import { MAKE_ROOM } from './useWelcomeRoom';
 
 /** Closer to the end than this counts as "reading the latest message". */
 const NEAR_END_PX = 160;
@@ -138,6 +139,9 @@ export function useThreadScroll({ ready, stage, continued, sent, waiting, arrive
       () => {}, // without it everything is at its new place at once
     );
     const observer = new ResizeObserver(() => {
+      // First: where the greeting is afterwards is where it glides to. The browser calls the two observers in the
+      // order they were made, which depends on what loaded first.
+      node.dispatchEvent(new Event(MAKE_ROOM));
       const grown = node.offsetHeight - composerHeight.current;
       setHeight();
       const from = lastScroll.current;
