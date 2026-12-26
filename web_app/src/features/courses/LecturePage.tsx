@@ -29,7 +29,7 @@ import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } fr
 import { Menu } from '../../shared/ui/Menu';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
-import { UploadLectureDialog } from './UploadLectureDialog';
+import { UploadLectureDialog, type UploadRequest } from './UploadLectureDialog';
 import { useUndoableDelete } from './useUndoableDelete';
 import { useWideLayout } from './useWideLayout';
 import { useLecturePolling } from './useLecturePolling';
@@ -63,7 +63,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const removeLecture = useUndoableDelete();
   const [renaming, setRenaming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [replacing, setReplacing] = useState(false);
+  const [replacing, setReplacing] = useState<UploadRequest | null>(null);
   const [viewerSlot, setViewerSlot] = useState<HTMLDivElement | null>(null);
   // From 1200 px the viewer opens full width above both columns; below, inside the file card.
   const wide = useWideLayout();
@@ -245,7 +245,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           status={status}
           uploadedAt={lecture.created_at}
           onCheckAgain={() => polling.checkAgain(lectureId)}
-          onReplace={() => setReplacing(true)}
+          onReplace={() => setReplacing({})}
           onSettled={() => setSummarySettled(true)}
         />
         {!besideFile && quizSection}
@@ -276,13 +276,14 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           courseId={courseId}
           existingNames={otherNames}
           replacing={name}
-          onClose={() => setReplacing(false)}
+          request={replacing}
+          onClose={() => setReplacing(null)}
           onUploaded={(newName, newId) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name: newName }) });
             // The new file is saved: now this lecture goes, and the page moves to the new one.
             replaceLecture({ courseId, lectureId, name });
             // Closed first: while open, the dialog's "leave during an upload?" guard would block this.
-            flushSync(() => setReplacing(false));
+            flushSync(() => setReplacing(null));
             void navigate(newId ? `${courseUrl}/lectures/${newId}` : courseUrl, { replace: true });
           }}
           onCancelledAfterSend={(sentName) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name: sentName }) })}

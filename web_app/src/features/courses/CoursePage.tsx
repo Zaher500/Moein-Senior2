@@ -29,7 +29,7 @@ import { useCourseLectures } from './queries';
 import { QuizSection } from './QuizSection';
 import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { RenameLectureDialog } from './RenameLectureDialog';
-import { UploadLectureDialog } from './UploadLectureDialog';
+import { UploadLectureDialog, type UploadRequest } from './UploadLectureDialog';
 import { useReplaceLecture } from './useReplaceLecture';
 import { useUndoableDelete } from './useUndoableDelete';
 import { useLecturePolling } from './useLecturePolling';
@@ -37,7 +37,6 @@ import { useLecturePolling } from './useLecturePolling';
 type OpenDialog =
   | { kind: 'editCourse' }
   | { kind: 'deleteCourse' }
-  | { kind: 'upload'; dropped?: File[]; replacing?: CourseLecture }
   | { kind: 'rename'; lecture: CourseLecture }
   | { kind: 'deleteLecture'; lecture: CourseLecture }
   | null;
@@ -61,11 +60,14 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const replaceLecture = useReplaceLecture();
   // "Upload lecture" on an empty course card opens the page with the upload dialog.
   const openedForUpload = (location.state as typeof OPEN_UPLOAD | null)?.upload === true;
-  const [dialog, setDialog] = useState<OpenDialog>(openedForUpload ? { kind: 'upload' } : null);
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [upload, setUpload] = useState<(UploadRequest & { replacing?: CourseLecture }) | null>(openedForUpload ? {} : null);
   const [announcement, setAnnouncement] = useState('');
   const [draggingFile, setDraggingFile] = useState(false);
   const lecturesHeading = useRef<HTMLHeadingElement>(null);
   const close = () => setDialog(null);
+  // Still there: closed while it sends. That one is shown again.
+  const openUpload = (next: NonNullable<typeof upload> = {}) => setUpload((now) => (now ? { ...now } : next));
   const quizForm = useQuizForm(useQuizStart());
 
   // The course waiting for its DELETE (undo window): only that is shown, with Undo.
@@ -98,7 +100,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
     }
-    if (event.type === 'drop' && allowed) setDialog({ kind: 'upload', dropped: [...event.dataTransfer.files] });
+    if (event.type === 'drop' && allowed) openUpload({ dropped: [...event.dataTransfer.files] });
     setDraggingFile(allowed && event.type === 'dragover');
   });
   useEffect(() => {
@@ -159,10 +161,9 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   }
 
   const course = query.data.course;
-  const replacing = dialog?.kind === 'upload' ? dialog.replacing : undefined;
+  const replacing = upload?.replacing;
   // Names taken in this course; a lecture being replaced gives its name to the new one.
   const names = lectures.filter((l) => l.lecture_id !== replacing?.lecture_id).map((l) => l.lecture_name);
-  const openUpload = () => setDialog({ kind: 'upload' });
   const quizLectures = lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, reason: quizReason(lecture) }));
   const usable = quizLectures.filter((lecture) => !lecture.reason).length;
 
@@ -203,7 +204,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
             {t('courses.card.delete')}
           </Button>
           {/* The page's one "Upload lecture" (phones: at the bottom of the screen instead, below). */}
-          <Button icon="upload" size="sm" onClick={openUpload} className="max-sm:hidden">
+          <Button icon="upload" size="sm" onClick={() => openUpload()} className="max-sm:hidden">
             {t('lectures.upload.action')}
           </Button>
         </div>
@@ -243,7 +244,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
                 onCheckAgain={() => polling.checkAgain(lecture.lecture_id)}
                 onRename={() => setDialog({ kind: 'rename', lecture })}
                 onDelete={() => setDialog({ kind: 'deleteLecture', lecture })}
-                onReplace={() => setDialog({ kind: 'upload', replacing: lecture })}
+                onReplace={() => openUpload({ replacing: lecture })}
               />
             ))}
           </ul>
@@ -260,7 +261,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           data-bottom-bar=""
           className="fixed inset-x-0 bottom-0 z-20 border-t border-outline-variant bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden"
         >
-          <Button icon="upload" fullWidth onClick={openUpload}>
+          <Button icon="upload" fullWidth onClick={() => openUpload()}>
             {t('lectures.upload.action')}
           </Button>
         </div>,
@@ -302,22 +303,22 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           onStarted={() => void navigate('/courses')}
         />
       )}
-      {dialog?.kind === 'upload' && (
+      {upload && (
         <UploadLectureDialog
           courseId={courseId}
           existingNames={names}
-          dropped={dialog.dropped}
+          request={upload}
           replacing={replacing?.lecture_name}
-          onClose={close}
-          onUploaded={(name) => {
+          onClose={() => setUpload(null)}
+          onUploaded={(name, _, wasOpen) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name }) });
-            if (!replacing) return close();
+            if (!replacing) return setUpload(null);
             // The new file is saved: now the failed lecture it replaces goes (never before).
             replaceLecture({ courseId, lectureId: replacing.lecture_id, name: replacing.lecture_name });
             // Its row (and "Upload again", which opened the dialog) is gone: continue from the heading,
             // once the dialog is closed (the page behind it is inert until then).
-            flushSync(close);
-            lecturesHeading.current?.focus();
+            flushSync(() => setUpload(null));
+            if (wasOpen) lecturesHeading.current?.focus();
           }}
           onCancelledAfterSend={(name) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name }) })}
         />

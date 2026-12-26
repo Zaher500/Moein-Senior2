@@ -45,8 +45,10 @@ export interface ToastOptions {
   countdown?: boolean;
   /** Something is running: a spinner in place of the icon. */
   busy?: boolean;
-  /** When the time runs out, call this instead of closing (the owner then updates the toast). */
+  /** When the time runs out, or X is pressed before, call this instead of closing (the owner then updates the toast). */
   onExpire?: () => void;
+  /** False: no X, because what is running ends soon and the toast then says how. Default true. */
+  closable?: boolean;
   /** Called once when the toast closes, with the reason. */
   onClose?: (reason: ToastCloseReason) => void;
 }
@@ -59,6 +61,7 @@ interface ToastItem {
   durationMs: number | null;
   countdown: boolean;
   busy: boolean;
+  closable: boolean;
   onExpire?: () => void;
   onClose?: ToastOptions['onClose'];
   /** Changes when a new countdown starts (show, or update with a durationMs). */
@@ -162,6 +165,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       durationMs: options.durationMs === undefined ? defaultDuration(tone, options.action) : options.durationMs,
       countdown: options.countdown ?? false,
       busy: options.busy ?? false,
+      closable: options.closable ?? true,
       onExpire: options.onExpire,
       onClose: options.onClose,
       run: nextRun.current++,
@@ -188,6 +192,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       action,
       countdown: changes.countdown ?? old.countdown,
       busy: changes.busy ?? old.busy,
+      closable: changes.closable ?? old.closable,
       onExpire: has('onExpire') ? changes.onExpire : old.onExpire,
       onClose: has('onClose') ? changes.onClose : old.onClose,
       durationMs: has('durationMs') ? (changes.durationMs === undefined ? defaultDuration(tone, action) : changes.durationMs) : old.durationMs,
@@ -348,11 +353,11 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
   }, [paused, toast.run, toast.durationMs, toast.countdown, reducedMotion]);
 
   // The focused button can disappear while focused (Undo gives way to the spinner, Retry to the
-  // next state). Keep keyboard focus in the toast, on its close button, instead of losing it.
+  // next state, X to nothing while it runs). Keep keyboard focus in the toast instead of losing it.
   useLayoutEffect(() => {
     const node = root.current;
-    if (keyboardInside && node && !node.contains(document.activeElement)) closeButton.current?.focus();
-  }, [keyboardInside, toast.action, toast.busy]);
+    if (keyboardInside && node && !node.contains(document.activeElement)) (closeButton.current?.disabled ? node : closeButton.current)?.focus();
+  }, [keyboardInside, toast.action, toast.busy, toast.closable]);
 
   const seconds = shown?.run === toast.run ? shown.seconds : Math.ceil((toast.durationMs ?? 0) / 1000);
   const showCountdown = toast.countdown && toast.durationMs !== null;
@@ -366,6 +371,7 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
         register(toast.id, node);
       }}
       data-toast=""
+      tabIndex={-1}
       data-paused={paused ? '' : undefined}
       onPointerMove={(e) => {
         if (pointerOver || e.pointerType === 'touch') return;
@@ -422,9 +428,11 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
       <button
         ref={closeButton}
         type="button"
-        onClick={() => onDismiss(toast.id, 'dismissed')}
+        // Before its time ran out: go ahead now, and the toast stays to say how it ends.
+        onClick={() => (toast.onExpire ? onExpire(toast.id) : onDismiss(toast.id, 'dismissed'))}
+        disabled={!toast.closable}
         aria-label={dismissLabel}
-        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-1"
+        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface disabled:invisible max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-1"
       >
         <Icon name="close" size={18} />
       </button>

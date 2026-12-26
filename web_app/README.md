@@ -150,7 +150,15 @@ web_app/
 
 ### Deleting
 - **Every delete asks first, with `ConfirmDeleteDialog`** (`shared/ui/ConfirmDeleteDialog.tsx`), on every page, now and in future cards: the item's name, one short sentence about what will be lost, and "Delete" / "Cancel" with Cancel focused. Say only what the backend really deletes (it keeps summaries).
-- A delete that offers Undo (lectures, conversations) shows its undo toast after the confirmation. Both use `shared/undo/`: `createDeleteQueue()` (what is waiting, sending or done) and `useUndoDelete()` (the toast).
+- A delete that offers Undo (courses, lectures, conversations, quizzes) shows its undo toast after the confirmation. All use `shared/undo/`: `createDeleteQueue()` (what is waiting, sending or done) and `useUndoDelete()` (the toast).
+- **X during the ten seconds means "go ahead now"** (`onExpire` in `Toast.tsx`): the same toast says "deleting…", then "deleted", or the error with Retry. While it is sent there is no X (`closable: false`). Only a newer toast can push it out (one toast at a time on phones, three otherwise): the delete then goes on, and only a failure is shown.
+
+### Dialogs and sheets
+- Every `Dialog` is a sheet from the bottom on phones. It closes by X, Escape, a tap or click outside, the Back button, and by pulling it down (`useSheetDrag.ts`: it follows the finger, a short pull goes back, and scrolled content scrolls first). All of them call `onClose` and nothing else, so a confirmation closed this way means "no".
+- **Back** (`shared/lib/backCloses.ts`): the step back is taken forward again before the router sees it, so the page does not change. On the first page of a visit there is nothing to go back to, so opening a dialog there adds one history entry, which is skipped later.
+- **What was chosen or typed is kept** while the student stays on the page (`useKept` in `shared/lib/kept.ts`); Cancel or a finished send forgets it.
+- `busy` keeps a dialog open for a short send. A long one (an upload, creating a quiz) goes on when its window is closed, and is never sent twice.
+- A chosen file takes the place of the drop zone (`FileDrop.tsx`), with "change" and "remove". A refused file is cleared at once, and the other choices stay.
 
 ### Messages
 - **No message announces success before the server confirms it.** Show "Deleting…", "Uploading…" or a busy button while a request runs, and "deleted", "saved" or "uploaded" only in the success handler. When the outcome is unknown, say so (see `lectures.upload.unknown`).

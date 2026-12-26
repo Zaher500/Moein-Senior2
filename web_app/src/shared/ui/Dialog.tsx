@@ -1,13 +1,19 @@
-import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { backCloses } from '../lib/backCloses';
 import { cn } from '../lib/cn';
 import { playExitGhost, playScrimExit } from '../lib/exitGhost';
 import { keepScrollbarGap } from '../lib/motion';
+import { usePhone } from '../lib/usePhone';
 import { Icon } from './Icon';
+import { useSheetDrag } from './useSheetDrag';
 
 interface DialogProps {
   title: string;
-  /** Close request: Escape, the × button or a Cancel button. Ignored while `busy`. */
+  /**
+   * Close request: the × button, Escape, a press outside, Back, or a sheet pulled down. Never an answer:
+   * for a confirmation it means "no". Ignored while `busy`.
+   */
   onClose: () => void;
   /** A request is running: the dialog cannot be closed until it ends. */
   busy?: boolean;
@@ -17,7 +23,7 @@ interface DialogProps {
   describedBy?: string;
   /** A little wider (max-w-lg), for a dialog with a drop zone. */
   wide?: boolean;
-  /** Phones: a sheet that slides up from the bottom, within reach of the thumb. */
+  /** A sheet from the bottom on wider screens too (on phones every dialog is one, within reach of the thumb). */
   sheet?: boolean;
   children: ReactNode;
 }
@@ -34,12 +40,19 @@ interface DialogProps {
  * Motion: it fades and rises in (CSS, dialog[open]); on close a fading copy plays the exit, so
  * closing, focus return and the next click never wait.
  */
-export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, sheet = false, children }: DialogProps) {
+export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, sheet: alwaysSheet = false, children }: DialogProps) {
   const { t } = useTranslation();
+  const sheet = usePhone() || alwaysSheet;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const isBusy = useEffectEvent(() => busy);
   const exit = useEffectEvent(() => (sheet ? [{ transform: 'none' }, { transform: 'translateY(100%)' }] : undefined));
+
+  const requestClose = useEffectEvent(() => {
+    if (!busy) onClose();
+  });
+  useSheetDrag(ref, sheet, busy, onClose);
+  useEffect(() => backCloses(() => requestClose()), []);
 
   // Layout effect: the cleanup must close the dialog before React removes it from the page.
   useLayoutEffect(() => {
@@ -52,10 +65,12 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 
-    // Some browsers close a dialog on a second Escape even when "cancel" is prevented.
+    // Some browsers close a dialog on a second Escape (Android: Back) even when "cancel" is prevented.
     // While a request runs it must stay open, so reopen it.
     const onNativeClose = () => {
-      if (isBusy() && dialog.isConnected) dialog.showModal();
+      if (!dialog.isConnected) return;
+      if (isBusy()) dialog.showModal();
+      else requestClose();
     };
     dialog.addEventListener('close', onNativeClose);
     return () => {
@@ -80,6 +95,14 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     if (!busy) onClose();
   };
 
+  // A press outside: the browser sends it to the dialog itself. Only when it also began there (not a text
+  // that was selected with the mouse up to the outside).
+  const pressedOutside = useRef(false);
+  const isOutside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
+    const box = ref.current?.getBoundingClientRect();
+    return target === ref.current && !!box && (x < box.left || x > box.right || y < box.top || y > box.bottom);
+  };
+
   return (
     <dialog
       ref={ref}
@@ -88,8 +111,12 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
       aria-describedby={describedBy}
       aria-busy={busy || undefined}
       onCancel={onCancel}
+      onPointerDown={(event) => (pressedOutside.current = isOutside(event.nativeEvent))}
+      onClick={(event) => {
+        if (pressedOutside.current && isOutside(event.nativeEvent) && !busy) onClose();
+      }}
       className={cn(
-        'overflow-y-auto border border-outline-variant',
+        'overflow-y-auto overscroll-contain border border-outline-variant',
         sheet
           ? 'dialog-sheet mt-auto mr-(--scrollbar-gap) mb-0 ml-auto max-h-[85dvh] w-[calc(100%-var(--scrollbar-gap,0px))] max-w-lg sm:mx-auto rounded-t-lg border-b-0 pb-[env(safe-area-inset-bottom)]'
           : cn('m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-lg', wide ? 'max-w-lg' : 'max-w-md'),
@@ -97,6 +124,7 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
       )}
     >
       <header className={cn('flex items-center justify-between gap-4 border-b border-outline-variant px-6 py-4', sheet && 'sticky top-0 z-10 bg-surface')}>
+        {sheet && <span aria-hidden="true" className="absolute inset-x-0 top-1.5 mx-auto h-1 w-9 rounded-full bg-outline-variant" />}
         <h2 id={titleId} className="font-headline text-headline-sm text-on-surface [overflow-wrap:anywhere]">
           {title}
         </h2>

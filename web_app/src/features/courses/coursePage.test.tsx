@@ -405,7 +405,7 @@ describe('Course page: upload', () => {
     expect(posts).toEqual([]);
   });
 
-  it('Cancel during the upload aborts it and closes', async () => {
+  it('"Stop" during the upload aborts it and closes', async () => {
     const { course } = seed();
     server.use(
       http.post('*/api/courses/:courseId/lectures/upload/', async () => {
@@ -419,10 +419,59 @@ describe('Course page: upload', () => {
     await user.click(submit);
     expect(await within(dialog).findByText(t('lectures.upload.sending'))).toBeInTheDocument();
     expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
-    await user.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+    await user.click(within(dialog).getByRole('button', { name: t('lectures.upload.stop') }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     // Nothing reached the server yet: no "may still be saved" message.
     expect(screen.queryByText(t('lectures.upload.cancelledAfterSend', { name: 'Week 3 - Trees' }))).not.toBeInTheDocument();
+  });
+
+  it('closed while it sends: it goes on, "Show" brings it back, and the end is told', async () => {
+    const { course } = seed([{ lecture_name: 'Joins' }]);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let posts = 0;
+    server.use(
+      http.post('*/api/courses/:courseId/lectures/upload/', async () => {
+        posts += 1;
+        await gate;
+        return undefined;
+      }),
+    );
+    await openCourse(course.course_id);
+    const { user, file, submit, dialog } = await openUpload();
+    await user.upload(file, pdf());
+    await user.click(submit);
+    await within(dialog).findByText(t('lectures.upload.sending'));
+    await user.click(within(dialog).getByRole('button', { name: t('common.close') }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(t('lectures.upload.running', { name: 'Week 3 - Trees' }))).toBeInTheDocument();
+    // Another window meanwhile does not stop it.
+    await user.click(screen.getByRole('button', { name: t('courses.card.editLabel', { name: course.course_name }) }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('common.cancel') }));
+    await user.click(screen.getByRole('button', { name: t('lectures.upload.show') }));
+    expect(within(screen.getByRole('dialog')).getByRole('progressbar')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    release();
+    expect(await screen.findByText(t('lectures.upload.done', { name: 'Week 3 - Trees' }))).toBeInTheDocument();
+    expect(screen.queryByText(t('lectures.upload.running', { name: 'Week 3 - Trees' }))).not.toBeInTheDocument();
+    expect(posts).toBe(1);
+  });
+
+  it('closed before sending: the file and the name are there when it is opened again; after "Cancel" they are not', async () => {
+    const { course } = seed();
+    await openCourse(course.course_id);
+    const first = await openUpload();
+    await first.user.upload(first.file, pdf());
+    await first.user.clear(first.name);
+    await first.user.type(first.name, 'My name');
+    await first.user.keyboard('{Escape}');
+    const second = await openUpload();
+    expect(second.name).toHaveValue('My name');
+    expect(within(second.dialog).getByText('Week 3 - Trees.pdf')).toBeInTheDocument();
+    await second.user.click(within(second.dialog).getByRole('button', { name: t('common.cancel') }));
+    const third = await openUpload();
+    expect(third.name).toHaveValue('');
+    expect(within(third.dialog).getByText(t('lectures.upload.drop'))).toBeInTheDocument();
   });
 
   it('no answer after the file was sent: refreshes the list and asks to check it before retrying', async () => {
@@ -964,7 +1013,7 @@ describe('Course page: drop a file', () => {
     await user.click((await screen.findAllByRole('button', { name: t('lectures.upload.action') }))[0]);
     const dialog = screen.getByRole('dialog', { name: t('lectures.upload.title') });
     const input = within(dialog).getByLabelText(t('lectures.upload.file'));
-    const zone = input.closest('label') as HTMLElement;
+    const zone = input.parentElement as HTMLElement;
     // Nothing chosen: only the invitation, no "No file chosen" line.
     expect(zone).toHaveTextContent(new RegExp(`^${t('lectures.upload.drop')}$`));
     fireEvent.dragOver(zone, drag([pdf('a.pdf')]));
@@ -980,7 +1029,18 @@ describe('Course page: drop a file', () => {
     expect(within(dialog).getByLabelText(t('lectures.upload.name'))).toHaveValue('Week 5');
     // Chosen: its name shows in the zone, and describes the field.
     expect(within(zone).getByText('Week 5.pdf')).toBeInTheDocument();
-    expect(input).toHaveAccessibleDescription(expect.stringContaining('Week 5.pdf'));
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('Week 5.pdf 1 kB'));
+    expect(within(zone).queryByText(t('lectures.upload.drop'))).not.toBeInTheDocument();
+    // Another one takes its place; a refused one does not stay; and it can be taken away.
+    fireEvent.drop(zone, drag([pdf('Week 6.pdf')]));
+    expect(within(zone).getByText('Week 6.pdf')).toBeInTheDocument();
+    fireEvent.drop(zone, drag([pdf('notes.txt')]));
+    expect(within(dialog).getByText(t('errors.lectureFileType'))).toBeInTheDocument();
+    expect(within(zone).getByText(t('lectures.upload.drop'))).toBeInTheDocument();
+    fireEvent.drop(zone, drag([pdf('Week 7.pdf')]));
+    await user.click(within(zone).getByRole('button', { name: t('lectures.upload.remove') }));
+    expect(within(zone).getByText(t('lectures.upload.drop'))).toBeInTheDocument();
+    expect(input).toHaveFocus();
     // The page behind does not open a second dialog.
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });

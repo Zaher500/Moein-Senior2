@@ -15,7 +15,7 @@ import { useCurrentUser } from '../auth/guards';
 import type { QuizChoices, QuizMode } from './api';
 import { createQuiz, runningCreation, type CreateOutcome, type CreateProblem } from './create';
 import { showPreparing } from './preparing';
-import { usePhone } from './usePhone';
+import { usePhone } from '../../shared/lib/usePhone';
 
 export interface QuizLecture {
   id: string;

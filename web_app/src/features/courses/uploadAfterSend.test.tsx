@@ -56,10 +56,10 @@ async function startUpload() {
 }
 
 describe('upload: cancelled after the file was sent', () => {
-  it('Cancel closes, refreshes the list and says the server may still have saved it', async () => {
+  it('"Stop" closes, refreshes the list and says the server may still have saved it', async () => {
     const { user, dialog, lectureListCalls } = await startUpload();
     const before = lectureListCalls.count;
-    await user.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+    await user.click(within(dialog).getByRole('button', { name: t('lectures.upload.stop') }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText(t('lectures.upload.cancelledAfterSend', { name: 'Trees' }))).toBeInTheDocument();
     await waitFor(() => expect(lectureListCalls.count).toBeGreaterThan(before));

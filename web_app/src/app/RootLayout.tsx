@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigation } from 'react-router';
+import { noteEntry } from '../shared/lib/backCloses';
+import { forgetKept } from '../shared/lib/kept';
 import { pageOf, scrollsItself } from './pageOf';
 import { usePageTitleKey } from './routeMeta';
 
@@ -8,6 +10,9 @@ import { usePageTitleKey } from './routeMeta';
 export function RootLayout() {
   useDocumentTitle();
   useFocusHeadingOnNavigation();
+  const { pathname, key } = useLocation();
+  useEffect(() => forgetKept(), [pathname]);
+  useEffect(noteEntry, [key]);
   return (
     <>
       <NavigationProgress />

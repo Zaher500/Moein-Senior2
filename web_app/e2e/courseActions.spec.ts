@@ -220,7 +220,7 @@ test('a file dropped outside a drop zone does not leave the app; on the course p
   await expect(page.getByText(t.lectures.upload.dropHere)).toBeHidden();
 
   // In the dialog, the zone shows that it takes the file.
-  const zone = dialog.locator('label').filter({ has: page.locator('input[type=file]') });
+  const zone = dialog.locator('input[type=file]').locator('..');
   const zoneBox = (await zone.boundingBox())!;
   const [zx, zy] = [zoneBox.x + zoneBox.width / 2, zoneBox.y + zoneBox.height / 2];
   await drag('dragEnter', zx, zy);

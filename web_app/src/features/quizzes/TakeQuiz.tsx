@@ -18,7 +18,7 @@ import { QuestionView } from './QuestionView';
 import { CARD_CLASS, Heading, QUIZ_PAGE_CLASS } from './QuizFrame';
 import { SaveStatus } from './SaveStatus';
 import { SubmitDialog } from './SubmitDialog';
-import { usePhone } from './usePhone';
+import { usePhone } from '../../shared/lib/usePhone';
 import { useSubmitQuiz } from './useSubmitQuiz';
 
 /** How far the next question travels while it fades in, and how visible it starts: never an empty card. */

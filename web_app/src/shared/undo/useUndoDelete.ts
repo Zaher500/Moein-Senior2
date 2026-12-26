@@ -23,8 +23,8 @@ export interface UndoDeleteOptions<T> {
  *   "“X” deleted"                                  the server confirmed (2xx, or 404: already gone)
  *   "We couldn't delete “X”…" + Retry             it failed; it is shown again
  *
- * Closing the toast with its X (or a newer toast pushing it out) skips the rest of the wait: the
- * DELETE goes now. Its success is then not shown again; a failure opens a new toast.
+ * Its X skips the rest of the wait: the DELETE goes now, and the toast goes on to say how it ends. A newer
+ * toast that pushes it out does the same; its success is then not shown, and a failure opens a new toast.
  */
 export function useUndoDelete<T>(queue: DeleteQueue<T>) {
   const { t } = useTranslation();
@@ -37,8 +37,8 @@ export function useUndoDelete<T>(queue: DeleteQueue<T>) {
       let toastOpen = false;
       const onClose = (reason: ToastCloseReason) => {
         toastOpen = false;
-        // While waiting: closing it means "delete now" (send() does nothing in any other state).
-        if (reason === 'dismissed' || reason === 'replaced') queue.send(key, callbacks);
+        // While waiting: "delete now" (send() does nothing in any other state).
+        if (reason === 'replaced') queue.send(key, callbacks);
       };
       const open = (options: ToastOptions) => {
         toastOpen = true;
@@ -51,6 +51,7 @@ export function useUndoDelete<T>(queue: DeleteQueue<T>) {
         message: texts.pending,
         tone: 'info',
         busy: true,
+        closable: false,
         countdown: false,
         action: undefined,
         onExpire: undefined,
@@ -66,13 +67,14 @@ export function useUndoDelete<T>(queue: DeleteQueue<T>) {
       const callbacks: DeleteCallbacks<T> = {
         onDone: (done) => {
           onDone(done);
-          change({ message: texts.done, tone: 'success', busy: false, durationMs: 5000 });
+          change({ message: texts.done, tone: 'success', busy: false, closable: true, durationMs: 5000 });
         },
         onFailed: () => {
           const failed: ToastOptions = {
             message: texts.failed,
             tone: 'error',
             busy: false,
+            closable: true,
             durationMs: 8000,
             action: { label: t('common.retry'), keepOpen: true, onClick: retry },
           };
@@ -94,7 +96,7 @@ export function useUndoDelete<T>(queue: DeleteQueue<T>) {
             onUndone?.();
           },
         },
-        // The undo window is over: the same toast now follows the DELETE.
+        // The undo window is over, or X: the same toast now follows the DELETE.
         onExpire: () => {
           change(sending);
           queue.send(key, callbacks);
