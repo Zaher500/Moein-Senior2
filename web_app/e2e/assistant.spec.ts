@@ -658,6 +658,7 @@ for (const lang of ['ar', 'en'] as const) {
       api.on('POST /api/chat/sessions/:id/messages/send/', () => new Promise(() => {}));
       await page.clock.install();
       await page.goto('/assistant');
+      const sent = page.waitForRequest('**/messages/send/');
       await ask(page, lang, 'SQL');
       const dots = page.locator('.waiting-dots');
       const besideLastWord = () =>
@@ -670,6 +671,7 @@ for (const lang of ['ar', 'en'] as const) {
         });
       await expect(dots).toBeVisible();
       expect(await besideLastWord()).toBe(true);
+      await sent; // the time counts from here, not from creating the conversation
       await page.clock.runFor(12_000);
       await expect(page.getByTestId('elapsed')).toBeVisible();
       await expect(page.getByText(t.waiting.long)).toBeVisible();

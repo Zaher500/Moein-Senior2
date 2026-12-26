@@ -407,8 +407,8 @@ describe('deleting', () => {
     expect(screen.getByText(pendingText)).toBeInTheDocument();
     expect(db.deleted).toEqual([]);
     await act(() => vi.advanceTimersByTimeAsync(10_500));
-    vi.useRealTimers();
     expect(await screen.findByText(t('assistant.delete.done', { name: isolate('Other') }))).toBeInTheDocument();
+    vi.useRealTimers();
     expect(db.deleted).toHaveLength(1);
     expect(path()).toBe('/assistant');
   });

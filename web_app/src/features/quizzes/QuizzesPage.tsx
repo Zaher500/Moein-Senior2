@@ -223,7 +223,7 @@ export function QuizzesPage() {
         {inSight(sections, opened, drawAll ? Infinity : FIRST_DRAWN).map(({ section, shown, total }) => {
           const short = total > SHOWN && !opened.includes(section);
           return (
-            <section key={section} data-section={section} aria-labelledby={`quizzes-${section}`} className={CARD_CLASS}>
+            <section key={section} data-section={section} data-glide="" aria-labelledby={`quizzes-${section}`} className={CARD_CLASS}>
               <h2 id={`quizzes-${section}`} className="border-b border-outline-variant px-4 py-3.5 font-headline text-headline-sm text-on-surface sm:px-6">
                 {t(`quiz.page.sections.${section}`)}
               </h2>

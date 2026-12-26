@@ -87,7 +87,7 @@ export function UploadLectureDialog({
   const droppedError = droppedFile ? checkFile(droppedFile) : null;
   const kept = `upload:${replacing ?? ''}:`;
   const [file, setFile] = useKept<File | null>(`${kept}file`, droppedFile && !droppedError ? droppedFile : null, !!dropped);
-  const [name, setName] = useKept(`${kept}name`, () => replacing ?? (droppedFile ? nameFromFile(droppedFile) : ''), !!dropped);
+  const [name, setName] = useKept(`${kept}name`, () => replacing ?? (droppedFile && !droppedError ? nameFromFile(droppedFile) : ''), !!dropped);
   const [nameEdited, setNameEdited] = useKept(`${kept}edited`, replacing !== undefined, !!dropped);
   const [fileError, setFileError] = useState<ErrorText | null>(dropped && dropped.length > 1 ? ONE_FILE : droppedError);
   const [nameError, setNameError] = useState<ErrorText | null>(null);
@@ -132,8 +132,9 @@ export function UploadLectureDialog({
     setFile(problem ? null : chosen);
     setFileError(problem);
     setFormError(null);
-    if (chosen && !problem && !nameEdited) {
-      setName(nameFromFile(chosen));
+    // The name that came from the file goes with it.
+    if (!nameEdited) {
+      setName(chosen && !problem ? nameFromFile(chosen) : '');
       setNameError(null);
     }
   };
@@ -196,7 +197,7 @@ export function UploadLectureDialog({
       const nameMessage = isApiError(error) ? error.fieldErrors.lecture_name?.[0] : undefined;
       if (nameMessage) setNameError(describeFieldMessage(nameMessage));
       else if (isApiError(error) && FILE_REFUSED.includes(error.status)) {
-        setFile(null);
+        chooseFile(null);
         setFileError(describeError(error));
       }
       else setFormError(describeError(error));
@@ -300,7 +301,7 @@ export function UploadLectureDialog({
           value={name}
           onChange={(e) => {
             setName(e.target.value);
-            setNameEdited(true);
+            setNameEdited(e.target.value !== '' || replacing !== undefined);
             setNameError(null);
           }}
           maxLength={LECTURE_NAME_MAX}

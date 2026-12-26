@@ -39,9 +39,10 @@ export function LectureRow({ courseId, lecture, status, dateText, onCheckAgain, 
 
   return (
     <li
+      data-glide={lecture.lecture_id}
       className={cn(
         'flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors duration-(--motion-state) last:rounded-b-md sm:px-6',
-        failed ? 'bg-error-container/20' : 'hover:bg-surface-container-low',
+        failed ? 'bg-error-container/20' : 'bg-surface hover:bg-surface-container-low',
         className,
       )}
     >

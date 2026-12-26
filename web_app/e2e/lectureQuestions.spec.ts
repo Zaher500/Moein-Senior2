@@ -125,6 +125,12 @@ for (const [lang, width] of [['ar', 1440], ['ar', 375], ['en', 320]] as const) {
     const starters = page.getByRole('list', { name: t.welcome.starters });
     await expect(starters.getByRole('button')).toHaveText([t.welcome.explain, t.welcome.compare, t.welcome.quiz].map((text) => new RegExp(`^${text}\\s*$`)));
     await page.evaluate(() => document.fonts.ready);
+    // A font that comes late can wrap the placeholder: the box grows a line and the greeting glides, before any name.
+    await expect.poll(() => page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>('[data-composer]');
+      const settled = document.documentElement.style.getPropertyValue('--composer-height') === `${box?.offsetHeight}px`;
+      return settled && !document.getAnimations().some((animation) => animation.playState === 'running');
+    })).toBe(true);
     const places = () => page.locator('[data-room] h2, [data-room] li, [data-composer] form').evaluateAll((all) => all.map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }));
     const before = await places();
     release();

@@ -13,7 +13,7 @@ import { Banner } from '../../shared/ui/Banner';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { startAttempt, type Quiz } from './api';
-import type { AttemptResult } from './attemptResult';
+import { type AttemptResult, sentenceOf } from './attemptResult';
 import { attemptStore } from './attemptStore';
 import { useAttemptResult, useQuiz } from './queries';
 import { DeletingQuiz } from './DeletingQuiz';
@@ -82,14 +82,6 @@ function ResultPageContent({ quizId, attemptId }: { quizId: string; attemptId: s
       )}
     </div>
   );
-}
-
-/** One calm sentence: what the student knows, and what is left. */
-function sentenceOf(percentage: number) {
-  if (percentage >= 100) return 'quiz.result.all';
-  if (percentage >= 85) return 'quiz.result.high';
-  if (percentage >= 60) return 'quiz.result.good';
-  return percentage >= 40 ? 'quiz.result.middle' : 'quiz.result.low';
 }
 
 function Result({ result, quiz, deleted, enter }: { result: AttemptResult; quiz: Quiz | undefined; deleted: boolean; enter: string | undefined }) {

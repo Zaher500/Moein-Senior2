@@ -23,7 +23,11 @@ interface QuizListRowProps {
 
 const ACTIONS = { new: 'quiz.page.start', open: 'quiz.page.continue', done: 'quiz.page.result', preparing: 'quiz.watch.show', failed: 'quiz.page.why' } as const;
 
-/** One quiz: its name, where it is from, its state, and one action that follows from the state. Like a lecture's row. */
+/**
+ * One quiz: its name, where it is from, its state, and one action that follows from the state. The whole row opens
+ * the quiz: the name's link is stretched over it, like on a course card. The button goes to the same place, so
+ * screen readers and the Tab key get one link, which says both.
+ */
 export const QuizListRow = memo(function QuizListRow({ row, lecture, courseName, onDelete }: QuizListRowProps) {
   const { t, i18n } = useTranslation();
   const { quizId, title, state, source } = row;
@@ -37,9 +41,20 @@ export const QuizListRow = memo(function QuizListRow({ row, lecture, courseName,
   const progress = state.kind === 'open' ? t('quizzesOf.progress', { answered: state.answered, total: state.total }) : '';
 
   return (
-    <li data-quiz-row={quizId} className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-surface px-4 py-4 transition-colors duration-(--motion-state) last:rounded-b-md hover:bg-surface-container-low sm:px-6">
+    <li
+      data-quiz-row={quizId}
+      data-glide={quizId}
+      className="group relative flex flex-wrap items-center gap-x-4 gap-y-3 bg-surface px-4 py-4 transition-colors duration-(--motion-state) last:rounded-b-md hover:bg-surface-container-low has-[[data-quiz-link]:active]:bg-surface-container sm:px-6"
+    >
       <div className="min-w-0 basis-full md:basis-0 md:grow">
-        <Link to={url} state={from} data-quiz-link={quizId} dir={dirOf(title)} className="block w-fit max-w-full rounded-sm text-body-lg font-medium text-on-surface [overflow-wrap:anywhere] hover:text-primary hover:underline">
+        <Link
+          to={url}
+          state={from}
+          data-quiz-link={quizId}
+          aria-label={t('quiz.page.actionLabel', { action, name: title })}
+          dir={dirOf(title)}
+          className="block w-fit max-w-full text-body-lg font-medium text-on-surface transition-colors duration-(--motion-state) [overflow-wrap:anywhere] group-hover:text-primary focus-visible:outline-none after:absolute after:inset-0 group-last:after:rounded-b-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+        >
           {title}
         </Link>
         <p className="mt-0.5 min-h-5 truncate text-body-sm text-on-surface-variant">
@@ -73,10 +88,10 @@ export const QuizListRow = memo(function QuizListRow({ row, lecture, courseName,
         )}
       </div>
       <div className="ms-auto flex items-center gap-1">
-        <Link to={url} state={from} aria-label={t('quiz.page.actionLabel', { action, name: title })} className={buttonClass({ variant: 'tonal', size: 'sm', className: 'min-w-20' })}>
+        <Link to={url} state={from} aria-hidden="true" tabIndex={-1} className={buttonClass({ variant: 'tonal', size: 'sm', className: 'relative z-1 min-w-20' })}>
           {action}
         </Link>
-        <Menu label={t('common.optionsFor', { name: title })} className="-me-2" items={[{ label: t('common.delete'), icon: 'delete', onSelect: () => onDelete(row), danger: true }]} />
+        <Menu label={t('common.optionsFor', { name: title })} className="z-1 -me-2" items={[{ label: t('common.delete'), icon: 'delete', onSelect: () => onDelete(row), danger: true }]} />
       </div>
     </li>
   );

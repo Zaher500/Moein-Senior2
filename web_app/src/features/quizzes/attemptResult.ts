@@ -41,3 +41,11 @@ export function resultOf(data: ResultData): AttemptResult {
     });
   return { attemptId: data.attempt_id, quizId: data.quiz_id, title: data.title, submittedAt: data.submitted_at, percentage: data.percentage, score: data.score, total: data.total, items };
 }
+
+/** One calm sentence: what the student knows, and what is left. "Little is left" only when that is true. */
+export function sentenceOf(percentage: number) {
+  if (percentage >= 100) return 'quiz.result.all';
+  if (percentage >= 90) return 'quiz.result.high';
+  if (percentage >= 75) return 'quiz.result.good';
+  return percentage >= 40 ? 'quiz.result.middle' : 'quiz.result.low';
+}

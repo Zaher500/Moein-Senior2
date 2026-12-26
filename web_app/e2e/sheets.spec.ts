@@ -20,10 +20,14 @@ async function setup(page: Page, lang: Lang, theme: 'light' | 'dark' = 'light') 
   return { api, control, quiz: control.quiz.state.quizzes[0], course, lectures, t: quizTexts[lang], m: locales[lang] };
 }
 
-/** One finger, from a point, by so many pixels down, then let go. `pace`: ms between moves. */
-async function drag(page: Page, from: { x: number; y: number }, down: number, { pace = 16, steps = 12, letGo = true } = {}) {
+/**
+ * One finger, from a point, by so many pixels down, then let go. `pace`: ms between moves. `flick`: the touches
+ * carry times 10 ms apart, so a busy machine cannot turn a quick finger into a slow one.
+ */
+async function drag(page: Page, from: { x: number; y: number }, down: number, { pace = 16, steps = 12, letGo = true, flick = false } = {}) {
   const client = await page.context().newCDPSession(page);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => client.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: from.x, y }] });
+  let at = Date.now() / 1000;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => client.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: from.x, y }], ...(flick && { timestamp: (at += 0.01) }) });
   await touch('touchStart', from.y);
   for (let i = 1; i <= steps; i++) {
     await touch('touchMove', from.y + (down * i) / steps);
@@ -63,7 +67,7 @@ for (const lang of ['ar', 'en'] as const) {
 
     const ways: Array<() => Promise<unknown>> = [
       () => drag(page, at, 200),
-      () => drag(page, at, 90, { pace: 0, steps: 3 }), // a flick
+      () => drag(page, at, 90, { pace: 0, steps: 3, flick: true }), // a flick
       () => page.touchscreen.tap(PHONE.width / 2, 20),
       () => page.goBack(),
       () => page.keyboard.press('Escape'),

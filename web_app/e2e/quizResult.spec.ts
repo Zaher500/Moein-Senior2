@@ -28,7 +28,7 @@ test('the score, every question in order, and the filters; a reload shows the sa
   await submit(page, 'en', quiz);
   for (const time of ['first', 'after a reload']) {
     await expect(page.getByText('3 of 5 answers are right'), time).toBeVisible();
-    await expect(page.getByText(t.result.good)).toBeVisible();
+    await expect(page.getByText(t.result.middle)).toBeVisible();
     const at = await Promise.all(quiz.questions.map(async (q) => (await page.getByText(q.question_text).boundingBox())!.y));
     expect(at).toEqual([...at].sort((a, b) => a - b));
     await page.getByRole('radio', { name: "I don't know (1)" }).check({ force: true });

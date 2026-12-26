@@ -439,7 +439,7 @@
     "preparing": "قيد التحضير",
     "failed": "تعذّر تحضيره",
     "new": "جديد",
-    "done": "آخر نتيجة: {{percentage}}%",
+    "done": "آخر نتيجة: \u2066{{percentage}}%\u2069",
     "all": "عرض الكل ({{count}})",
     "whole": "المحاضرة كلها",
     "progress": "أجبت عن {{answered}} من {{total}}",

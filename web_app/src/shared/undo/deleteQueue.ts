@@ -1,4 +1,5 @@
 import { isApiError } from '../api/errors';
+import { glideRows } from './rowMotion';
 
 // Deletes with undo. What is deleted is hidden at once and the DELETE is sent only when its undo
 // window ends (the toast's countdown runs out, or the toast is closed or pushed out). The toast's
@@ -12,10 +13,13 @@ import { isApiError } from '../api/errors';
 // reloading the page drops it (nothing is sent, everything is simply still there). Ending the
 // session cancels everything that is not in flight yet.
 
+/** "Deleting…" can be read at least this long, however fast the server is. */
+export const DELETING_AT_LEAST_MS = 700;
+
 export interface DeleteCallbacks<T> {
   /** 2xx or 404 (already gone). Runs before the item stops being hidden, so update the caches here. */
   onDone: (item: T) => void;
-  /** 503, other errors, network or timeout. The item shows again after this. */
+  /** 503, other errors, network or timeout. The item is shown again just before this, not sooner than DELETING_AT_LEAST_MS. */
   onFailed: (item: T, error: unknown) => void;
 }
 
@@ -34,6 +38,8 @@ interface Entry<T> {
   item: T;
   state: 'waiting' | 'queued' | 'sending';
   callbacks?: DeleteCallbacks<T>;
+  /** When its undo window ended. */
+  since: number;
   /** Closes its toast when the delete is cancelled by code (session end, or it went with another one). */
   closeToast?: () => void;
 }
@@ -80,13 +86,15 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
   };
 
   function emit() {
+    const old = snapshot;
     snapshot = new Map([...entries].map(([key, entry]) => [key, entry.item]));
     if (entries.size > 0 && !stopListening) stopListening = onSessionEnded(cancelAll);
     if (entries.size === 0 && stopListening) {
       stopListening();
       stopListening = null;
     }
-    listeners.forEach((listener) => listener());
+    // What was hidden or shown: its row leaves or comes back, and the others move.
+    glideRows([...new Set([...old.keys(), ...snapshot.keys()])].filter((key) => old.has(key) !== snapshot.has(key)), () => listeners.forEach((listener) => listener()));
     watchers.forEach((watcher) => watcher());
   }
 
@@ -108,6 +116,8 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
           // 404: already gone (e.g. deleted in another tab): that is the goal.
           if (!(isApiError(caught) && caught.status === 404)) error = caught;
         }
+        const early = entry.since + DELETING_AT_LEAST_MS - Date.now();
+        if (error && early > 0) await new Promise((resolve) => setTimeout(resolve, early));
         if (startedIn !== generation) continue;
         if (error) {
           entries.delete(keyOf(item));
@@ -139,7 +149,7 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
     hide(item, closeToast) {
       const key = keyOf(item);
       if (entries.has(key)) return;
-      entries.set(key, { item, state: 'waiting', closeToast });
+      entries.set(key, { item, state: 'waiting', since: 0, closeToast });
       emit();
     },
 
@@ -163,6 +173,7 @@ export function createDeleteQueue<T>({ keyOf, send, onSessionEnded, includes }: 
       const entry = entries.get(key);
       if (entry?.state !== 'waiting') return;
       entry.state = 'queued';
+      entry.since = Date.now();
       entry.callbacks = callbacks;
       const dropped = includes ? [...entries.values()].filter((e) => e.state !== 'sending' && includes(entry.item, e.item)) : [];
       for (const other of dropped) entries.delete(keyOf(other.item));

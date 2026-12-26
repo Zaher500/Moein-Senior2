@@ -45,6 +45,10 @@ describe('translations', () => {
     }
   });
 
+  it('Arabic: a percentage has its sign on the same side everywhere (isolated, so the words around it do not turn it)', () => {
+    for (const [key, value] of Object.entries(flatAr)) expect(String(value).replace(/\u2066\{\{\w+\}\}%\u2069/g, ''), key).not.toContain('%');
+  });
+
   it('the strings of the lazy chunks (assistant, quizzes) never collide with the main bundle or each other', () => {
     const main = Object.keys(flatten(ar));
     const lazy = [assistantAr, quizzesAr, quizFormsAr].flatMap((texts) => Object.keys(flatten(texts)));

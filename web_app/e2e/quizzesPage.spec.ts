@@ -364,3 +364,41 @@ for (const lang of ['ar', 'en'] as const) {
     });
   }
 }
+
+test('the last quiz is deleted: the focus goes to the one before it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const s = await setup(page, 'en', 3);
+  await page.goto('/quizzes');
+  const links = page.locator('main [data-quiz-link]');
+  await expect(links).toHaveCount(3);
+  const before = await links.nth(1).getAttribute('data-quiz-link');
+  await page.locator('main li').last().getByRole('button').click();
+  await page.getByRole('menuitem', { name: s.m.common.delete }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: s.m.common.delete }).click();
+  await expect(page.locator(`main [data-quiz-link="${before}"]`)).toBeFocused();
+});
+
+for (const width of [1280, 320]) {
+  test(`${width}px: the whole row opens the quiz, the menu does not; one stop for the keyboard and the menu`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const s = await setup(page, 'ar', 3);
+    await page.goto('/quizzes');
+    const row = page.locator('main li').first();
+    await expect(row.getByRole('link')).toHaveCount(1);
+    const url = (await row.getByRole('link').getAttribute('href'))!;
+    await row.getByRole('button').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page).toHaveURL('/quizzes');
+    await page.keyboard.press('Escape');
+    await row.getByRole('link').focus();
+    await page.keyboard.press('Tab');
+    await expect(row.getByRole('button')).toBeFocused();
+    // Its lower corner, away from every word and button.
+    const box = (await row.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
+    await expect(page).toHaveURL(url);
+    await page.goBack();
+    await row.getByText(s.t.page.start, { exact: true }).click(); // the button itself
+    await expect(page).toHaveURL(url);
+  });
+}

@@ -801,7 +801,7 @@ describe('Course page: delete (confirm, then undo, then what the server says)', 
     await deleteRow('Indexing');
     await userEvent.click(screen.getByRole('button', { name: t('common.dismiss') })); // "delete now"
     const error = await screen.findByText(t('lectures.delete.failed', { name: 'Indexing' }));
-    expect(error.closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive');
+    expect(error).toHaveAttribute('role', 'alert');
     expect(screen.queryByText(t('lectures.delete.done', { name: 'Indexing' }))).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Indexing' })).toBeInTheDocument();
     expect(storedLectures()).toHaveLength(1);
@@ -1037,10 +1037,19 @@ describe('Course page: drop a file', () => {
     fireEvent.drop(zone, drag([pdf('notes.txt')]));
     expect(within(dialog).getByText(t('errors.lectureFileType'))).toBeInTheDocument();
     expect(within(zone).getByText(t('lectures.upload.drop'))).toBeInTheDocument();
+    const name = within(dialog).getByLabelText(t('lectures.upload.name'));
+    expect(name).toHaveValue('');
     fireEvent.drop(zone, drag([pdf('Week 7.pdf')]));
+    expect(name).toHaveValue('Week 7');
     await user.click(within(zone).getByRole('button', { name: t('lectures.upload.remove') }));
     expect(within(zone).getByText(t('lectures.upload.drop'))).toBeInTheDocument();
     expect(input).toHaveFocus();
+    // The name that came from the file goes with it; one that was written stays.
+    expect(name).toHaveValue('');
+    await user.type(name, 'Mine');
+    fireEvent.drop(zone, drag([pdf('Week 8.pdf')]));
+    await user.click(within(zone).getByRole('button', { name: t('lectures.upload.remove') }));
+    expect(name).toHaveValue('Mine');
     // The page behind does not open a second dialog.
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });

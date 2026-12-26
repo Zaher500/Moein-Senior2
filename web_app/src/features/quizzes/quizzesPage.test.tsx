@@ -52,7 +52,7 @@ describe('the quizzes page', () => {
     db.attempt(quizzes[0], ['right', 'right', 'right', 'right', 'wrong'], true);
     db.attempt(quizzes[1], ['right', 'right']);
     await open();
-    await screen.findByRole('link', { name: 'Fresh' });
+    await screen.findByRole('link', { name: / Fresh$/ });
     expect(screen.getAllByRole('region').map((region) => [document.getElementById(region.getAttribute('aria-labelledby')!)?.textContent, titles(document.getElementById(region.getAttribute('aria-labelledby')!)!.textContent!)])).toEqual([
       [t('quiz.page.sections.now'), ['Open', 'Preparing']],
       [t('quiz.page.sections.new'), ['Fresh']],
@@ -61,6 +61,7 @@ describe('the quizzes page', () => {
     ]);
     expect(screen.getByText(t('quiz.page.count', { count: 5 }))).toBeInTheDocument();
     const action = (key: 'start' | 'continue' | 'result' | 'why', name: string) => screen.getByRole('link', { name: t('quiz.page.actionLabel', { action: t(`quiz.page.${key}`), name }) });
+    expect(screen.getAllByRole('link', { name: / Fresh$/ })).toHaveLength(1); // the button beside it is the same link
     expect(action('start', 'Fresh')).toHaveAttribute('href', `/quizzes/${quizId(3)}`);
     expect(action('continue', 'Open')).toHaveAttribute('href', `/quizzes/${quizId(2)}`);
     expect(action('why', 'Failed')).toHaveAttribute('href', `/quizzes/${quizId(4)}`);
@@ -77,11 +78,11 @@ describe('the quizzes page', () => {
       db.state.attempts.find((attempt) => attempt.attempt_id === id)!.submitted_at = new Date(1_770_000_000_000 - n * 1000).toISOString();
     }
     const { user } = await open();
-    await screen.findByRole('link', { name: 'Quiz 1' });
+    await screen.findByRole('link', { name: / Quiz 1$/ });
     await waitFor(() => expect(titles(t('quiz.page.sections.done'))).toEqual(['Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4', 'Quiz 5']));
     await user.click(screen.getByRole('button', { name: t('quizzesOf.all', { count: 7 }) }));
     expect(titles(t('quiz.page.sections.done'))).toHaveLength(7);
-    expect(screen.getByRole('link', { name: 'Quiz 6' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: / Quiz 6$/ })).toHaveFocus();
   });
 
   it('more than one page: all are loaded, a count is shown only when it is certain, and each quiz is there once', async () => {
@@ -92,13 +93,13 @@ describe('the quizzes page', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     before = (_, search) => (search.includes('page=2&') ? gate : undefined);
     const { user } = await open();
-    await screen.findByRole('link', { name: 'Quiz 120' });
+    await screen.findByRole('link', { name: / Quiz 120$/ });
     expect(titles(t('quiz.page.sections.now'))).toEqual(['Quiz 1']);
     expect(await screen.findByRole('button', { name: t('quiz.page.all') })).toBeInTheDocument();
     release();
     await user.click(await screen.findByRole('button', { name: t('quizzesOf.all', { count: 119 }) }));
     expect(titles(t('quiz.page.sections.new'))).toHaveLength(119);
-    expect(screen.getAllByRole('link', { name: 'Quiz 1' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: / Quiz 1$/ })).toHaveLength(1);
   });
 
   it('more than 500: the latest, and the older ones when asked for', async () => {
@@ -124,7 +125,7 @@ describe('the quizzes page', () => {
     expect(await screen.findByText(t('quiz.page.loadError'))).toBeInTheDocument();
     before = undefined;
     await user.click(screen.getByRole('button', { name: t('common.retry') }));
-    expect(await screen.findByRole('link', { name: 'One' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: / One$/ })).toBeInTheDocument();
   });
 });
 
@@ -239,7 +240,7 @@ describe('search and course', () => {
   it('eight quizzes: no search', async () => {
     install(Array.from({ length: 8 }, (_, i) => make(i + 1, `Quiz ${i + 1}`)));
     await open();
-    await screen.findByRole('link', { name: 'Quiz 8' });
+    await screen.findByRole('link', { name: / Quiz 8$/ });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
@@ -253,7 +254,7 @@ describe('search and course', () => {
   it('a course, a word, both; the sections and counts follow, and the address keeps them', async () => {
     installTen();
     const { user, router } = await open();
-    await screen.findByRole('link', { name: 'Notes' });
+    await screen.findByRole('link', { name: / Notes$/ });
     await waitFor(() => expect([...course().querySelectorAll('option')].map((option) => option.textContent)).toEqual([t('quiz.filter.all'), 'Databases', 'هندسة البرمجيات', t('quiz.filter.deleted'), t('quiz.filter.files')]));
     await user.selectOptions(course(), 'هندسة البرمجيات');
     expect(all()).toEqual(['الأُسُس والمَبادِئ', 'Failed']);
@@ -295,13 +296,13 @@ describe('search and course', () => {
     await waitFor(() => expect(screen.getByText(t('quiz.filter.looking'))).toBeInTheDocument());
     expect(screen.queryByText(t('quiz.filter.nothing'))).not.toBeInTheDocument();
     release();
-    expect(await screen.findByRole('link', { name: 'Oldest' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: / Oldest$/ })).toBeInTheDocument();
   });
 
   it('an address with a course that was deleted: its quizzes, under a calm name', async () => {
     installTen();
     const app = await renderApp(`/quizzes?course=${GONE}`, { token: makeToken() });
-    await screen.findByRole('link', { name: 'Old' });
+    await screen.findByRole('link', { name: / Old$/ });
     await waitFor(() => expect(course()).toHaveDisplayValue(t('quiz.filter.deleted')));
     expect(all()).toEqual(['Old']);
     expect(app.router.state.location.search).toBe(`?course=${GONE}`);
@@ -325,11 +326,11 @@ describe('deleting a quiz', () => {
     expect(screen.getByRole('button', { name: t('common.cancel') })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: t('common.cancel') }));
     await confirm(user, 'One');
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'One' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('link', { name: / One$/ })).not.toBeInTheDocument());
     expect(screen.getByText(t('quiz.page.count', { count: 1 }))).toBeInTheDocument();
     expect(screen.queryByText(t('quiz.delete.done', { name: 'One' }))).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: t('lectures.delete.undo') }));
-    expect(await screen.findByRole('link', { name: 'One' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: / One$/ })).toBeInTheDocument();
     expect(db.state.deleted).toHaveLength(0);
   });
 
@@ -339,8 +340,13 @@ describe('deleting a quiz', () => {
     await confirm(user, 'One');
     await endUndo(user);
     await waitFor(() => expect(db.state.deleted).toEqual([quizId(1)]));
+    // However fast the server is, "deleting…" can be read; then the same toast says that it is done.
     await waitFor(() => expect(quizDeletes.getSnapshot().size).toBe(0));
-    expect(screen.queryByRole('link', { name: 'One' })).not.toBeInTheDocument();
+    expect(screen.queryByText(t('quiz.delete.done', { name: 'One' }))).not.toBeInTheDocument();
+    expect(screen.getByText(t('quiz.delete.pending', { name: 'One' }))).toBeInTheDocument();
+    expect(await screen.findByText(t('quiz.delete.done', { name: 'One' }))).toBeInTheDocument();
+    await waitFor(() => expect(quizDeletes.getSnapshot().size).toBe(0));
+    expect(screen.queryByRole('link', { name: / One$/ })).not.toBeInTheDocument();
   });
 
   it('it fails: the quiz is back, and trying again is offered', async () => {
@@ -351,7 +357,7 @@ describe('deleting a quiz', () => {
     await endUndo(user);
     // The X did not close it: the same toast says how it went.
     expect(await screen.findByText(t('quiz.delete.failed', { name: 'One' }))).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'One' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: / One$/ })).toBeInTheDocument();
     before = undefined;
     await user.click(screen.getByRole('button', { name: t('common.retry') }));
     expect(await screen.findByText(t('quiz.delete.done', { name: 'One' }))).toBeInTheDocument();

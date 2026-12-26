@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createQuizServer, mixedQuiz, sampleQuiz, type ServerQuiz } from '../../test/quizServer';
 import type { ResultData } from './api';
-import { resultOf } from './attemptResult';
+import { resultOf, sentenceOf } from './attemptResult';
 import { DONT_KNOW } from './choices';
 
 const quiz = sampleQuiz('en');
@@ -38,4 +38,19 @@ describe('resultOf', () => {
     expect(long.length).toBeGreaterThan(255);
     expect(resultOf(submitted(mixed, Array(7).fill('right'))).items[0]).toMatchObject({ outcome: 'right', selected: long, correct: long });
   });
+});
+
+it.each([
+  [100, 'all'],
+  [99, 'high'],
+  [90, 'high'],
+  [80, 'good'],
+  [75, 'good'],
+  [74, 'middle'],
+  [60, 'middle'], // three of five: "little is left" is not true
+  [40, 'middle'],
+  [39, 'low'],
+  [0, 'low'],
+])('%i%%: the sentence is "%s"', (percentage, sentence) => {
+  expect(sentenceOf(percentage)).toBe(`quiz.result.${sentence}`);
 });
