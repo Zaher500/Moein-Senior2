@@ -9,6 +9,21 @@
 @import '@fontsource/ibm-plex-sans-arabic/latin-400.css';
 @import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 
+/*
+ * The space of an Arabic heading, from the Arabic file, which has it too (the same width). By its unicode-range the
+ * package takes it from the Latin file: 32 kB more before the first view, for one space.
+ */
+@font-face {
+  font-family: 'Readex Pro Space';
+  font-display: swap;
+  font-weight: 160 700;
+  src: url('@fontsource-variable/readex-pro/files/readex-pro-arabic-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+20;
+}
+:root[lang='ar'] {
+  --font-headline: 'Readex Pro Space', 'Readex Pro Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+}
+
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 /* The lecture page's two columns (summary + file card), from 1200 px: useWideLayout.ts matches it.
    tall: the side column sticks only when the window is tall enough to show it whole. */

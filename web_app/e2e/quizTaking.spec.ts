@@ -40,7 +40,7 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByText(t.result.review)).toBeVisible();
       expect(state.quiz.state.saved).toHaveLength(5);
       expect(state.quiz.state.saved[1][1]).toBe(DONT_KNOW);
-      expect(state.quiz.state.submits).toEqual([{}]);
+      expect(state.quiz.state.submits).toEqual([{ attempt_id: state.quiz.state.attempts[0].attempt_id }]);
       expect(api.unhandled).toEqual([]);
       // Back does not return to a finished attempt.
       await page.goBack();
@@ -276,15 +276,9 @@ for (const how of ['arrived', 'sent'] as const) {
     await begin(page, 'ar');
     await button(page, t.take.submit).first().click();
     await button(page, t.submit.confirm).click();
-    if (how === 'arrived') {
-      await expect(page.getByText(t.result.lost)).toBeVisible();
-      await expect(page.getByText(t.result.scoreOnly)).toHaveCount(0); // said once
-    } else {
-      await expect(page.getByText(t.submit.notReceived)).toBeVisible();
-      await button(page, locales.ar.common.retry).click();
-      await expect(page.getByText(t.result.review)).toBeVisible();
-    }
-    expect(server.state.submits).toHaveLength(1);
+    // Sent again by itself; the server answers with the one result.
+    await expect(page.getByText(t.result.review)).toBeVisible();
+    await expect(page.getByText(quiz.questions[0].explanation)).toBeVisible();
     expect(server.state.attempts).toHaveLength(1);
   });
 }
@@ -350,5 +344,34 @@ for (const width of [320, 375, 1440]) {
     // True or false: the words sit in the middle of their boxes.
     const [half, dot] = [(await choice(page, 0).boundingBox())!, (await choice(page, 0).locator('.quiz-dot').boundingBox())!];
     expect(Math.abs(half.x + half.width / 2 - (dot.x + dot.width / 2))).toBeLessThan(2);
+  });
+}
+
+for (const width of [1440, 375]) {
+  test(`${width}px: two answers, another page, a refresh there and here: the same quiz goes on from the third`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const { state, quiz, t } = await setup(page, 'ar');
+    await page.goto(quizUrl(quiz));
+    await begin(page, 'ar');
+    for (let i = 0; i < 2; i++) {
+      await choice(page, 0).click();
+      await expect(page.getByText(t.save.saved, { exact: true })).toBeVisible();
+      await button(page, t.take.next).click();
+    }
+    await expect(question(page)).toContainText(quiz.questions[2].question_text);
+    await page.goto('/courses');
+    await page.reload();
+    await page.goto('/quizzes');
+    await page.locator(`[data-quiz-link="${quiz.quiz_id}"]`).click();
+    await button(page, t.start.continue).click();
+    await expect(question(page)).toContainText(quiz.questions[2].question_text);
+    await page.reload(); // in the middle of it, too
+    await expect(page).toHaveURL(new RegExp(quiz.quiz_id));
+    await begin(page, 'ar');
+    await expect(question(page)).toContainText(quiz.questions[2].question_text);
+    await button(page, t.take.previous).click();
+    await expect(choice(page, 0).locator('input')).toBeChecked();
+    expect(state.quiz.state.attempts).toHaveLength(1);
+    expect(state.quiz.state.saved).toHaveLength(2);
   });
 }

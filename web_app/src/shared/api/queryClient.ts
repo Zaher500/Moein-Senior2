@@ -68,9 +68,13 @@ export const queryKeys = {
     /** The attempts that are not submitted yet. */
     inProgress: () => ['quizzes', 'inProgress'] as const,
     result: (attemptId: string) => ['quizzes', 'result', attemptId] as const,
-    /** Prefix of the lists of quizzes on lecture and course pages. */
+    /** Names of lectures, by their ids. */
+    names: (ids: string) => ['quizzes', 'names', ids] as const,
+    /** Prefix of the lists of quizzes. */
     lists: () => ['quizzes', 'lists'] as const,
-    ofLecture: (lectureId: string) => ['quizzes', 'lists', 'lecture', lectureId] as const,
-    ofCourse: (courseId: string) => ['quizzes', 'lists', 'course', courseId] as const,
+    /** Every quiz as a row, for lecture and course pages. */
+    rows: () => ['quizzes', 'lists', 'rows'] as const,
+    /** The quizzes page, page by page. */
+    pages: () => ['quizzes', 'lists', 'pages'] as const,
   },
 };

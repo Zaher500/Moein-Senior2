@@ -1,5 +1,5 @@
 // An in-memory Quiz service that answers like the real one (Quiz_Generator_service/quiz/views.py):
-// answers are kept, the score is counted, a second submit is refused. The unit tests (msw/quizzes.ts)
+// answers are kept, the score is counted, a repeated submit answers with the same result. The unit tests (msw/quizzes.ts)
 // and the e2e tests (e2e/support.ts) both use it. No framework here, so both can import it.
 
 export interface ServerQuestion {
@@ -22,7 +22,7 @@ export interface ServerQuiz {
   source?: 'EXISTING' | 'SCOPE' | 'EXAM' | 'FILE';
   created_at?: string;
   num_questions?: number;
-  error?: string | null;
+  error_code?: string | null;
 }
 
 interface ServerAttempt {
@@ -44,8 +44,14 @@ export const quizId = (n: number) => id(6, n);
 export const attemptId = (n: number) => id(8, n);
 
 const ok = (data: unknown, status = 200): QuizReply => ({ status, body: { success: true, message: 'ok', data } });
-const refused = (message: string): QuizReply => ({ status: 400, body: { success: false, message, data: null } });
+const refused = (message: string, status = 400): QuizReply => ({ status, body: { success: false, message, data: null } });
 const missing = (what: string): QuizReply => ({ status: 404, body: { detail: `No ${what} matches the given query.` } });
+
+/** The fields of a multipart body (of a file: its name). */
+export function formFields(body: string): Record<string, string> {
+  const parts = [...body.matchAll(/name="([^"]+)"(?:; filename="([^"]*)")?[^]*?\r\n\r\n([^]*?)\r\n--/g)];
+  return Object.fromEntries(parts.map(([, name, file, value]) => [name, file ?? value]));
+}
 
 export function createQuizServer(quizzes: ServerQuiz[] = []) {
   const state = {
@@ -55,7 +61,7 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     saved: [] as Array<[string, string]>,
     /** The bodies of the submits. */
     submits: [] as unknown[],
-    /** The requests that created a quiz: [existing | scope | exam, body]. */
+    /** The requests that created a quiz: [existing | scope | exam | file, body]. */
     created: [] as Array<[string, Record<string, unknown>]>,
     deleted: [] as string[],
   };
@@ -87,19 +93,34 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
 
   function submit(quiz: ServerQuiz, body: Record<string, unknown>): QuizReply {
     state.submits.push(body);
-    const attempt = openAttempt(quiz.quiz_id);
-    if (!attempt?.answers.size) return refused('No in-progress attempt or answers were found');
-    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-    const results = quiz.questions
-      .filter((question) => attempt.answers.has(question.question_id))
-      .map((question) => {
-        const selected = attempt.answers.get(question.question_id) ?? '';
-        const { question_id, question_text, correct_answer, explanation } = question;
-        return { question_id, question_text, selected_answer: selected, correct_answer, is_correct: same(selected, correct_answer), explanation };
-      });
-    const score = results.filter((row) => row.is_correct).length;
-    Object.assign(attempt, { status: 'SUBMITTED', percentage: (score / quiz.questions.length) * 100, submitted_at: new Date().toISOString() });
-    return ok({ attempt_id: attempt.attempt_id, score, total: quiz.questions.length, percentage: Math.round(attempt.percentage * 100) / 100, results }, 201);
+    const attempt = body.attempt_id ? state.attempts.find((other) => other.attempt_id === body.attempt_id && other.quiz_id === quiz.quiz_id) : openAttempt(quiz.quiz_id);
+    if (!attempt) return missing('QuizAttempt');
+    if (attempt.status === 'SUBMITTED') return ok(resultOf(attempt));
+    if (!attempt.answers.size) return refused('No answers were found for this attempt');
+    attempt.percentage = (rowsOf(quiz, attempt).filter((row) => row.is_correct).length / quiz.questions.length) * 100;
+    Object.assign(attempt, { status: 'SUBMITTED', submitted_at: new Date().toISOString() });
+    return ok(resultOf(attempt), 201);
+  }
+
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const rowsOf = (quiz: ServerQuiz, attempt: ServerAttempt) =>
+    quiz.questions.map((question) => {
+      const selected = attempt.answers.get(question.question_id);
+      return { ...question, selected_answer: selected ?? null, is_correct: selected !== undefined && same(selected, question.correct_answer) };
+    });
+  function resultOf(attempt: ServerAttempt) {
+    const quiz = state.quizzes.find((other) => other.quiz_id === attempt.quiz_id)!;
+    const results = rowsOf(quiz, attempt);
+    return {
+      attempt_id: attempt.attempt_id,
+      quiz_id: quiz.quiz_id,
+      title: quiz.title,
+      score: results.filter((row) => row.is_correct).length,
+      total: results.length,
+      percentage: Math.round(attempt.percentage * 100) / 100,
+      submitted_at: attempt.submitted_at,
+      results,
+    };
   }
 
   /** Without the right answers, as the real one. */
@@ -108,6 +129,7 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     difficulty: 3,
     source: 'EXISTING',
     error: null,
+    error_code: null,
     created_at: '2026-12-25T08:00:00Z',
     updated_at: '2026-12-25T08:01:00Z',
     num_questions: quiz.questions.length,
@@ -115,20 +137,40 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     questions: quiz.status === 'READY' ? quiz.questions.map(({ question_id, question_type, question_text, options, order }) => ({ question_id, question_type, question_text, options, order })) : [],
   });
 
+  /** One quiz in the list of all: no questions, but the open attempt and the last result. */
+  function mineOut(quiz: ServerQuiz) {
+    const rest = { ...quizOut(quiz), questions: undefined };
+    const open = openAttempt(quiz.quiz_id);
+    const done = state.attempts.filter((attempt) => attempt.quiz_id === quiz.quiz_id && attempt.status === 'SUBMITTED');
+    const last = done.length ? resultOf(done.at(-1)!) : null;
+    return {
+      ...rest,
+      attempts_count: done.length,
+      in_progress_attempt: open ? { attempt_id: open.attempt_id, answered_questions: open.answers.size, total_questions: quiz.questions.length, updated_at: '2026-12-25T09:05:00Z' } : null,
+      last_result: last && { attempt_id: last.attempt_id, score: last.score, total: last.total, percentage: last.percentage, submitted_at: last.submitted_at },
+    };
+  }
+  function mine(query: URLSearchParams): QuizReply {
+    const [page, size] = [Number(query.get('page') ?? 1), Number(query.get('page_size') ?? 20)];
+    if (!(page >= 1) || !(size >= 1 && size <= 50)) return refused('Invalid pagination');
+    const all = state.quizzes.map(mineOut).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    return ok({ count: all.length, page, page_size: size, quizzes: all.slice((page - 1) * size, page * size) });
+  }
+
   /** A new quiz is PENDING; `finish` ends it. */
-  function create(kind: string, body: Record<string, unknown>): QuizReply {
+  function create(kind: 'existing' | 'scope' | 'exam' | 'file', body: Record<string, unknown>): QuizReply {
     const lectures = body.lecture_ids as string[] | undefined;
     if (kind === 'scope' && !body.scope) return refused('lecture_id, course_id, and scope are required fields');
     if (kind === 'exam' && (body.selection_mode !== 'selected' || !lectures?.length || Number(body.num_questions) < lectures.length)) return refused('Invalid exam');
     state.created.push([kind, body]);
     const quiz: ServerQuiz = {
       quiz_id: quizId(500 + state.created.length),
-      lecture_id: kind === 'exam' ? null : String(body.lecture_id),
-      course_id: String(body.course_id),
+      lecture_id: body.lecture_id ? String(body.lecture_id) : null,
+      course_id: body.course_id ? String(body.course_id) : null,
       title: String(body.title),
       status: 'PENDING',
       questions: [],
-      source: kind === 'exam' ? 'EXAM' : kind === 'scope' ? 'SCOPE' : 'EXISTING',
+      source: ({ exam: 'EXAM', scope: 'SCOPE', existing: 'EXISTING', file: 'FILE' } as const)[kind],
       num_questions: Number(body.num_questions),
       created_at: new Date().toISOString(),
     };
@@ -137,15 +179,15 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
   }
 
   /** The answer to one request, or undefined when it is not one of these endpoints. */
-  function handle(method: string, path: string, body: Record<string, unknown> = {}): QuizReply | undefined {
+  function handle(method: string, url: string, body: Record<string, unknown> = {}): QuizReply | undefined {
+    const { pathname: path, searchParams } = new URL(url, 'http://quiz.test');
     const parts = path.split('/').filter(Boolean).slice(2); // after /api/quiz/
     const call = `${method} ${parts.map((part) => (/^[0-9a-f-]{36}$/.test(part) ? ':id' : part)).join('/')}`;
-    if (call === 'GET progress') {
-      const done = state.attempts.filter((attempt) => attempt.status === 'SUBMITTED');
-      const titleOf = (quiz: string) => state.quizzes.find((other) => other.quiz_id === quiz)?.title;
-      return ok({
-        score_trend: done.map((a) => ({ attempt_id: a.attempt_id, quiz_id: a.quiz_id, title: titleOf(a.quiz_id), submitted_at: a.submitted_at, percentage: Math.round(a.percentage * 100) / 100 })),
-      });
+    if (call === 'GET mine') return mine(searchParams);
+    if (call === 'GET attempts/:id/result') {
+      const attempt = state.attempts.find((other) => other.attempt_id === parts[1]);
+      if (!attempt) return missing('QuizAttempt');
+      return attempt.status === 'SUBMITTED' ? ok(resultOf(attempt)) : refused('Quiz attempt has not been submitted yet', 409);
     }
     if (call === 'GET attempts/in-progress') {
       return ok(
@@ -167,14 +209,13 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
       state.saved.push([String(body.question_id), answer]);
       return ok(progressOf(attempt));
     }
-    if (/^POST generate\/(existing|scope|exam)$/.test(call)) return create(parts[1], body);
-    if (call === 'GET lecture/:id') return ok(state.quizzes.filter((other) => other.lecture_id === parts[1]).map(quizOut));
+    if (/^POST generate\/(existing|scope|exam|file)$/.test(call)) return create(parts[1] as 'file', body);
     const quiz = state.quizzes.find((other) => other.quiz_id === parts[0]);
     if (!['GET :id', 'GET :id/status', 'DELETE :id', 'POST :id/attempts/start', 'POST :id/submit'].includes(call)) return undefined;
     if (!quiz) return missing('Quiz');
     if (call === 'POST :id/attempts/start') return start(quiz);
     if (call === 'POST :id/submit') return submit(quiz, body);
-    if (call === 'GET :id/status') return ok({ quiz_id: quiz.quiz_id, status: quiz.status, error: quiz.error ?? null });
+    if (call === 'GET :id/status') return ok({ quiz_id: quiz.quiz_id, status: quiz.status, error: null, error_code: quiz.status === 'FAILED' ? (quiz.error_code ?? 'generation_failed') : null });
     if (call === 'DELETE :id') {
       state.quizzes = state.quizzes.filter((other) => other !== quiz);
       state.attempts = state.attempts.filter((attempt) => attempt.quiz_id !== quiz.quiz_id);
@@ -188,20 +229,21 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     state,
     handle,
     /** The end of a quiz that was being prepared: ready with the questions of `like`, or failed. */
-    finish(quiz: string, like: ServerQuiz | null, error = 'LLM failed to generate valid questions matching the requested schema.') {
+    finish(quiz: string, like: ServerQuiz | null, error_code = 'generation_failed') {
       const own = state.quizzes.find((other) => other.quiz_id === quiz);
-      if (own) Object.assign(own, like ? { status: 'READY', questions: like.questions } : { status: 'FAILED', error });
+      if (own) Object.assign(own, like ? { status: 'READY', questions: like.questions } : { status: 'FAILED', error_code });
     },
-    /** An attempt that exists already, with the first `answers` in the quiz's order ('right' | 'wrong' | a text). */
-    attempt(quiz: ServerQuiz, answers: string[], submitted = false): string {
+    /** An attempt that exists already, with the first `answers` in the quiz's order ('right' | 'wrong' | a text | null for none). */
+    attempt(quiz: ServerQuiz, answers: Array<string | null>, submitted = false): string {
       start(quiz);
       const attempt = openAttempt(quiz.quiz_id)!;
       answers.forEach((answer, i) => {
+        if (answer === null) return;
         const question = quiz.questions[i];
         const other = question.question_type === 'TRUE_FALSE' ? (question.correct_answer === 'True' ? 'False' : 'True') : question.options.find((option) => option !== question.correct_answer)!;
         attempt.answers.set(question.question_id, answer === 'right' ? question.correct_answer : answer === 'wrong' ? other : answer);
       });
-      if (submitted) submit(quiz, {});
+      if (submitted) submit(quiz, { attempt_id: attempt.attempt_id });
       return attempt.attempt_id;
     },
   };

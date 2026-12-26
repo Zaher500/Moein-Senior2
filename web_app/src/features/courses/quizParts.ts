@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
+import { hiddenIds, watchDeletes } from '../../shared/undo/deleteQueue';
 import { useToast } from '../../shared/ui/Toast';
-import { useCurrentUser } from '../auth/guards';
-import type { QuizFormStart, QuizLecture } from '../quizzes/CreateQuizDialog';
+import type { QuizFormStart, QuizLecture } from '../quizzes/CreateQuizForm';
+import { canQuiz } from '../quizzes/fileTypes';
 import type { QuizFormState } from '../quizzes/PreparingPage';
 import type { QuizRow } from '../quizzes/quizLists';
 import type { CourseLecture } from './api';
@@ -14,18 +15,21 @@ import { fileKind } from './lectureFiles';
 // Quizzes on the lecture and course pages. The form's code comes when it is about to be opened, and the
 // lists after the page itself: when they cannot come the page stays as it is.
 
-type Parts = typeof import('../quizzes/quizzesChunk');
-let parts: Parts | null = null;
-const loadParts = async () => (parts ??= await import('../quizzes/quizzesChunk'));
-export const preloadQuizzes = () => void loadParts().catch(() => {});
+export type QuizParts = typeof import('../quizzes/quizzesChunk');
+let parts: QuizParts | null = null;
+export const loadQuizParts = async () => (parts ??= await import('../quizzes/quizzesChunk'));
+type Forms = Awaited<ReturnType<QuizParts['loadForms']>>;
+let forms: Forms | null = null;
+const loadForms = async () => (forms ??= await (await loadQuizParts()).loadForms());
+export const preloadQuizzes = () => void loadForms().catch(() => {});
 
 /** Null until it is loaded. */
-export function useQuizParts(wanted: boolean): Parts | null {
-  const [loaded, setLoaded] = useState(parts);
+function useForms(wanted: boolean): Forms | null {
+  const [loaded, setLoaded] = useState(forms);
   useEffect(() => {
     if (!wanted || loaded) return;
     let here = true;
-    loadParts().then(
+    loadForms().then(
       (all) => here && setLoaded(all),
       () => {}, // the next visit
     );
@@ -39,7 +43,7 @@ export function useQuizParts(wanted: boolean): Parts | null {
 /** Can a quiz be made from this lecture? If not, why. */
 export function quizReason(lecture: Pick<CourseLecture, 'filename' | 'has_file' | 'file_exists'>): QuizLecture['reason'] {
   if (!lecture.has_file || !lecture.file_exists) return 'noFile';
-  return ['pdf', 'docx'].includes(fileKind(lecture.filename)) ? undefined : 'fileType';
+  return canQuiz(fileKind(lecture.filename)) ? undefined : 'fileType';
 }
 
 /** The form asked for by the page of a quiz ("Change the choices"). Used once: Back does not open it again. */
@@ -59,12 +63,12 @@ export function useQuizForm(given: QuizFormStart | undefined) {
   const { t } = useTranslation();
   const toast = useToast();
   const [start, setStart] = useState<QuizFormStart | null>(given ?? null);
-  const loaded = useQuizParts(!!start);
+  const loaded = useForms(!!start);
   const [opening, setOpening] = useState(false);
   const open = async () => {
     setOpening(true);
     try {
-      await loadParts();
+      await loadForms();
       setStart({});
     } catch {
       toast.show({ tone: 'error', message: t('lecture.quiz.openFailed') });
@@ -79,9 +83,6 @@ const HOUR_MS = 3_600_000;
 
 /** `courseId`: the quizzes from several lectures of it. Quiet: while loading, or without an answer, there are simply none. */
 export function useQuizRows(target: { lectureId: string } | { courseId: string }, enabled: boolean) {
-  const { user } = useCurrentUser();
-  const ofLecture = 'lectureId' in target;
-  const id = ofLecture ? target.lectureId : target.courseId;
   // Only once the page itself is on the screen: the list must not slow it down.
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
@@ -95,16 +96,19 @@ export function useQuizRows(target: { lectureId: string } | { courseId: string }
       clearTimeout(timer);
     };
   }, [enabled, drawn]);
+  const lectureId = 'lectureId' in target ? target.lectureId : null;
+  const courseId = 'courseId' in target ? target.courseId : null;
+  // All of the student's quizzes, once for every page that shows some of them.
   const query = useQuery({
-    queryKey: ofLecture ? queryKeys.quizzes.ofLecture(id) : queryKeys.quizzes.ofCourse(id),
-    queryFn: async ({ signal }) => {
-      const lists = await import('../quizzes/quizLists');
-      return ofLecture ? lists.loadLectureQuizzes(user.user_id, id, signal) : lists.loadCourseQuizzes(user.user_id, id, signal);
-    },
+    queryKey: queryKeys.quizzes.rows(),
+    queryFn: async ({ signal }) => (await import('../quizzes/quizLists')).loadAllRows(signal),
+    select: useCallback((rows: QuizRow[]) => rows.filter((row) => (lectureId ? row.lectureId === lectureId : row.source === 'EXAM' && row.courseId === courseId)), [lectureId, courseId]),
     enabled: enabled && drawn,
     staleTime: 0, // a quiz may have been answered since
     retry: 1,
-    refetchInterval: ({ state }) => (state.data?.some((row: QuizRow) => row.state.kind === 'preparing' && Date.now() - Date.parse(row.createdAt ?? '') < HOUR_MS) ? CHECK_MS : false),
+    refetchInterval: ({ state }) => (state.data?.some((row) => row.state.kind === 'preparing' && Date.now() - Date.parse(row.createdAt ?? '') < HOUR_MS) ? CHECK_MS : false),
   });
-  return { rows: query.data ?? [] };
+  // Those that wait for their delete are not shown.
+  const hidden = useSyncExternalStore(watchDeletes, hiddenIds);
+  return { rows: (query.data ?? []).filter((row) => !hidden.includes(row.quizId)) };
 }

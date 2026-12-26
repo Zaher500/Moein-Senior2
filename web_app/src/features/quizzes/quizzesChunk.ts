@@ -2,10 +2,11 @@
 // chunk (quizzesChunk-*.js), which .size-limit.json measures on its own.
 import './quizzesI18n';
 
-export { CreateQuizDialog } from './CreateQuizDialog';
+export { DeleteQuizDialog } from './DeleteQuizDialog';
 export { LogoutWithUnsaved } from './LogoutWithUnsaved';
 export { QuizPage } from './QuizPage';
 export { QuizWatch } from './QuizWatch';
+export { loadForms, QuizzesPage } from './QuizzesPage';
 export { ResultPage } from './ResultPage';
 
 // Not used by these pages yet (the list of quizzes will delete with Undo). With them here, all three areas share
@@ -15,3 +16,5 @@ export { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 export { createDeleteQueue } from '../../shared/undo/deleteQueue';
 export { useUndoDelete } from '../../shared/undo/useUndoDelete';
 export { useMutation } from '@tanstack/react-query';
+export { FileDrop } from '../../shared/ui/FileDrop';
+export { TextField } from '../../shared/ui/TextField';

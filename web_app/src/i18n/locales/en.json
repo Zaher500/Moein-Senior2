@@ -327,7 +327,7 @@
     "askLater": "Ask Moein about it when it’s ready.",
     "quiz": {
       "action": "Quiz me on it",
-      "fileType": "Quizzes work with PDF and Word files only.",
+      "fileType": "Quizzes work with {{types}} files only.",
       "noFile": "No quiz can be made: the lecture's file is missing.",
       "openFailed": "We couldn't open the window. Check your connection and try again."
     },

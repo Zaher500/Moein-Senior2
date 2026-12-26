@@ -21,6 +21,7 @@ const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey }
 const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
   '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
+  '/quizzes': async () => ({ Component: (await quizzesChunk()).QuizzesPage }),
 };
 
 // One route with and without a conversation: the page stays mounted when moving between them.
@@ -124,8 +125,8 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  const router = createBrowserRouter(routes);
   listenForBack();
+  const router = createBrowserRouter(routes);
   trackInAppNavigation(router);
   return router;
 }

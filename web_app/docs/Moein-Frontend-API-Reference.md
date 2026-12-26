@@ -1,6 +1,6 @@
 # Moein — Backend API Reference for the Frontend
 
-Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Read-only audit: nothing was changed.
+Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Section 8 (quizzes) and the file checks in section 2 were read again at `56582f9` (PR #44 and #45), 26 Dec 2026. Read-only audit: nothing was changed.
 Purpose: the frontend (web app = Zaher, mobile = Othman) talks **only to the API Gateway**. This doc lists every gateway route, its input, output, errors and the async flows behind it. Re-check against the repo if a service changes after this date.
 
 ---
@@ -41,6 +41,10 @@ Cross-service flows the UI depends on:
   - `503 {"error":"Cannot connect to service"}`: the service is down, **or** the connection dropped before it answered. The two look the same, so the request may have been handled.
   - `500 {"error":"Gateway error: …"}`: the 60 s ran out (`Gateway error: HTTPConnectionPool(host='127.0.0.1', port=8004): Read timed out. (read timeout=60)`) or another forwarding error. The service may still be working.
 - **A service that crashes also answers 500, but it has finished.** The gateway passes its answer on unchanged: Django's error **page**, `text/html; charset=utf-8`, not JSON. With `DEBUG` on it is a debug page of about 115 kB with details of the code and settings; with `DEBUG` off it is a 145-character "Server Error (500)" page. Tell the two 500s apart by the text `Gateway error`, not by the status.
+- **Uploaded files are checked first** (PR #45): `/api/quiz/generate/file/`, lecture upload, chat attachments and `/stt/upload`. After the token check: the form and the file itself, then a virus scan, and only then the 60 s of the service begin. A refusal is `{"error", "reason"}`:
+  - 400 `INVALID_MULTIPART` · `FILE_REQUIRED` · `INVALID_FILE_COUNT` · `INVALID_FILE_FIELD` · `EMPTY_FILE`; 413 `FILE_TOO_LARGE`; 415 `INVALID_FILE_TYPE` (also when the content is not what the extension says). A quiz file: `.pdf` or `.docx`, up to 20 MB.
+  - 422 `MALICIOUS_FILE` · `SUSPICIOUS_FILE`; 504 `ANTIVIRUS_TIMEOUT`; 503 `ANTIVIRUS_UNAVAILABLE`.
+  - A scan always takes at least 25 s and can take more than a minute, so the client must wait about 3 minutes in all. Without `VIRUSTOTAL_API_KEY` in the gateway every upload is refused with 503. The files go to VirusTotal, a service outside Moein.
 - **Timeout 60 s** per request. No streaming / websockets / SSE anywhere — chat answers arrive in one response.
 - Bodies: JSON is re-sent as JSON; `multipart/form-data` is re-sent with `request.POST.dict()` + one file per field name (repeated keys collapse to one value).
 - Response headers passed back: **only Content-Type and Content-Disposition** (so `Retry-After` is lost — ChatBot puts `retry_after_seconds` in the body).
@@ -203,56 +207,63 @@ Flow: upload → poll status until `completed` (show `cleaned_transcript`) → s
 
 ## 8. Quiz Generator (`/api/quiz/...`)
 
-All responses: `{"success", "message", "data"}`. Questions: MCQ (4 options) or TRUE_FALSE; `question_mode`: `mcq|true_false|mixed` (default mixed); `num_questions` positive int (default 5, **no upper limit**); difficulty 1–5 set automatically from the student's last attempt (adaptive). A missing quiz or attempt answers 404 with DRF's `{"detail"}` instead.
+All responses: `{"success", "message", "data"}`. Questions: MCQ (4 options) or TRUE_FALSE; `question_mode`: `mcq|true_false|mixed` (default mixed); `num_questions` positive int (default 5, **no upper limit**); difficulty 1–5 set automatically from the student's last attempt (adaptive). A missing quiz or attempt, **or one of another student**, answers 404 with DRF's `{"detail"}` instead.
+
+`error_code` says why something failed: `generation_failed` · `no_text_found` · `timed_out` · `unsupported_file` · `extraction_failed` · `course_unavailable` · `queue_unavailable`. It is a field of a FAILED quiz (null otherwise), and in a refused creation it is in `data.error_code`. Some 400s have none (for example an exam lecture without a file).
 
 Generation (all async → 202 `data:{quiz_id, status:"PENDING", difficulty}`):
 - POST `/api/quiz/generate/existing/` `{lecture_id, course_id, num_questions?, title?, question_mode?}` — from an uploaded lecture.
 - POST `/api/quiz/generate/scope/` `{lecture_id, course_id, scope (topic text), num_questions?, title?, question_mode?}`.
-- POST `/api/quiz/generate/file/` multipart `file` (.pdf/.docx), `lecture_id?`, `course_id?`, `num_questions?`, `title?`, `question_mode?`.
+- POST `/api/quiz/generate/file/` multipart `file` (.pdf/.docx, up to 20 MB), `lecture_id?`, `course_id?`, `num_questions?`, `title?`, `question_mode?`. The gateway checks the file first (section 2).
 - POST `/api/quiz/generate/exam/` `{course_id, selection_mode: "selected"|"entire_course", lecture_ids? (selected only, unique), num_questions ≥ number of lectures, question_mode?, title?}`; all chosen lectures must have files; 502 if Course can't be reached.
 
 What generation really does (read in the code; items marked ✓ were also run against the real views on an in-memory database, 2026-12-25):
-- **PowerPoint lectures don't work**, although Course accepts them: Quiz reads PDF and DOCX only. A lecture or topic quiz answers 500; an exam answers 502 and leaves a FAILED quiz, so one PowerPoint lecture fails a whole `entire_course` exam. Scanned PDFs have no text here (no OCR) → FAILED.
-- **Timeouts.** The file is fetched and read *before* the 202 (the fetch from Course has no time limit; an exam allows up to 5 + 60 s for each lecture). After 60 s the gateway answers 500 `Gateway error: …`, but Quiz goes on and may still create the quiz (and pay for it), and its id is lost. Use a client timeout of about 75 s, not the default 20 s.
+- **PowerPoint lectures don't work**, although Course accepts them: Quiz reads PDF and DOCX only (`unsupported_file`). One PowerPoint lecture fails a whole `entire_course` exam. Scanned PDFs have no text here (no OCR) → `no_text_found`.
+- **Timeouts.** The file is fetched and read *before* the 202 (up to 5 + 60 s for each lecture, one after the other in an exam). After 60 s the gateway answers 500 `Gateway error: …`, but Quiz goes on and may still create the quiz (and pay for it). Use a client timeout of about 75 s, then look in `mine/` for a newer quiz.
+- **A refused creation can leave a FAILED quiz** in the student's list (the queue is down, or an exam could not be prepared); the refusal does not give its id.
 - **Count.** Lecture, topic and file quizzes may have fewer or more questions than asked; `num_questions` keeps the requested number, so show `questions.length`. An exam needs the exact number for every lecture, or all of it is FAILED.
 - **Options.** A `|` inside an option usually makes the question disappear (it no longer splits into 4). Blank ✓ and repeated options can get through: hide blank ones, and don't use the text as a key. Answers are stored in 255 characters.
 - **Topic (`scope`)** is not searched for by code: the model gets the whole lecture and is told to return `[]` when the topic isn't in it, and the quiz is then FAILED. How a different wording or an Arabic topic does depends on the model (not tested live).
 - **Title.** Send your own (at most 255 characters): the default is the English "Generated Quiz".
-- `error`, and `message` on some create errors, hold raw exception text: never show them.
+- `error` and `message` are English texts for developers: use `error_code`, never show them.
 
 Poll & read:
-- GET `/api/quiz/<quiz_id>/status/` → `data:{quiz_id, status: PENDING|PROCESSING|READY|FAILED, error}`.
-  - **PENDING** can be a long wait: one worker takes one quiz at a time, and with the worker off the job stays in the queue until it is back.
-  - **PROCESSING can be stuck forever**: when the worker dies in the middle, the redelivered job is skipped because the quiz is no longer PENDING. Nothing marks it FAILED. A normal one can take minutes (the model client waits up to 10 min and retries twice by default).
-- GET `/api/quiz/<quiz_id>/` → `data:{quiz_id, lecture_id, course_id, student_id, title, source: FILE|EXISTING|SCOPE|EXAM, status, error, num_questions, difficulty, created_at, updated_at, questions:[{question_id, question_type, question_text, options:[…], order}]}` (no answers).
+- GET `/api/quiz/mine/?page=1&page_size=20` → `data:{count, page, page_size, quizzes:[{quiz_id, title, source, lecture_id, course_id, status, error, error_code, num_questions, difficulty, created_at, updated_at, attempts_count, in_progress_attempt: {attempt_id, answered_questions, total_questions, updated_at} | null, last_result: {attempt_id, score, total, percentage, submitted_at} | null}]}`. All of the student's quizzes in every status, newest first.
+  - `page_size` 1 to 50 (default 20), otherwise 400. A page past the end is an empty list. `attempts_count` counts submitted attempts only.
+  - `num_questions` is the number that was asked for. The real one is only known from `total_questions` or `total`.
+  - An exam's lectures and the topic of a topic quiz are not in it (only the title).
+- GET `/api/quiz/<quiz_id>/status/` → `data:{quiz_id, status: PENDING|PROCESSING|READY|FAILED, error, error_code}`.
+  - **PENDING** can be a long wait: one worker takes one quiz at a time, and with the worker off the job stays in the queue until it is back. Nothing ends it.
+  - **PROCESSING** ends: the worker reports every 15 s, and a quiz without a sign for 120 s is marked FAILED `timed_out` (checked every 30 s, and whenever quizzes are read). One model call may take up to 180 s and is not repeated.
+- GET `/api/quiz/<quiz_id>/` → `data:{quiz_id, lecture_id, course_id, student_id, title, source: FILE|EXISTING|SCOPE|EXAM, status, error, error_code, num_questions, difficulty, created_at, updated_at, questions:[{question_id, question_type, question_text, options:[…], order}]}` (no answers).
 - DELETE `/api/quiz/<quiz_id>/` → 204. Its attempts go too, so its scores leave the progress data. With MongoDB down it can take about 30 s. (Deleting a *lecture* keeps its quizzes.)
-- GET `/api/quiz/lecture/<lecture_id>/` → `data:[quiz…]` (all quizzes of the lecture, with their questions, in no fixed order and without attempt state).
+- GET `/api/quiz/lecture/<lecture_id>/` → `data:[quiz…]` (the student's quizzes of the lecture, with their questions, in no fixed order and without attempt state; the web app uses `mine/` instead).
 
 Taking a quiz:
 - POST `/api/quiz/<quiz_id>/attempts/start/` → 201 new / 200 resumed; `data:{attempt_id, quiz_id, status, answered_questions, total_questions, progress_percentage, started_at, updated_at, answers:[{question_id, selected_answer}]}`; 400 if quiz not READY. ✓ A quiz that was started appears in `in-progress` with 0 answers. ✓ After a submit, start makes a new attempt with the same questions.
 - PUT `/api/quiz/attempts/<attempt_id>/answer/` `{question_id, selected_answer}` → same progress data (autosave per question). MCQ: send the full option text. TRUE_FALSE: `options` is `[]` → the UI draws its own buttons and sends `"True"` / `"False"`. A blank answer is refused (400), so an answer can be changed but not cleared.
 - GET `/api/quiz/attempts/in-progress/` → `data:[{attempt_id, quiz_id, title, lecture_id, course_id, status, answered_questions, total_questions, progress_percentage, started_at, updated_at}]` (for "continue quiz").
-- POST `/api/quiz/<quiz_id>/submit/` `{answers?: [{question_id, selected_answer}]}` (optional; saved answers are used) → 201 `data:{attempt_id, score, total, percentage, results:[{question_id, question_text, selected_answer, correct_answer, is_correct, explanation}]}`. Grading = case-insensitive text match.
-  - Skipped questions are **missing from `results`**, and a submit with no answers at all is a 400. ✓ Sending `{question_id, selected_answer: ""}` for them in the submit brings them back with the right answer and explanation (and makes an all-blank submit work, 0%). They then count as incorrect, not unanswered, in `review-topics`.
-  - A blank overwrites an answer saved before it: send blanks only for questions the server has no answer for.
-  - The results come **only in this response**. Later only title, date and percentage can be read (`score_trend`).
+- POST `/api/quiz/<quiz_id>/submit/` `{attempt_id?, answers?: [{question_id, selected_answer}]}` → 201 with the result below. **Always send `attempt_id`**: repeating it returns the saved result with 200 and changes nothing. 404 if the attempt is not the student's; 400 with no answers at all.
+- GET `/api/quiz/attempts/<attempt_id>/result/` → the same result, at any time, on any device. 409 when it is not submitted yet, 404 when it is not the student's.
+- The result: `data:{attempt_id, quiz_id, title, score, total, percentage, submitted_at, results:[{question_id, question_type, question_text, options:[…], selected_answer | null, correct_answer, is_correct, explanation, order}]}`. All questions are in it, in order. `selected_answer` is null when nothing was saved: show "not answered", not "wrong". `options` are as stored here (the quiz itself trims them), so compare trimmed.
+  - Grading is a case-insensitive text match. Unanswered questions count as not right.
 
 What is safe to repeat (after a lost answer, or a double click):
 
 | Call | Repeat? |
 |---|---|
-| `generate/*` | **No**: another quiz, another cost |
+| `generate/*` | **No**: another quiz, another cost. After a lost answer, look in `mine/` first |
 | `attempts/start/` | Yes ✓: the same attempt (201, then 200) |
 | `attempts/<id>/answer/` | Yes, but the last one to *arrive* wins (no version): send one at a time, the latest value only |
-| `submit/` without `answers` | Yes ✓: the second one is a 400, still one attempt |
-| `submit/` with `answers` (blanks too) | **No** ✓: a second attempt with a wrong score. Check that the attempt is still in `in-progress` first |
+| `submit/` with `attempt_id` | Yes: the saved result, 200 |
+| `submit/` without `attempt_id` | **No**: it takes whatever attempt is open |
 | `DELETE` | Yes: 404 means it is gone |
 
 Analytics:
 - GET `/api/quiz/progress/` → `data:{overview:{total_attempts, unique_quizzes_completed, average_score, best_score, latest_score, total_questions, correct_answers, accuracy}, score_trend:[{attempt_id, quiz_id, title, submitted_at, percentage}], lecture_performance:[{lecture_id, attempts, average_score}], difficulty_progression:[{attempt_id, quiz_id, submitted_at, difficulty, percentage}]}`.
 - GET `/api/quiz/review-topics/` → `data:{overview:{total_analyzed_attempts, unclassified_questions, …}, topic_performance:[{topic, scope_type: course|lecture|quiz, scope_id, total_questions, correct_answers, incorrect_answers, unanswered_questions, ungraded_answers, evaluated_questions, accuracy, error_rate, priority: HIGH|MEDIUM|LOW|INSUFFICIENT_DATA}], review_topics:[same, only topics with errors]}`.
 
-Gaps: no "list all my quizzes" or "past attempts / review a submitted attempt" endpoint; quiz detail/status/by-lecture/delete, and start and submit, have **no student ownership check**; no notification when a quiz is ready.
+Gaps: no list of the past attempts of one quiz (only the last result, or `score_trend`); no notification when a quiz is ready; migration `0009_quiz_processing_lease` must be applied before this version runs.
 
 ---
 
@@ -293,12 +304,13 @@ Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
 
 ## 12. Known backend issues relevant to the frontend (not fixed)
 
-- Ownership gaps: Quiz detail/status/by-lecture/delete, Summarizer direct routes, Course `/api/lectures/<id>/file/` — any logged-in user with an id can read others' data.
+- Ownership gaps: Summarizer direct routes, Course `/api/lectures/<id>/file/` — any logged-in user with an id can read others' data.
 - Stale gateway routes: `/api/register-initiate/` (public but Account has no such route — use `/api/signup/`), `/api/chat/lectures/ingest`, `/api/generate/existing` (Course, broken).
 - Course `file_url` in the lectures list is absolute with the ngrok gateway URL; in lecture detail it's relative → build URLs from the `/api/media/…` path only.
 - Course asks the Summarizer for readiness and summaries at a hard-coded ngrok URL (`SUMMARIZATION_SERVICE['base_url']`); only the text POST follows `SUMMARIZER_SERVICE_URL`.
 - Summarizer failures never set FAILED in Course (lecture stays PROCESSING).
 - Hard-coded secrets and ngrok URLs in settings (security card pending).
+- The virus scan in the gateway (section 2) also holds up lecture uploads and chat attachments, whose pages in the web app don't know its refusals and its waiting time yet.
 - Notifications in memory; no timestamps.
 - Student username change doesn't refresh the JWT `username` (X-Username stays old until re-login).
 - The junior-year report PDF in the repo root describes the old system; not a source for current APIs.

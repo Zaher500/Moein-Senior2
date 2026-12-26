@@ -3,17 +3,18 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router';
 import { isApiError } from '../../shared/api/errors';
 import { queryKeys } from '../../shared/api/queryClient';
-import { useCurrentUser } from '../auth/guards';
-import { submitQuiz, type Quiz } from './api';
-import { keepResult, resultOf } from './attemptResult';
+import { submitQuiz } from './api';
+import { resultOf } from './attemptResult';
+import { resultQuery } from './queries';
+import { useFrom, type FromState } from './QuizFrame';
 import { attemptStore, isAttemptOpen, type AttemptState } from './attemptStore';
 
 /** What the result page is told by whoever opens it. */
-export interface ResultState {
+export interface ResultState extends FromState {
   /** Just submitted here: the score may move in. */
   fresh?: true;
-  /** Submitted, but not seen here: its answer was lost, or it happened in another tab or on another device. */
-  notice?: 'lost' | 'elsewhere';
+  /** Submitted (or deleted) in another tab or on another device. */
+  notice?: 'elsewhere';
 }
 
 export const resultPath = (quizId: string, attemptId: string) => `/quizzes/${quizId}/results/${attemptId}`;
@@ -26,55 +27,62 @@ export type SubmitStep =
   | 'unsaved'
   | 'confirm'
   | 'submitting'
-  /** No answer, and the attempt is still open. */
-  | 'notReceived'
-  /** No answer, and the server cannot say what happened. */
-  | 'unknown';
+  /** No answer, several times. */
+  | 'failed';
+
+/** Without an answer it is sent again: the server submits an attempt once, and then answers with its result. */
+const REPEAT_AFTER_MS = [1_000, 3_000];
 
 /** Submitting an attempt whose questions are all answered. */
-export function useSubmitQuiz(quiz: Quiz, attempt: AttemptState) {
+export function useSubmitQuiz(attempt: AttemptState) {
   const { attemptId, quizId, closed } = attempt;
-  const { user } = useCurrentUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<SubmitStep>(null);
-  /** An earlier submit got no answer: if it turns out to be submitted, it was that one. */
-  const sent = useRef(false);
+  const from = useFrom();
   const finished = useRef(false);
 
   const showResult = (state: ResultState) => {
     if (finished.current) return;
     finished.current = true;
     attemptStore.close(attemptId);
-    void navigate(resultPath(quizId, attemptId), { replace: true, state });
+    void navigate(resultPath(quizId, attemptId), { replace: true, state: { ...state, ...from } });
   };
 
   const ask = async () => {
     setStep('saving');
     const saved = await attemptStore.flush(attemptId);
+    // Submitted or deleted elsewhere: the result page opens, and there is nothing to ask.
+    if (!saved && attemptStore.get(attemptId)?.closed) return setStep(null);
     setStep(saved ? 'confirm' : 'unsaved');
   };
 
   const submit = async () => {
     setStep('submitting');
-    try {
-      const result = resultOf(quiz, await submitQuiz(quizId));
-      keepResult(user.user_id, result);
-      queryClient.setQueryData(queryKeys.quizzes.result(attemptId), result);
-      showResult({ fresh: true });
-    } catch (error) {
-      if (isApiError(error) && error.status === 401) return; // the session is over
-      if (!isApiError(error) || error.status === 0 || error.status >= 500) sent.current = true;
-      const open = await isAttemptOpen(attemptId);
-      if (open === false) showResult({ notice: sent.current ? 'lost' : 'elsewhere' });
-      else setStep(open ? 'notReceived' : 'unknown');
+    for (let tries = 0; ; tries++) {
+      try {
+        queryClient.setQueryData(queryKeys.quizzes.result(attemptId), resultOf(await submitQuiz(quizId, attemptId)));
+        void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.lists() });
+        return showResult({ fresh: true });
+      } catch (error) {
+        const status = isApiError(error) ? error.status : 400;
+        if (status === 401) return; // the session is over
+        if (status === 404) return showResult({ notice: 'elsewhere' }); // deleted: the result page says so
+        const lost = status === 0 || status >= 500;
+        if (!lost || tries >= REPEAT_AFTER_MS.length) return setStep('failed');
+        await new Promise((resolve) => setTimeout(resolve, REPEAT_AFTER_MS[tries]));
+      }
     }
   };
 
   // Submitted in another tab or on another device: found while saving, or on coming back to this tab.
-  const onClosed = useEffectEvent(() => showResult({ notice: sent.current ? 'lost' : 'elsewhere' }));
+  // Its result is loaded first, so the page changes once.
+  const onClosed = useEffectEvent(async () => {
+    await queryClient.prefetchQuery(resultQuery(attemptId));
+    showResult({ notice: 'elsewhere' });
+  });
   useEffect(() => {
-    if (closed && step !== 'submitting') onClosed();
+    if (closed && step !== 'submitting') void onClosed();
   }, [closed, step]);
   useEffect(() => {
     const check = async () => {

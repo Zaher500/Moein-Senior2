@@ -8,25 +8,26 @@ import { DONT_KNOW, TRUE } from './choices';
 import { CARD_CLASS, Heading } from './QuizFrame';
 import { QuizText } from './QuizText';
 
-type Outcome = 'right' | 'wrong' | 'dontKnow';
-const outcomeOf = (item: ReviewItem): Outcome => (item.isCorrect ? 'right' : item.dontKnow ? 'dontKnow' : 'wrong');
+type Outcome = ReviewItem['outcome'];
 
 const CHIP: Record<Outcome, { icon: IconName; className: string }> = {
   right: { icon: 'checkCircle', className: 'bg-success-container text-on-success-container' },
   wrong: { icon: 'close', className: 'bg-error-container text-on-error-container' },
   dontKnow: { icon: 'quiz', className: 'bg-surface-container-high text-on-surface' },
+  unanswered: { icon: 'info', className: 'bg-surface-container-high text-on-surface' },
 };
 
 /** Every question of the attempt with its answer and the explanation, and what to show of them. */
 export function ReviewList({ items }: { items: ReviewItem[] }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<'all' | 'wrong' | 'dontKnow'>('all');
-  const numbered = items.map((item, i) => ({ item, number: i + 1, outcome: outcomeOf(item) }));
+  const [filter, setFilter] = useState<'all' | 'wrong' | 'dontKnow' | 'unanswered'>('all');
+  const numbered = items.map((item, i) => ({ item, number: i + 1, outcome: item.outcome }));
   const count = (outcome: Outcome) => numbered.filter((row) => row.outcome === outcome).length;
   const options = [
     { value: 'all' as const, label: t('quiz.result.filterAll', { count: items.length }), count: items.length },
     { value: 'wrong' as const, label: t('quiz.result.filterWrong', { count: count('wrong') }), count: count('wrong') },
     { value: 'dontKnow' as const, label: t('quiz.result.filterDontKnow', { count: count('dontKnow') }), count: count('dontKnow') },
+    { value: 'unanswered' as const, label: t('quiz.result.filterUnanswered', { count: count('unanswered') }), count: count('unanswered') },
   ].filter((option) => option.count > 0);
   const shown = numbered.filter((row) => filter === 'all' || row.outcome === filter);
   return (
@@ -45,9 +46,9 @@ export function ReviewList({ items }: { items: ReviewItem[] }) {
                 {t(`quiz.result.${outcome}`)}
               </span>
             </div>
-            <QuizText className="text-body-lg font-semibold text-on-surface">{item.text}</QuizText>
+            <QuizText className="font-headline text-body-lg font-semibold text-on-surface">{item.text}</QuizText>
             <dl className="flex flex-col gap-2">
-              {outcome !== 'dontKnow' && <Answer item={item} answer={item.selected} label={t('quiz.result.yourAnswer')} className={outcome === 'right' ? 'border-success' : 'border-error'} />}
+              {outcome !== 'dontKnow' && item.selected !== null && <Answer item={item} answer={item.selected} label={t('quiz.result.yourAnswer')} className={outcome === 'right' ? 'border-success' : 'border-error'} />}
               {outcome !== 'right' && <Answer item={item} answer={item.correct} label={t('quiz.result.correctAnswer')} className="border-success" />}
             </dl>
             {item.explanation && (

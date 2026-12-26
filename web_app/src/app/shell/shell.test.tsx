@@ -40,15 +40,15 @@ describe('app shell', () => {
     const user = userEvent.setup();
     const { router } = await renderShell('/');
     const nav = screen.getByRole('navigation', { name: t('nav.label') });
-    await user.click(within(nav).getByRole('link', { name: t('nav.quizzes') }));
+    await user.click(within(nav).getByRole('link', { name: t('nav.progress') }));
 
-    const heading = await pageHeading('nav.quizzes');
-    expect(router.state.location.pathname).toBe('/quizzes');
+    const heading = await pageHeading('nav.progress');
+    expect(router.state.location.pathname).toBe('/progress');
     expect(screen.getByRole('heading', { level: 2, name: t('comingSoon.title') })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: t('nav.quizzes') })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: t('nav.progress') })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: t('nav.home') })).not.toHaveAttribute('aria-current');
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(document.title).toBe(`${t('nav.quizzes')} | ${t('app.name')}`);
+    expect(document.title).toBe(`${t('nav.progress')} | ${t('app.name')}`);
   });
 
   it('the skip link moves focus to the main content', async () => {

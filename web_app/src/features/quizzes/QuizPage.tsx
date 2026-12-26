@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -18,16 +18,18 @@ import { Skeleton } from '../../shared/ui/Skeleton';
 import { useCurrentUser } from '../auth/guards';
 import { startAttempt, type InProgressAttempt, type Quiz } from './api';
 import { attemptStore, isAttemptOpen, sendUnsavedAnswers } from './attemptStore';
-import { readUnsaved, unsavedAttempts } from './deviceStorage';
+import { forgetWaiting, readUnsaved, unsavedAttempts } from './deviceStorage';
 import { useInProgress, useQuiz } from './queries';
 import { FailedPage, PreparingPage, useReplaceQuiz } from './PreparingPage';
-import { CARD_CLASS, OriginLink, QUIZ_PAGE_CLASS, QuizNotice } from './QuizFrame';
+import { DeletingQuiz } from './DeletingQuiz';
+import { quizDeletes } from './quizDeletes';
+import { CARD_CLASS, OriginLink, QUIZ_PAGE_CLASS, QuizNotice, useFrom, type FromState } from './QuizFrame';
 import { TakeQuiz } from './TakeQuiz';
 import { resultPath, type ResultState } from './useSubmitQuiz';
-import { settleReady, viewQuiz } from './watchQuizzes';
+import { viewQuiz } from './watchQuizzes';
 
 /** What the result page passes on after "Take it again": the attempt it has just started. */
-export interface QuizPageState {
+export interface QuizPageState extends FromState {
   attemptId?: string;
 }
 
@@ -65,22 +67,16 @@ function QuizPageContent({ quizId }: { quizId: string }) {
   // Open here: no message elsewhere in the app says that it is ready.
   useEffect(() => viewQuiz(quizId), [quizId]);
   const status = quiz.data?.status;
-  /** The quiet start of a quiz this browser waited for (settleReady). "Start" waits for it, so there is one attempt. */
-  const settling = useRef<Promise<unknown>>(undefined);
   useEffect(() => {
-    if (status !== 'READY') return;
-    settling.current = settleReady(user.user_id, quizId).then(
-      (started) => {
-        if (started) void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.inProgress() });
-      },
-      () => {}, // looked at again when the app is opened
-    );
-  }, [status, user.user_id, quizId, queryClient]);
-
+    if (status === 'READY' || status === 'FAILED') forgetWaiting(user.user_id, quizId);
+  }, [status, user.user_id, quizId]);
+  const deleting = useSyncExternalStore(quizDeletes.subscribe, quizDeletes.getSnapshot).get(quizId);
+  const from = useFrom();
+  if (deleting) return <DeletingQuiz item={deleting} />;
   if (!valid || (isApiError(quiz.error) && quiz.error.status === 404)) {
     return <QuizNotice icon="searchOff" title={t('quiz.notFound.title')} body={t('quiz.notFound.body')} />;
   }
-  if (submittedElsewhere) return <Navigate to={resultPath(quizId, leftOver)} replace state={{ notice: 'elsewhere' } satisfies ResultState} />;
+  if (submittedElsewhere) return <Navigate to={resultPath(quizId, leftOver)} replace state={{ notice: 'elsewhere', ...from } satisfies ResultState} />;
   if (quiz.data && attempt) return <TakeQuiz key={attempt.attemptId} quiz={quiz.data} attempt={attempt} enter={attemptId !== passedOn} />;
 
   const failed = quiz.error ? quiz : inProgress.error ? inProgress : null;
@@ -113,7 +109,7 @@ function QuizPageContent({ quizId }: { quizId: string }) {
   if (!quiz.data || !inProgress.data) return <Loading />;
   if (status === 'PENDING' || status === 'PROCESSING') return <PreparingPage quiz={quiz.data} replace={replace} />;
   if (status === 'FAILED' || !quiz.data.questions.length) return <FailedPage quiz={quiz.data} replace={replace} />;
-  return <StartScreen quiz={quiz.data} open={inProgress.data.find((other) => other.quiz_id === quizId)} settled={() => settling.current} onOpened={setAttemptId} enter={enter} />;
+  return <StartScreen quiz={quiz.data} open={inProgress.data.find((other) => other.quiz_id === quizId)} onOpened={setAttemptId} enter={enter} />;
 }
 
 function Loading() {
@@ -134,24 +130,25 @@ function Loading() {
   );
 }
 
-function StartScreen({ quiz, open, settled, onOpened, enter }: { quiz: Quiz; open: InProgressAttempt | undefined; settled: () => Promise<unknown> | undefined; onOpened: (attemptId: string) => void; enter: string | undefined }) {
+function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProgressAttempt | undefined; onOpened: (attemptId: string) => void; enter: string | undefined }) {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { from } = useFrom();
   const [state, setState] = useState<'idle' | 'opening' | 'error'>('idle');
-  /** An attempt without an answer was started quietly, or left at once: for the student it is new. */
+  /** An attempt without an answer was left at once: for the student it is new. */
   const begun = !!open && (open.answered_questions > 0 || Object.keys(readUnsaved(user.user_id, open.attempt_id)).length > 0);
   const kinds = new Set(quiz.questions.map((question) => question.question_type));
 
   const begin = useCallback(async () => {
     setState('opening');
-    await settled();
     try {
       let unsaved = {};
       if (open) {
         // Submitted meanwhile somewhere else: starting now would quietly begin a new attempt.
         if ((await isAttemptOpen(open.attempt_id)) === false) {
-          void navigate(resultPath(quiz.quiz_id, open.attempt_id), { replace: true, state: { notice: 'elsewhere' } satisfies ResultState });
+          void navigate(resultPath(quiz.quiz_id, open.attempt_id), { replace: true, state: { notice: 'elsewhere', from } satisfies ResultState });
           return;
         }
         unsaved = readUnsaved(user.user_id, open.attempt_id);
@@ -159,10 +156,12 @@ function StartScreen({ quiz, open, settled, onOpened, enter }: { quiz: Quiz; ope
       const attempt = await startAttempt(quiz.quiz_id);
       attemptStore.open(attempt, unsaved);
       onOpened(attempt.attempt_id);
-    } catch {
+    } catch (error) {
+      // Deleted on another device: its page says so.
+      if (isApiError(error) && error.status === 404) return void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.detail(quiz.quiz_id) });
       setState('error');
     }
-  }, [navigate, onOpened, open, quiz.quiz_id, settled, user.user_id]);
+  }, [from, navigate, onOpened, open, queryClient, quiz.quiz_id, user.user_id]);
 
   const total = quiz.questions.length;
   return (

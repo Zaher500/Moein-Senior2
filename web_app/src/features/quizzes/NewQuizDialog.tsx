@@ -1,0 +1,236 @@
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { queryKeys } from '../../shared/api/queryClient';
+import { cn } from '../../shared/lib/cn';
+import { useKept } from '../../shared/lib/kept';
+import { dirOf } from '../../shared/lib/textDirection';
+import { Banner } from '../../shared/ui/Banner';
+import { Button, buttonClass } from '../../shared/ui/Button';
+import { Dialog } from '../../shared/ui/Dialog';
+import { Icon, type IconName } from '../../shared/ui/Icon';
+import { Skeleton } from '../../shared/ui/Skeleton';
+import { listCourseLectures } from './api';
+import { CreateQuizForm, type QuizFormStart, type QuizLecture } from './CreateQuizForm';
+import { canQuiz, MAX_FILE_MB, typeNames } from './fileTypes';
+import { useCourseNames } from './queries';
+
+type Source = 'lecture' | 'exam' | 'file';
+const SOURCES: Array<{ source: Source; icon: IconName }> = [
+  { source: 'lecture', icon: 'menuBook' },
+  { source: 'exam', icon: 'libraryBooks' },
+  { source: 'file', icon: 'upload' },
+];
+
+/**
+ * "New quiz" on the quizzes page: first what it is made from, then the course and the lecture, then the
+ * same form as on their pages. One dialog, whose steps have the same height.
+ */
+export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  // Sent here to choose another file.
+  const sent = start.initial?.kind === 'file';
+  const [source, setSource] = useKept<Source | null>('new:source', sent ? 'file' : null, sent);
+  const [courseId, setCourseId] = useKept<string | null>('new:course', null, sent);
+  const [lecture, setLecture] = useKept<QuizLecture | null>('new:lecture', null, sent);
+  const courses = useCourseNames(true);
+  const only = courses.data?.length === 1 ? courses.data[0].course_id : null;
+  const chosenCourse = source === 'file' ? null : (courseId ?? only);
+  const lectures = useQuery({
+    queryKey: queryKeys.courses.lectures(chosenCourse ?? ''),
+    queryFn: ({ signal }) => listCourseLectures(chosenCourse!, signal),
+    enabled: !!source && !!chosenCourse,
+    select: (data) => ({
+      name: data.course.course_name,
+      // Oldest first, like the course page.
+      lectures: data.lectures.map((item): QuizLecture => ({ id: item.lecture_id, name: item.lecture_name, reason: !item.has_file || !item.file_exists ? 'noFile' : canQuiz(/\.([^.]+)$/.exec(item.filename ?? '')?.[1].toLowerCase() ?? '') ? undefined : 'fileType' })),
+    }),
+  });
+  const usable = lectures.data?.lectures.filter((item) => !item.reason).length ?? 0;
+  const step = !source ? 'source' : source === 'file' ? 'form' : !chosenCourse ? 'course' : source === 'exam' && lectures.data && usable > 1 ? 'form' : lecture ? 'form' : 'lecture';
+
+  // The pressed button is gone: the focus goes on in the next step.
+  const body = useRef<HTMLDivElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    (body.current?.querySelector<HTMLElement>('[data-first]') ?? body.current?.querySelector<HTMLElement>('input:not(:disabled)') ?? body.current)?.focus();
+  }, [step]);
+
+  const back = () => {
+    if (lecture) setLecture(null);
+    else if (courseId) setCourseId(null);
+    else setSource(null);
+  };
+  const backButton = step !== 'source' && (
+    <Button variant="ghost" size="sm" className="-ms-3 -mt-2 self-start" onClick={back}>
+      <Icon name="arrowBack" size={18} />
+      {t('quiz.new.back')}
+    </Button>
+  );
+  const title = step === 'source' ? 'quiz.create.title' : step === 'course' ? 'quiz.new.course' : step === 'lecture' && source === 'lecture' ? 'quiz.new.lecture' : source === 'exam' ? 'quiz.create.examTitle' : source === 'file' ? 'quiz.new.fileTitle' : 'quiz.create.title';
+
+  let content: ReactNode;
+  if (step === 'source') {
+    content = (
+      <ul className="flex flex-1 flex-col gap-3">
+        {SOURCES.map(({ source: value, icon }) => (
+          <li key={value} className="flex max-h-32 flex-1">
+            <button
+              type="button"
+              data-first={value === 'lecture' || undefined}
+              data-autofocus={value === 'lecture' || undefined}
+              onClick={() => setSource(value)}
+              className="flex min-h-20 w-full items-center gap-4 rounded-md border border-outline-variant p-4 text-start transition-colors duration-(--motion-state) hover:border-primary hover:bg-surface-container-low"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
+                <Icon name={icon} size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body-lg font-medium text-on-surface">{t(`quiz.new.${value}Source`)}</span>
+                <span className="block text-body-sm text-on-surface-variant">{t(`quiz.new.${value}Hint`, { types: typeNames(i18n.language), max: MAX_FILE_MB })}</span>
+              </span>
+              <Icon name="chevronRight" size={20} className="shrink-0 text-on-surface-variant" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (step === 'course') {
+    content = (
+      <Loaded query={courses}>
+        {(all) =>
+          all.length ? (
+            <Choices
+              items={all.map((course) => ({
+                id: course.course_id,
+                name: course.course_name,
+                note: t('courses.lectureCount', { count: course.lecture_count }),
+                off: source === 'exam' ? course.lecture_count < 2 : !course.lecture_count,
+              }))}
+              onChoose={setCourseId}
+            />
+          ) : (
+            <Nothing text={t('quiz.new.noCourses')} to="/courses" label={t('quiz.new.toCourses')} />
+          )
+        }
+      </Loaded>
+    );
+  } else if (step === 'lecture') {
+    content = (
+      <Loaded query={lectures}>
+        {({ lectures: all }) =>
+          source === 'exam' || !usable ? (
+            <Nothing
+              text={t(!all.length ? 'quiz.new.noLectures' : source === 'exam' ? 'quiz.new.fewLectures' : 'quiz.new.noUsable', { types: typeNames(i18n.language) })}
+              to={`/courses/${chosenCourse}`}
+              label={t('quiz.new.toCourse')}
+            />
+          ) : (
+            <Choices
+              items={all.map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames(i18n.language) }), off: !!item.reason }))}
+              onChoose={(id) => setLecture(all.find((item) => item.id === id)!)}
+            />
+          )
+        }
+      </Loaded>
+    );
+  } else {
+    content = (
+      <CreateQuizForm
+        {...(source === 'file' && start.initial?.kind === 'file' ? start : {})}
+        target={source === 'file' ? { kind: 'file' } : source === 'exam' ? { kind: 'exam', courseId: chosenCourse!, courseName: lectures.data!.name, lectures: lectures.data!.lectures } : { kind: 'lecture', courseId: chosenCourse!, lecture: lecture! }}
+        back={backButton}
+        onClose={onClose}
+      />
+    );
+  }
+
+  return (
+    <Dialog title={t(title)} onClose={onClose} wide>
+      <div ref={body} tabIndex={-1} className="flex min-h-[calc(85dvh-7.5rem)] flex-col outline-none sm:min-h-[min(29.7rem,100dvh-9.5rem)]">
+        <div key={step} className="content-enter flex flex-1 flex-col gap-4">
+          {step !== 'form' && backButton}
+          {content}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** While it loads, and when it could not. */
+function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+  const { t } = useTranslation();
+  if (query.data !== undefined) return children(query.data);
+  if (query.isError)
+    return (
+      <Banner
+        tone="error"
+        action={
+          <Button variant="secondary" size="sm" icon="refresh" loading={query.isFetching} onClick={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {t('quiz.new.loadError')}
+      </Banner>
+    );
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      <span role="status" className="sr-only">
+        {t('quiz.new.loading')}
+      </span>
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-14 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function Nothing({ text, to, label }: { text: string; to: string; label: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+      <p className="max-w-sm text-body-lg text-on-surface-variant">{text}</p>
+      <Link to={to} className={buttonClass({ variant: 'secondary' })}>
+        {label}
+      </Link>
+    </div>
+  );
+}
+
+interface Choice {
+  id: string;
+  name: string;
+  note?: string;
+  off: boolean;
+}
+
+/** One of a list. What can't be chosen stays, with the reason under it. */
+function Choices({ items, onChoose }: { items: Choice[]; onChoose: (id: string) => void }) {
+  const first = items.find((item) => !item.off)?.id;
+  return (
+    <ul className="divide-y divide-outline-variant overflow-y-auto rounded-md border border-outline-variant sm:max-h-[22rem]">
+      {items.map(({ id, name, note, off }) => (
+        <li key={id}>
+          <button
+            type="button"
+            data-first={id === first || undefined}
+            disabled={off}
+            onClick={() => onChoose(id)}
+            className={cn('flex min-h-14 w-full items-center gap-3 px-4 py-2 text-start -outline-offset-2 transition-colors duration-(--motion-state)', off ? 'cursor-not-allowed' : 'hover:bg-surface-container-low')}
+          >
+            <span className="min-w-0 flex-1">
+              <bdi dir={dirOf(name)} className={cn('block text-body-lg [overflow-wrap:anywhere] text-align-match-parent', off ? 'text-on-surface-variant' : 'text-on-surface')}>
+                {name}
+              </bdi>
+              {note && <span className="block text-body-sm text-on-surface-variant">{note}</span>}
+            </span>
+            {!off && <Icon name="chevronRight" size={20} className="shrink-0 text-on-surface-variant" />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

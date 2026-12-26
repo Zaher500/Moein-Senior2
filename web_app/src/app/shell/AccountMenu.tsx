@@ -61,9 +61,10 @@ export function AccountMenu() {
         onClick={() => setOpen((value) => !value)}
         className="flex items-center gap-2.5 rounded-md p-1 text-on-surface hover:bg-surface-container-low"
       >
+        {/* In the text font: its Latin letters are there already, the headline font's would be 32 kB for this one. */}
         <span
           aria-hidden="true"
-          className="flex size-9 items-center justify-center rounded-full bg-primary font-headline text-label-lg text-on-primary"
+          className="flex size-9 items-center justify-center rounded-full bg-primary text-label-lg text-on-primary"
         >
           {initial}
         </span>

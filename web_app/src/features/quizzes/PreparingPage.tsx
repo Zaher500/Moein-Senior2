@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
 import { cn } from '../../shared/lib/cn';
 import { dirOf } from '../../shared/lib/textDirection';
@@ -13,17 +13,20 @@ import { LogoMark } from '../../shared/ui/LogoMark';
 import { useToast } from '../../shared/ui/Toast';
 import { useCurrentUser } from '../auth/guards';
 import type { Quiz, QuizChoices } from './api';
-import { createQuiz, type CreateProblem } from './create';
-import { problemText, type QuizFormStart } from './CreateQuizDialog';
-import { forgetWaiting, readChoices, readWaiting } from './deviceStorage';
+import { createQuiz, fileOf, fileProgress, type CreateProblem } from './create';
+import type { QuizFormStart } from './CreateQuizForm';
+import { readChoices, readWaiting } from './deviceStorage';
 import { showPreparing } from './preparing';
-import { CARD_CLASS, OriginLink, QUIZ_PAGE_CLASS, useOrigin } from './QuizFrame';
+import { failureOf, isFinal } from './problems';
+import { CARD_CLASS, formPathOf, OriginLink, QUIZ_PAGE_CLASS, useOrigin } from './QuizFrame';
+import { SendingFile } from './SendingFile';
+import { useProblemText } from './useProblemText';
 
 const MINUTE = 60_000;
 const LONG_AFTER_MS = 3 * MINUTE;
 const LATE_AFTER_MS = 10 * MINUTE;
 
-/** What the lecture and course pages are told when the choices are to be changed there. */
+/** What the lecture, course or quizzes page is told when the choices are to be changed there. */
 export interface QuizFormState {
   createQuiz: QuizFormStart;
 }
@@ -37,8 +40,9 @@ export function useReplaceQuiz(quizId: string) {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
   const toast = useToast();
+  const problemText = useProblemText();
+  const { state: passedOn } = useLocation();
   const [state, setState] = useState<'idle' | 'creating' | CreateProblem>('idle');
   const here = useRef(false);
   useEffect(() => {
@@ -50,32 +54,34 @@ export function useReplaceQuiz(quizId: string) {
 
   const again = async (choices: QuizChoices) => {
     setState('creating');
-    const outcome = await createQuiz(user.user_id, choices, quizId);
+    const outcome = await createQuiz(user.user_id, choices, { replaces: quizId, file: fileOf(quizId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.lists() });
     if ('problem' in outcome) {
-      if (!here.current) toast.show({ tone: 'error', message: t(problemText(outcome.problem, choices.kind === 'exam')) });
+      if (!here.current && outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, choices.kind === 'exam') });
       return setState(outcome.problem);
     }
     showPreparing(queryClient, user.user_id, outcome);
     if (outcome.ready) return setState('idle');
     // If the student left, nothing takes them away from where they are (QuizWatch tells when it is ready).
-    if (here.current) void navigate(`/quizzes/${outcome.quizId}`, { replace: true });
+    if (here.current) void navigate(`/quizzes/${outcome.quizId}`, { replace: true, state: passedOn });
   };
   return { state, again, replacing: state !== 'idle' && state !== 'notReplaced' };
 }
 type Replace = ReturnType<typeof useReplaceQuiz>;
+const KINDS = { EXISTING: 'lecture', SCOPE: 'topic', EXAM: 'exam', FILE: 'file' } as const;
 
 /** The buttons of both pages: with the same choices, or after changing them. */
 function useAgain(quiz: Quiz, replace: Replace) {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
-  const origin = useOrigin(quiz);
-  const choices = readChoices(user.user_id, quiz.quiz_id);
+  const saved = readChoices(user.user_id, quiz.quiz_id);
+  // A file is known only until the page is reloaded.
+  const choices = saved?.kind === 'file' && !fileOf(quiz.quiz_id) ? undefined : saved;
   const change = () => {
-    const initial: Partial<QuizChoices> = choices ?? { kind: quiz.source === 'SCOPE' ? 'topic' : quiz.source === 'EXAM' ? 'exam' : 'lecture', count: quiz.num_questions };
-    void navigate(origin.to, { state: { createQuiz: { initial, replaces: quiz.quiz_id } } satisfies QuizFormState });
+    const initial: Partial<QuizChoices> = choices ?? { kind: KINDS[quiz.source], count: quiz.num_questions };
+    void navigate(formPathOf(quiz), { state: { createQuiz: { initial, replaces: quiz.quiz_id } } satisfies QuizFormState });
   };
-  return { again: () => (choices ? void replace.again(choices) : change()), change };
+  return { again: () => (choices ? void replace.again(choices) : change()), change, known: !!choices };
 }
 
 /** Being prepared: calm, and nothing here needs the student to wait. Only what is known is said; there is no percentage. */
@@ -130,31 +136,31 @@ export function PreparingPage({ quiz, replace }: { quiz: Quiz; replace: Replace 
 }
 
 function Problem({ quiz, state }: { quiz: Quiz; state: Replace['state'] }) {
-  const { t } = useTranslation();
-  if (state === 'idle' || state === 'creating') return null;
+  const problemText = useProblemText();
+  if (state === 'idle' || state === 'creating' || state === 'cancelled') return null;
   return (
     <Banner tone="error" className="mt-5 max-w-lg text-start">
-      {t(problemText(state, quiz.source === 'EXAM'))}
+      {problemText(state, quiz.source === 'EXAM')}
     </Banner>
   );
 }
 
-/** The service's own words are for its developers. Only what helps the student is told. */
-function reasonOf({ error, source }: Quiz): 'noText' | 'topic' | 'body' {
-  if (/no (usable )?text/i.test(error ?? '')) return 'noText';
-  return source === 'SCOPE' ? 'topic' : 'body';
-}
-
 export function FailedPage({ quiz, replace }: { quiz: Quiz; replace: Replace }) {
   const { t } = useTranslation();
-  const { user } = useCurrentUser();
-  const { again, change } = useAgain(quiz, replace);
+  const problemText = useProblemText();
+  const { again, change, known } = useAgain(quiz, replace);
   const origin = useOrigin(quiz);
-  const reason = reasonOf(quiz);
-  const exam = quiz.source === 'EXAM';
+  const problem = failureOf(quiz.error_code);
+  // The usual reason with a topic: the model found nothing about it.
+  const topic = quiz.source === 'SCOPE' && problem === 'generation';
+  const file = quiz.source === 'FILE';
   const busy = replace.state === 'creating';
-  // Seen: no list needs to show it any more.
-  useEffect(() => forgetWaiting(user.user_id, quiz.quiz_id), [user.user_id, quiz.quiz_id]);
+  const upload = useSyncExternalStore(fileProgress.subscribe, fileProgress.get);
+  const retry = !isFinal(problem) && (!file || known) && (
+    <Button variant={topic ? 'secondary' : 'primary'} icon="refresh" className="min-h-11" loading={busy} onClick={again}>
+      {t('common.retry')}
+    </Button>
+  );
   return (
     <div className={QUIZ_PAGE_CLASS}>
       <OriginLink origin={quiz} />
@@ -163,32 +169,28 @@ export function FailedPage({ quiz, replace }: { quiz: Quiz; replace: Replace }) 
           <Icon name="error" size={28} />
         </span>
         <h2 id="quiz-title" className="font-headline text-headline-md text-on-surface">
-          {t(reason === 'topic' ? 'quiz.failed.topicTitle' : 'quiz.failed.title')}
+          {t(topic ? 'quiz.failed.topicTitle' : 'quiz.failed.title')}
         </h2>
         <p dir={dirOf(quiz.title)} className="max-w-xl text-body-lg text-on-surface [overflow-wrap:anywhere]">
           {quiz.title}
         </p>
-        <p className="max-w-md text-body-lg text-on-surface-variant">{t(reason === 'noText' && exam ? 'quiz.failed.noTextExam' : `quiz.failed.${reason}`)}</p>
+        <p className="max-w-md text-body-lg text-on-surface-variant">{topic ? t('quiz.failed.topic') : problemText(problem, quiz.source === 'EXAM')}</p>
         {/* A lecture without text fails every time: there is nothing to try again. */}
-        {(reason === 'noText' && !exam) || quiz.source === 'FILE' ? (
+        {isFinal(problem) && (quiz.source === 'EXISTING' || quiz.source === 'SCOPE') ? (
           <Link to={origin.to} className={buttonClass({ className: 'mt-3 min-h-11' })}>
             {origin.label}
           </Link>
+        ) : busy && file && upload ? (
+          <div className="mt-3 w-full max-w-sm text-start">
+            <SendingFile progress={upload} />
+          </div>
         ) : (
           <div className="mt-3 flex w-full flex-wrap justify-center gap-3 max-sm:flex-col">
-            {reason === 'body' && (
-              <Button icon="refresh" className="min-h-11" loading={busy} onClick={again}>
-                {t('common.retry')}
-              </Button>
-            )}
-            <Button variant={reason === 'body' ? 'secondary' : 'primary'} icon="edit" className="min-h-11" disabled={busy} onClick={change}>
-              {t(reason === 'topic' ? 'quiz.failed.changeTopic' : 'quiz.failed.change')}
+            {!topic && retry}
+            <Button variant={retry && !topic ? 'secondary' : 'primary'} icon={file ? 'upload' : 'edit'} className="min-h-11" disabled={busy} onClick={change}>
+              {t(file ? 'quiz.failed.changeFile' : topic ? 'quiz.failed.changeTopic' : 'quiz.failed.change')}
             </Button>
-            {reason === 'topic' && (
-              <Button variant="secondary" icon="refresh" className="min-h-11" loading={busy} onClick={again}>
-                {t('common.retry')}
-              </Button>
-            )}
+            {topic && retry}
           </div>
         )}
         <Problem quiz={quiz} state={replace.state} />

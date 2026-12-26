@@ -28,6 +28,8 @@ async function setup(page: Page, lang: Lang, { lectures = 5, quizzes = [] as Ser
   const { state } = control.quiz;
   return { api, control, state, server: control.quiz, course, lectures: all, courseUrl: `/courses/${course.course_id}`, t: quizTexts[lang], m: locales[lang] };
 }
+/** The types of files a quiz can be made from, in a text. */
+const filled = (text: string) => new RegExp(text.replace('{{types}}', '.*PDF.*Word.*'));
 type Setup = Awaited<ReturnType<typeof setup>>;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const form = (page: Page) => page.getByRole('dialog');
@@ -67,9 +69,8 @@ for (const lang of ['ar', 'en'] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       s.server.finish(quizId(501), sampleQuiz(lang));
       await page.clock.fastForward(9000);
-      // Started quietly, and still new for the student: "Start", not "Continue".
       await expect(button(page, s.t.start.start)).toBeVisible();
-      await expect.poll(() => s.state.attempts.length).toBe(1);
+      expect(s.state.attempts).toHaveLength(0); // nothing starts by itself
       await expect(page.locator('[data-toast]')).toHaveCount(0);
       await button(page, s.t.start.start).click();
       await expect(page.getByRole('radiogroup')).toBeVisible();
@@ -120,7 +121,7 @@ test('several lectures: the chosen ones are sent, and never fewer questions than
   // Seven can be used; the PowerPoint one says why it can't.
   await expect(form(page).getByText('7 of 7 selected')).toBeVisible();
   await expect(form(page).getByRole('checkbox', { name: s.lectures[2].lecture_name, exact: true })).toBeDisabled();
-  await expect(form(page).getByText(s.t.create.reasons.fileType)).toBeVisible();
+  await expect(form(page).getByText(filled(s.t.create.reasons.fileType))).toBeVisible();
   await expect(form(page).getByRole('radio', { name: '5', exact: true })).toBeDisabled();
   await button(page, s.t.create.none).click();
   await button(page, s.t.create.submit).click();
@@ -154,7 +155,7 @@ test('more than ten lectures: none is chosen for the student, and the eleventh c
 test('PowerPoint: no quiz button, one short reason', async ({ page }) => {
   const s = await setup(page, 'ar');
   await page.goto(lectureUrl(s.lectures[2]));
-  await expect(page.getByText(s.m.lecture.quiz.fileType)).toBeVisible();
+  await expect(page.getByText(filled(s.m.lecture.quiz.fileType))).toBeVisible();
   await expect(button(page, s.m.lecture.quiz.action)).toHaveCount(0);
 });
 
@@ -167,15 +168,13 @@ test('the answer to the creation is lost: a lecture opens the quiz that was made
   expect(s.state.created).toHaveLength(1);
 });
 
-test('the same with several lectures: says that nobody knows, and creates again only when asked', async ({ page }) => {
+test('the same with several lectures: that quiz is opened too', async ({ page }) => {
   const s = await setup(page, 'ar');
   s.control.loseCreate = 'arrived';
   await page.goto(s.courseUrl);
   await button(page, s.m.course.quiz).click();
   await button(page, s.t.create.submit).click();
-  await expect(form(page).getByText(s.t.create.problems.unknownExam)).toBeVisible();
-  await expect(button(page, s.t.create.anyway)).toBeVisible();
-  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(newQuiz());
   expect(s.state.created).toHaveLength(1);
 });
 
@@ -220,7 +219,7 @@ test('longer than usual after 3 minutes, and after 10 the old one goes before a 
   // Now they are known: one press is enough.
   s.server.finish(quizId(501), null);
   await page.clock.fastForward(21_000); // the page's clock is ahead of the server's: it looks less often
-  await expect(page.getByText(s.t.failed.body)).toBeVisible();
+  await expect(page.getByText(s.t.problems.generation)).toBeVisible();
   await button(page, s.m.common.retry).dblclick();
   await expect(page).toHaveURL(newQuiz(2));
   expect(s.state.created).toHaveLength(2);
@@ -268,7 +267,6 @@ test('ready while the student is elsewhere: one message, also after logging out 
   await lookAgain(page);
   await page.waitForTimeout(500);
   await expect(page.locator('[data-toast]')).toHaveCount(1);
-  expect(s.state.attempts).toHaveLength(1);
   await button(page, s.t.watch.open).click();
   await expect(page).toHaveURL(quizUrl(quiz));
   await expect(button(page, s.t.start.start)).toBeVisible();
@@ -278,9 +276,9 @@ test('the lecture page never waits for its quizzes, nothing being read moves, an
   const s = await setup(page, 'ar', { quizzes: [{ ...sampleQuiz('ar'), created_at: ago(60) }] });
   let answer = () => {};
   const own = s.server;
-  s.api.on('GET /api/quiz/lecture/:id/', async (route) => {
+  s.api.on('GET /api/quiz/mine/', async (route) => {
     await new Promise<void>((resolve) => (answer = resolve));
-    return fulfillJson(route, 200, own.handle('GET', new URL(route.request().url()).pathname)!.body);
+    return fulfillJson(route, 200, own.handle('GET', route.request().url())!.body);
   });
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(lectureUrl(s.lectures[0]));
@@ -292,7 +290,7 @@ test('the lecture page never waits for its quizzes, nothing being read moves, an
   const section = page.getByRole('region', { name: s.m.quizzesOf.title });
   await expect(section).toContainText(s.m.quizzesOf.new);
   expect((await summary.boundingBox())!.y).toBe(y);
-  s.api.on('GET /api/quiz/lecture/:id/', (route) => fulfillJson(route, 500, { error: 'x' }));
+  s.api.on('GET /api/quiz/mine/', (route) => fulfillJson(route, 500, { error: 'x' }));
   await page.reload();
   await expect(page.getByRole('table')).toBeVisible();
   await page.waitForTimeout(1500);

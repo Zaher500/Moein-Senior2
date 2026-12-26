@@ -4,7 +4,6 @@
     "loadError": "The quiz could not be loaded.",
     "backToLecture": "Back to the lecture",
     "backToCourse": "Back to the course",
-    "backToCourses": "Back to my courses",
     "questions_zero": "No questions",
     "questions_one": "1 question",
     "questions_two": "2 questions",
@@ -27,42 +26,9 @@
     },
     "create": {
       "title": "New quiz",
-      "examTitle": "Quiz from several lectures",
-      "about": "What should the quiz cover?",
-      "whole": "The whole lecture",
-      "topic": "One topic",
-      "wholeHint": "Questions from every part of the lecture.",
-      "topicLabel": "Topic",
-      "topicHint": "A few words, as they are in the lecture.",
-      "topicMissing": "Write the topic first.",
-      "lectures": "Lectures",
-      "all": "Select all",
-      "none": "Clear",
-      "chosen": "{{chosen}} of {{total}} selected",
-      "full": "{{max}} selected, the most possible.",
-      "lecturesMissing": "Select at least one lecture.",
-      "reasons": {
-        "fileType": "Only for PDF and Word files.",
-        "noFile": "The lecture's file is missing."
-      },
-      "count": "Number of questions",
-      "mode": "Type of questions",
-      "modes": {
-        "mixed": "Mixed",
-        "mcq": "Multiple choice",
-        "true_false": "True or false"
-      },
-      "submit": "Create quiz",
-      "anyway": "Create again",
-      "slow": "This can take a minute. You can close this window.",
-      "started": "Your quiz is being prepared.",
-      "problems": {
-        "failed": "We couldn't create the quiz. Try again.",
-        "notReceived": "The connection was lost, and we found no new quiz. Try again.",
-        "unknown": "The connection was lost, and we don't know if the quiz was created. Try again: we check first.",
-        "unknownExam": "The connection was lost, and we don't know if the quiz was created. If you create it again, you may get two.",
-        "notReplaced": "We couldn't delete the old quiz, so we didn't create a new one. Try again."
-      }
+      "sending": "Sending the file…",
+      "sendingLabel": "Sending the file",
+      "stopSending": "Stop sending"
     },
     "preparing": {
       "title": "Preparing your quiz",
@@ -77,13 +43,11 @@
     },
     "failed": {
       "title": "We couldn't prepare this quiz",
-      "body": "Something went wrong while writing the questions.",
       "topicTitle": "We couldn't make a quiz on this topic",
       "topic": "It may not be in the lecture. Try words from the lecture itself.",
-      "noText": "We found no text in the lecture's file to write questions from.",
-      "noTextExam": "One of the selected lectures has no text to write questions from.",
       "change": "Change the choices",
-      "changeTopic": "Change the topic"
+      "changeTopic": "Change the topic",
+      "changeFile": "Choose another file"
     },
     "watch": {
       "ready": "The quiz “{{title}}” is ready.",
@@ -135,8 +99,7 @@
       "confirm": "Submit",
       "unsavedTitle": "Some answers are not saved yet",
       "unsavedBody": "Check your connection and try again. Your answers are safe on this device.",
-      "notReceived": "The quiz was not submitted. Your answers are saved, and you can try again.",
-      "unknown": "The connection was lost, and we don't know if the quiz was submitted. Try again to check: it won't be submitted twice."
+      "failed": "The quiz was not submitted. Your answers are saved, and you can try again."
     },
     "leave": {
       "title": "Your last answers are not saved yet",
@@ -166,9 +129,7 @@
       "againHint": "You get the same questions.",
       "againError": "A new attempt could not be started.",
       "deleted": "This quiz was deleted, so it can't be taken again.",
-      "lost": "Your quiz was submitted, but the connection was lost before the details arrived. Your score is saved. The answers and explanations are not available for this attempt.",
       "elsewhere": "You submitted this quiz in another window or on another device.",
-      "scoreOnly": "The answers and explanations are not available here. They are kept for a while, only in the browser you submitted from.",
       "review": "Review the questions",
       "filter": "Questions shown",
       "filterAll": "All ({{count}})",
@@ -180,11 +141,90 @@
       "dontKnow": "I don't know",
       "yourAnswer": "Your answer",
       "correctAnswer": "Right answer",
-      "explanation": "Why"
+      "explanation": "Why",
+      "unanswered": "Not answered",
+      "filterUnanswered": "Not answered ({{count}})"
     },
     "resultNotFound": {
       "title": "We couldn't find this result",
       "body": "The quiz may have been deleted, or the link is wrong."
+    },
+    "backToQuizzes": "Back to quizzes",
+    "gone": {
+      "title": "This quiz was deleted",
+      "body": "You may have deleted it on another device."
+    },
+    "problems": {
+      "generation": "Something went wrong while writing the questions. Try again.",
+      "timedOut": "Preparing it took too long, so it stopped. Try again.",
+      "noText": "We found no text in the file to write questions from.",
+      "noTextExam": "One of the selected lectures has no text to write questions from.",
+      "unreadable": "We couldn't read the file. It may be damaged or locked with a password.",
+      "fileType": "Quizzes only work with {{types}} files.",
+      "fileSize": "The file is larger than {{max}} MB.",
+      "emptyFile": "This file is empty.",
+      "lectureFile": "We couldn't open the lecture's file. Try again in a moment.",
+      "busy": "Quizzes can't be created right now. Try again in a moment.",
+      "unsafe": "We didn't accept this file because it may be harmful.",
+      "scanSlow": "Checking the file took too long. Try again.",
+      "scanOff": "Files can't be checked right now, so we didn't take yours. Try again later.",
+      "failed": "We couldn't create the quiz. Try again.",
+      "notSent": "There is no connection, and no quiz was created. Try again.",
+      "notReceived": "The connection was lost, and no quiz was created. Try again.",
+      "unknown": "The connection was lost, and we don't know if the quiz was created. Try again: we check first.",
+      "notReplaced": "We couldn't delete the old quiz, so we didn't create a new one. Try again."
+    },
+    "delete": {
+      "title": "Delete the quiz “{{name}}”?",
+      "body": "Its questions and all its results are deleted. The results also leave the “My progress” page.",
+      "pending": "Deleting the quiz “{{name}}”…",
+      "done": "The quiz “{{name}}” was deleted",
+      "failed": "We couldn't delete the quiz “{{name}}”. Try again in a moment."
+    },
+    "page": {
+      "loading": "Loading your quizzes",
+      "loadError": "Your quizzes could not be loaded.",
+      "moreError": "More could not be loaded. Try again.",
+      "empty": "Test yourself on a lecture, or on a file of your own.",
+      "first": "Create your first quiz",
+      "start": "Start",
+      "continue": "Continue",
+      "result": "Result",
+      "actionLabel": "{{action}}: {{name}}",
+      "source": {
+        "EXISTING": "Whole lecture",
+        "SCOPE": "One topic",
+        "EXAM": "Several lectures",
+        "FILE": "From a file"
+      },
+      "count_zero": "No quizzes",
+      "count_one": "1 quiz",
+      "count_two": "2 quizzes",
+      "count_few": "{{count}} quizzes",
+      "count_many": "{{count}} quizzes",
+      "count_other": "{{count}} quizzes",
+      "sections": {
+        "now": "Waiting for you",
+        "new": "Ready to start",
+        "done": "Finished",
+        "failed": "Couldn't be prepared"
+      },
+      "why": "Why",
+      "all": "Show all",
+      "limit": "These are your latest {{count}} quizzes.",
+      "older": "Show older ones"
+    },
+    "filter": {
+      "search": "Search your quizzes",
+      "placeholder": "Search by name",
+      "clearSearch": "Clear the search",
+      "course": "Course",
+      "all": "All courses",
+      "files": "From my files",
+      "deleted": "Deleted course",
+      "looking": "Searching…",
+      "nothing": "No quiz matches this.",
+      "clear": "Show all quizzes"
     }
   }
 }

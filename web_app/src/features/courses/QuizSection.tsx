@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { formatLongDate } from '../../i18n/formatDate';
 import { cn } from '../../shared/lib/cn';
 import { dirOf } from '../../shared/lib/textDirection';
-import { Icon } from '../../shared/ui/Icon';
+import { Menu } from '../../shared/ui/Menu';
+import { useToast } from '../../shared/ui/Toast';
 import type { QuizRow } from '../quizzes/quizLists';
+import { loadQuizParts, type QuizParts } from './quizParts';
 
 const SHOWN = 3;
 
@@ -19,23 +21,33 @@ interface QuizSectionProps {
 /** The quizzes of a lecture, or those from several lectures of a course that are not finished. Each row opens its quiz. */
 export function QuizSection({ rows, lectureName, className }: QuizSectionProps) {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const [all, setAll] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [deleting, setDeleting] = useState<{ quiz: { quizId: string; name: string }; Dialog: QuizParts['DeleteQuizDialog'] } | null>(null);
+  const askDelete = async ({ quizId, title }: QuizRow) => {
+    try {
+      setDeleting({ quiz: { quizId, name: title }, Dialog: (await loadQuizParts()).DeleteQuizDialog });
+    } catch {
+      toast.show({ tone: 'error', message: t('lecture.quiz.openFailed') });
+    }
+  };
   const nameOf = (row: QuizRow) => {
     if (lectureName === undefined) return row.title;
     const suffix = ` - ${lectureName}`;
-    if (!row.topic) return t('quizzesOf.whole');
+    if (row.source !== 'SCOPE') return t('quizzesOf.whole');
     return row.title.endsWith(suffix) ? row.title.slice(0, -suffix.length) : row.title;
   };
   const stateText = ({ state }: QuizRow) => {
     if (state.kind === 'open') return t('quizzesOf.progress', { answered: state.answered, total: state.total });
     if (state.kind === 'done') return t('quizzesOf.done', { percentage: Math.round(state.percentage) });
-    return state.kind === 'unknown' ? null : t(`quizzesOf.${state.kind}`);
+    return t(`quizzesOf.${state.kind}`);
   };
   // The same edges as the cards around it.
   const inset = lectureName === undefined ? 'px-4 sm:px-6' : 'px-6';
   return (
     <section aria-labelledby="quizzes-title" className={cn('overflow-hidden rounded-md border border-outline-variant bg-surface', className)}>
-      <h3 id="quizzes-title" className={cn('pt-5 pb-3 font-headline text-headline-sm text-on-surface', inset)}>
+      <h3 id="quizzes-title" ref={heading} tabIndex={-1} className={cn('outline-none pt-5 pb-3 font-headline text-headline-sm text-on-surface', inset)}>
         {t(lectureName === undefined ? 'quizzesOf.courseTitle' : 'quizzesOf.title')}
       </h3>
       <ul className="divide-y divide-outline-variant border-t border-outline-variant">
@@ -43,10 +55,11 @@ export function QuizSection({ rows, lectureName, className }: QuizSectionProps) 
           const { state } = row;
           const text = stateText(row);
           return (
-            <li key={row.quizId}>
+            <li key={row.quizId} className="relative flex items-center transition-colors duration-(--motion-state) hover:bg-surface-container-low">
               <Link
+                data-quiz-link={row.quizId}
                 to={state.kind === 'done' ? `/quizzes/${row.quizId}/results/${state.attemptId}` : `/quizzes/${row.quizId}`}
-                className={cn('flex min-h-14 items-center gap-3 py-3 -outline-offset-2 transition-colors duration-(--motion-state) hover:bg-surface-container-low', inset)}
+                className={cn('flex min-h-14 min-w-0 flex-1 items-center py-3 -outline-offset-2', inset, 'pe-0 sm:pe-0')}
               >
                 <span className="min-w-0 flex-1">
                   <bdi dir={dirOf(nameOf(row))} className="block text-body-lg font-medium text-on-surface [overflow-wrap:anywhere] text-align-match-parent">
@@ -68,8 +81,8 @@ export function QuizSection({ rows, lectureName, className }: QuizSectionProps) 
                     {[row.questions && t('quizzesOf.questions', { count: row.questions }), row.createdAt && formatLongDate(row.createdAt, i18n.language)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <Icon name="chevronRight" size={20} className="shrink-0 text-on-surface-variant" />
               </Link>
+              <Menu label={t('common.optionsFor', { name: nameOf(row) })} className="mx-2 sm:mx-4" items={[{ label: t('common.delete'), icon: 'delete', danger: true, onSelect: () => void askDelete(row) }]} />
             </li>
           );
         })}
@@ -83,6 +96,7 @@ export function QuizSection({ rows, lectureName, className }: QuizSectionProps) 
           {t('quizzesOf.all', { count: rows.length })}
         </button>
       )}
+      {deleting && <deleting.Dialog quiz={deleting.quiz} onClose={() => setDeleting(null)} onStarted={() => requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))} />}
     </section>
   );
 }

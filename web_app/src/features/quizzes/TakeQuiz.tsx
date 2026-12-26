@@ -39,7 +39,7 @@ export function TakeQuiz({ quiz, attempt, enter }: { quiz: Quiz; attempt: Attemp
   /** Submitted too early: going through the questions left. */
   const [gaps, setGaps] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const submitting = useSubmitQuiz(quiz, attempt);
+  const submitting = useSubmitQuiz(attempt);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLDivElement>(null);

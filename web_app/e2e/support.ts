@@ -92,7 +92,8 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
   handlers.set('GET /api/chat/sessions/', (route) => json(route, 200, []));
   // No quizzes yet (lecture and course pages ask); quizSupport.ts has a whole Quiz service.
-  for (const key of ['GET /api/quiz/lecture/:id/', 'GET /api/quiz/attempts/in-progress/']) handlers.set(key, (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
+  handlers.set('GET /api/quiz/mine/', (route) => json(route, 200, { success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } }));
+  handlers.set('GET /api/quiz/attempts/in-progress/', (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -432,6 +433,10 @@ export function mockLectures(api: MockApi, courses: { courses: MockCourse[] }, i
     state.lectures = state.lectures.filter((l) => l.lecture_id !== id);
     if (state.lectures.length === before) return json(route, 404, { error: 'Lecture not found or access denied' });
     return json(route, 200, { message: 'Lecture deleted successfully', deleted_lecture: '' });
+  });
+  api.on('GET /api/lectures/names/', (route) => {
+    const ids = new URL(route.request().url()).searchParams.get('ids')?.split(',') ?? [];
+    return json(route, 200, { lectures: state.lectures.filter((l) => ids.includes(l.lecture_id)).map((l) => ({ lecture_id: l.lecture_id, lecture_name: l.lecture_name, course_id: l.course_id, course_name: full(l).course_name })) });
   });
   api.on('GET /api/lectures/:lid/', (route) => {
     const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[3]);

@@ -5,6 +5,8 @@ import assistantAr from '../features/assistant/locales/ar.json';
 import assistantEn from '../features/assistant/locales/en.json';
 import quizzesAr from '../features/quizzes/locales/ar.json';
 import quizzesEn from '../features/quizzes/locales/en.json';
+import quizFormsAr from '../features/quizzes/locales/forms.ar.json';
+import quizFormsEn from '../features/quizzes/locales/forms.en.json';
 import devAr from '../features/dev/locales/ar.json';
 import devEn from '../features/dev/locales/en.json';
 
@@ -19,8 +21,8 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
 }
 
 // Main strings plus the assistant's, the quiz pages' and the dev-only styleguide's (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(devEn) };
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
@@ -45,7 +47,7 @@ describe('translations', () => {
 
   it('the strings of the lazy chunks (assistant, quizzes) never collide with the main bundle or each other', () => {
     const main = Object.keys(flatten(ar));
-    const lazy = [assistantAr, quizzesAr].flatMap((texts) => Object.keys(flatten(texts)));
+    const lazy = [assistantAr, quizzesAr, quizFormsAr].flatMap((texts) => Object.keys(flatten(texts)));
     expect(lazy.filter((key, i) => main.includes(key) || lazy.indexOf(key) !== i)).toEqual([]);
   });
 

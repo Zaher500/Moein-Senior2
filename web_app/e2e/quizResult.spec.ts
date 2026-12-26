@@ -3,7 +3,7 @@ import { attemptId, type ServerQuiz } from '../src/test/quizServer';
 import { begin, DONT_KNOW, mixedQuiz, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz } from './quizSupport';
 import { makeToken, mockApi, prepare, type Lang } from './support';
 
-// The result of a quiz: everything in the browser it was submitted from, the score anywhere else.
+// The result of a quiz: all of it, in any browser.
 
 async function setup(page: Page, lang: Lang, quiz: ServerQuiz, answers: string[], submitted = false) {
   const api = await mockApi(page);
@@ -42,13 +42,17 @@ test('the score, every question in order, and the filters; a reload shows the sa
   expect(api.unhandled).toEqual([]);
 });
 
-test('opened on another device: the score and why there is nothing more', async ({ page }) => {
+test('opened on another device: everything, and a question that was never answered says so', async ({ page }) => {
   const quiz = sampleQuiz('ar');
-  const { t } = await setup(page, 'ar', quiz, MIXED, true);
+  const { api, t } = await setup(page, 'ar', quiz, ['right', 'right', 'wrong', DONT_KNOW], true);
   await page.goto(resultUrl(quiz, attemptId(1)));
-  await expect(page.getByText(t.result.scoreOnly)).toBeVisible();
-  await expect(page.getByText(t.result.review)).toHaveCount(0);
+  await expect(page.getByText(t.result.review)).toBeVisible();
+  for (const question of quiz.questions) await expect(page.getByText(question.explanation)).toBeVisible();
+  await page.getByRole('radio', { name: t.result.filterUnanswered.replace('{{count}}', '1') }).check({ force: true });
+  await expect(page.getByText(quiz.questions[4].question_text)).toBeVisible();
+  await expect(page.getByText(t.result.wrong, { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: t.result.again })).toBeVisible();
+  expect(api.unhandled).toEqual([]);
 });
 
 test('"Take it again" starts a new, empty attempt', async ({ page }) => {
@@ -64,7 +68,7 @@ test('"Take it again" starts a new, empty attempt', async ({ page }) => {
 test('while the result loads, the place of the score is round', async ({ page }) => {
   const quiz = sampleQuiz('ar');
   const { state } = await setup(page, 'ar', quiz, MIXED, true);
-  await page.route('**/api/quiz/progress/', async (route) => {
+  await page.route('**/api/quiz/attempts/*/result/', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.fallback();
   });
@@ -75,21 +79,18 @@ test('while the result loads, the place of the score is round', async ({ page })
   expect(state.quiz.state.submits).toHaveLength(1);
 });
 
-test('submitted, but the answer was lost: the reason is there before the score, which then does not move', async ({ page }) => {
+test('submitted on another device while it is open here: the notice is there before the score, which then does not move', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const quiz = sampleQuiz('ar');
-  const { state, t } = await setup(page, 'ar', quiz, MIXED);
-  state.loseSubmit = 'arrived';
-  await page.route('**/api/quiz/progress/', async (route) => {
+  const { t } = await setup(page, 'ar', quiz, MIXED, true);
+  await page.route('**/api/quiz/attempts/*/result/', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.fallback();
   });
+  await page.addInitScript(([id, attempt]) => localStorage.setItem(`moein.quiz.unsaved.id-sara.${attempt}`, JSON.stringify({ quizId: id, answers: { q: 'x' } })), [quiz.quiz_id, attemptId(1)] as const);
   await page.goto(quizUrl(quiz));
-  await begin(page, 'ar');
-  await page.getByRole('button', { name: t.take.submit }).click();
-  await page.getByRole('button', { name: t.submit.confirm, exact: true }).click();
   const loading = page.locator('[aria-busy="true"]').filter({ has: page.locator('.size-32') });
-  await expect(page.getByText(t.result.lost)).toBeVisible({ timeout: 3000 });
+  await expect(page.getByText(t.result.elsewhere)).toBeVisible({ timeout: 3000 });
   const before = (await loading.boundingBox())!;
   const score = page.getByRole('region', { name: /60%/ });
   await expect(score).toBeVisible();

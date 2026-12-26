@@ -24,6 +24,7 @@ import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
 import { lectureWatch } from './lectureWatch';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { typeNames } from '../quizzes/fileTypes';
 import { QuizSection } from './QuizSection';
 import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { Menu } from '../../shared/ui/Menu';
@@ -219,7 +220,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
               )}
             </div>
           )}
-          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`)}</p>}
+          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames(i18n.language) })}</p>}
         </div>
       </section>
 
@@ -275,8 +276,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
         <UploadLectureDialog
           courseId={courseId}
           existingNames={otherNames}
-          replacing={name}
           request={replacing}
+          replacing={name}
           onClose={() => setReplacing(null)}
           onUploaded={(newName, newId) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name: newName }) });

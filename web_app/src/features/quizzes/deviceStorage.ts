@@ -1,14 +1,12 @@
 // What the quiz pages keep in this browser, per student (localStorage). A small module of its own:
 // logout and the shell read it on every page, without the quiz pages' code.
 //   moein.quiz.unsaved.<student>.<attempt>  answers the server has not confirmed yet
-//   moein.quiz.results.<student>            the last results, with their explanations (attemptResult.ts)
-//   moein.quiz.waiting.<student>            the quizzes being prepared: only id, kind and time. Stays after logout
+//   moein.quiz.waiting.<student>            the quizzes to say "ready" about (QuizWatch): only id, kind and time. Stays after logout
 //   moein.quiz.choices.<student>            what they were made from, for "Create it again" (sessionStorage: this tab only)
 
 import type { QuizChoices } from './api';
 
 const UNSAVED = 'moein.quiz.unsaved.';
-const RESULTS = 'moein.quiz.results.';
 const WAITING = 'moein.quiz.waiting.';
 const CHOICES = 'moein.quiz.choices.';
 
@@ -73,8 +71,10 @@ export function unsavedAttempts(userId: string): Array<UnsavedAnswers & { attemp
   });
 }
 
-export const readResults = (userId: string) => read<unknown[]>(RESULTS + userId);
-export const writeResults = (userId: string, results: unknown[]) => write(RESULTS + userId, results);
+/** Before the server could show a result again, it was kept here (until December 2026). Can go once no browser has any left. */
+export function removeOldResults() {
+  for (const key of keysOf('moein.quiz.results.')) write(key, null);
+}
 
 export interface WaitingQuiz {
   id: string;
@@ -116,6 +116,6 @@ export const saveChoices = (userId: string, quizId: string, choices: QuizChoices
 
 /** At logout: nothing of this student's quizzes stays on the device, except which ones are being prepared. */
 export function clearQuizStorage(userId: string) {
-  for (const key of [...keysOf(unsavedKey(userId, '')), RESULTS + userId]) write(key, null);
+  for (const key of keysOf(unsavedKey(userId, ''))) write(key, null);
   write(CHOICES + userId, null, session);
 }

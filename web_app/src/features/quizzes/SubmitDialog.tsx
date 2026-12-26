@@ -20,9 +20,8 @@ export function SubmitDialog({ step, onAsk, onSubmit, onClose }: SubmitDialogPro
       </ConfirmDialog>
     );
   }
-  const error = step === 'notReceived' ? t('quiz.submit.notReceived') : step === 'unknown' ? t('quiz.submit.unknown') : null;
   return (
-    <ConfirmDialog key="confirm" tone="primary" title={t('quiz.submit.title')} confirmLabel={t('quiz.submit.confirm')} busy={step === 'submitting'} error={error} onConfirm={onSubmit} onClose={onClose}>
+    <ConfirmDialog key="confirm" tone="primary" title={t('quiz.submit.title')} confirmLabel={t('quiz.submit.confirm')} busy={step === 'submitting'} error={step === 'failed' ? t('quiz.submit.failed') : null} onConfirm={onSubmit} onClose={onClose}>
       {t('quiz.submit.body')}
     </ConfirmDialog>
   );

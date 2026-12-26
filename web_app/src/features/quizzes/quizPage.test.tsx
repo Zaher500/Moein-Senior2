@@ -9,10 +9,11 @@ import { server } from '../../test/msw/server';
 import { mixedQuiz, quizId, sampleQuiz, type QuizServer, type ServerQuiz } from '../../test/quizServer';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
-import { getSession, signOut } from '../auth/session';
+import { getSession } from '../auth/session';
 import { DONT_KNOW } from './choices';
-import { readUnsaved, readResults, storeUnsaved } from './deviceStorage';
+import { readUnsaved, storeUnsaved } from './deviceStorage';
 import './LogoutWithUnsaved'; // loaded before the tests' clock starts (renderApp.tsx)
+import './forms'; // loaded before the tests' clock starts
 import './quizzesChunk';
 
 const t = i18n.t.bind(i18n);
@@ -212,8 +213,7 @@ describe('submitting', () => {
     await user.click(button(t('quiz.submit.confirm')));
     expect(await screen.findByText(t('quiz.result.correct', { score: 3, total: 5 }))).toBeInTheDocument();
     expect(path()).toBe(resultUrl(db.state.attempts[0].attempt_id));
-    expect(db.state.submits).toEqual([{}]);
-    expect(readResults('user-1')).toHaveLength(1);
+    expect(db.state.submits).toEqual([{ attempt_id: db.state.attempts[0].attempt_id }]);
   });
 
   it('waits for the answers on their way; if they cannot be saved, says so and submits nothing', async () => {
@@ -231,53 +231,48 @@ describe('submitting', () => {
     expect(await screen.findByText(t('quiz.result.correct', { score: 5, total: 5 }))).toBeInTheDocument();
   });
 
-  const lose = (arrives: boolean) => (call: string) => {
-    if (!call.endsWith('/submit/')) return;
-    if (arrives) db.handle('POST', call.slice(5));
-    return HttpResponse.error();
-  };
-
-  it('its answer is lost but it arrived: shows the score, and says the explanations are not available', async () => {
+  it('its answer is lost: it is sent again by itself, and the whole result is shown', async () => {
     const { user, path } = await begin();
     await answerAll(user, RIGHT);
-    before = lose(true);
+    const attempt = db.state.attempts[0].attempt_id;
+    before = (call) => {
+      if (!call.endsWith('/submit/')) return;
+      before = undefined;
+      db.handle('POST', call.slice(5), { attempt_id: attempt });
+      return HttpResponse.error();
+    };
     await confirm(user);
-    expect(await screen.findByText(t('quiz.result.lost'))).toBeInTheDocument();
-    expect(path()).toBe(resultUrl(db.state.attempts[0].attempt_id));
-    expect(await screen.findByText('100%')).toBeInTheDocument();
-    expect(screen.queryByText(t('quiz.result.review'))).not.toBeInTheDocument();
+    expect(await screen.findByText(t('quiz.result.review'), {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(path()).toBe(resultUrl(attempt));
+    expect(screen.getByText(quiz.questions[0].explanation)).toBeInTheDocument();
     expect(db.state.attempts).toHaveLength(1);
-    expect(db.state.submits).toHaveLength(1);
+    expect(db.state.submits).toEqual([{ attempt_id: attempt }, { attempt_id: attempt }]);
   });
 
-  it('its answer is lost and it did not arrive: says so, and submitting again works', async () => {
+  it('nothing arrives, several times: says so, and trying again works', async () => {
     const { user } = await begin();
     await answerAll(user, RIGHT);
-    before = lose(false);
+    let sent = 0;
+    before = (call) => {
+      if (!call.endsWith('/submit/')) return;
+      sent += 1;
+      return HttpResponse.error();
+    };
     await confirm(user);
-    expect(await screen.findByText(t('quiz.submit.notReceived'))).toBeInTheDocument();
+    expect(await screen.findByText(t('quiz.submit.failed'), {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(sent).toBe(3);
     before = undefined;
     await user.click(button(t('common.retry')));
     expect(await screen.findByText(t('quiz.result.correct', { score: 5, total: 5 }))).toBeInTheDocument();
-  });
+  }, 15_000);
 
-  it('nobody can say if it arrived: says exactly that; trying again finds out, without a second attempt', async () => {
+  it('deleted on another device while it is open here: says so', async () => {
     const { user } = await begin();
     await answerAll(user, RIGHT);
-    let first = true;
-    before = (call) => {
-      if (call.endsWith('/submit/') && first) {
-        first = false;
-        db.handle('POST', call.slice(5));
-        return HttpResponse.error();
-      }
-      return call.includes('in-progress') && db.state.submits.length < 2 ? HttpResponse.error() : undefined;
-    };
+    await waitFor(() => expect(db.state.saved).toHaveLength(5));
+    db.handle('DELETE', `/api/quiz/${quiz.quiz_id}/`);
     await confirm(user);
-    expect(await screen.findByText(t('quiz.submit.unknown'))).toBeInTheDocument();
-    await user.click(button(t('common.retry')));
-    expect(await screen.findByText(t('quiz.result.lost'))).toBeInTheDocument();
-    expect(db.state.attempts).toHaveLength(1);
+    expect(await screen.findByRole('heading', { name: t('quiz.gone.title') })).toBeInTheDocument();
   });
 
   it('submitted elsewhere while open here: the next answer finds out', async () => {
@@ -361,24 +356,6 @@ describe('logging out', () => {
     expect(getSession()).toBeNull();
     expect(readUnsaved('user-1', id)).toEqual({});
   });
-
-  it('removes the kept results; an expired session keeps them', async () => {
-    const { user } = await begin();
-    await answerAll(user, RIGHT);
-    await confirm(user);
-    await screen.findByText(t('quiz.result.review'));
-    signOut('expired');
-    expect(readResults('user-1')).toHaveLength(1);
-  });
-  it('removes the kept results', async () => {
-    const { user } = await begin();
-    await answerAll(user, RIGHT);
-    await confirm(user);
-    await screen.findByText(t('quiz.result.review'));
-    await logOut(user);
-    await waitFor(() => expect(getSession()).toBeNull());
-    expect(readResults('user-1')).toBeNull();
-  });
 });
 
 describe('the result', () => {
@@ -419,12 +396,22 @@ describe('the result', () => {
     expect(db.state.attempts).toHaveLength(2);
   });
 
-  it('opened elsewhere: the score, the date and why there is nothing more', async () => {
-    const id = db.attempt(quiz, ['right', 'right', 'right', 'right', 'wrong'], true);
-    await open(resultUrl(id));
-    expect(await screen.findByText('80%')).toBeInTheDocument();
-    expect(screen.getByText(t('quiz.result.scoreOnly'))).toBeInTheDocument();
+  it('opened on another device: the whole result, and a question without an answer says so', async () => {
+    const id = db.attempt(quiz, ['right', 'right', 'wrong', null, 'right'], true);
+    const { user } = await open(resultUrl(id));
+    expect(await screen.findByText('60%')).toBeInTheDocument();
+    expect(screen.getByText(quiz.questions[3].explanation)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: t('quiz.backToLecture') })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: t('quiz.result.filterUnanswered', { count: 1 }) }));
+    expect(screen.getByText(t('quiz.result.unanswered'))).toBeInTheDocument();
+    expect(screen.queryByText(t('quiz.result.yourAnswer'))).not.toBeInTheDocument();
+  });
+
+  it('of an attempt that is not submitted: leads to the quiz', async () => {
+    const id = db.attempt(quiz, ['right']);
+    const { path } = await open(resultUrl(id));
+    expect(await screen.findByRole('button', { name: t('quiz.start.continue') })).toBeInTheDocument();
+    expect(path()).toBe(`/quizzes/${quiz.quiz_id}`);
   });
 
   it('unknown', async () => {

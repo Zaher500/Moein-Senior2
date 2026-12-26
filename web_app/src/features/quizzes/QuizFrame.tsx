@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { buttonClass } from '../../shared/ui/Button';
 import { Icon, type IconName } from '../../shared/ui/Icon';
 
@@ -13,12 +13,28 @@ export interface QuizOrigin {
   course_id: string | null;
 }
 
-/** Where a quiz comes from: its lecture, its course (an exam), or the courses. */
+/** Passed on from page to page: opened from the list of all quizzes, the way back leads there. */
+export interface FromState {
+  from?: 'quizzes';
+  /** What was searched for there, and the course. */
+  search?: string;
+}
+export function useFrom(): FromState {
+  const state = useLocation().state as FromState | null;
+  return state?.from ? { from: 'quizzes', search: state.search } : {};
+}
+
+/** Where to make another quiz like this one. */
+export const formPathOf = ({ lecture_id, course_id }: QuizOrigin) => (course_id ? `/courses/${course_id}${lecture_id ? `/lectures/${lecture_id}` : ''}` : '/quizzes');
+
+/** The way back: to the list of quizzes, or to the lecture or course the quiz is about. */
 export function useOrigin(origin: QuizOrigin | undefined): { to: string; label: string } {
   const { t } = useTranslation();
+  const { from, search = '' } = useFrom();
+  if (from) return { to: `/quizzes${search}`, label: t('quiz.backToQuizzes') };
   if (origin?.course_id && origin.lecture_id) return { to: `/courses/${origin.course_id}/lectures/${origin.lecture_id}`, label: t('quiz.backToLecture') };
   if (origin?.course_id) return { to: `/courses/${origin.course_id}`, label: t('quiz.backToCourse') };
-  return { to: '/courses', label: t('quiz.backToCourses') };
+  return { to: '/quizzes', label: t('quiz.backToQuizzes') };
 }
 
 export function OriginLink({ origin }: { origin: QuizOrigin | undefined }) {

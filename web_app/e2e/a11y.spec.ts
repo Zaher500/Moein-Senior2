@@ -52,7 +52,7 @@ const CASES: PageCase[] = [
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/quizzes', session: 'student' },
+  { name: 'coming soon', path: '/progress', session: 'student' },
   { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
   { name: 'my courses (empty)', path: '/courses', session: 'student' },
   {
@@ -356,11 +356,11 @@ function quizCases(): PageCase[] {
       },
     },
     {
-      name: 'quiz result: only the score',
+      name: 'quiz result: opened later, with a question never answered',
       path: resultUrl(sampleQuiz('en'), attemptId(1)),
       session: 'student',
-      mock: withAnswers(ALL, true),
-      setup: async (page, lang) => expect(page.getByText(quizTexts[lang].result.scoreOnly)).toBeVisible(),
+      mock: withAnswers(ALL.slice(0, 4), true),
+      setup: async (page, lang) => expect(page.getByText(quizTexts[lang].result.unanswered, { exact: true }).first()).toBeVisible(),
     },
   ];
 }
@@ -375,6 +375,12 @@ function creatingCases(): PageCase[] {
     return mockQuizzes(api, quizzes);
   };
   const pending = (lang: Lang, over: Partial<ServerQuiz>): ServerQuiz => ({ ...sampleQuiz(lang), questions: [], num_questions: 10, created_at: new Date().toISOString(), ...over });
+  const everyState = (api: MockApi, lang: Lang) => {
+    const [fresh, half, done] = [1, 2, 3].map((n) => sampleQuiz(lang, n));
+    const { quiz } = lectures(api, lang, [fresh, half, done, pending(lang, { quiz_id: quizId(4), status: 'PENDING' }), pending(lang, { quiz_id: quizId(5), status: 'FAILED' })]);
+    quiz.attempt(half, ['right']);
+    quiz.attempt(done, ['right', 'right', 'right', 'right', 'wrong'], true);
+  };
   const quizCase = (name: string, over: Partial<ServerQuiz>, shown: (lang: Lang) => string): PageCase => ({
     name,
     path: quizUrl(sampleQuiz('en')),
@@ -419,13 +425,94 @@ function creatingCases(): PageCase[] {
       },
       setup: async (page, lang) => {
         const section = page.getByRole('region', { name: locales[lang].quizzesOf.title });
-        await section.getByRole('button').click();
+        await section.getByRole('button', { name: locales[lang].quizzesOf.all.replace('{{count}}', '4') }).click();
         await expect(section.getByRole('link')).toHaveCount(4);
       },
     },
     quizCase('quiz: being prepared', { status: 'PENDING' }, (lang) => quizTexts[lang].preparing.queued),
     quizCase('quiz: very late', { status: 'PROCESSING', created_at: '2026-01-01T00:00:00Z' }, (lang) => quizTexts[lang].preparing.late),
     quizCase('quiz: failed, its topic was not found', { status: 'FAILED', source: 'SCOPE' }, (lang) => quizTexts[lang].failed.topic),
+    quizCase('quiz: failed, a file without text', { status: 'FAILED', source: 'FILE', lecture_id: null, course_id: null, error_code: 'no_text_found' }, (lang) => quizTexts[lang].problems.noText),
+    {
+      name: 'quizzes: every state, with a menu open',
+      path: '/quizzes',
+      session: 'student',
+      mock: everyState,
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: new RegExp(locales[lang].common.optionsFor.replace('{{name}}', '')) }).first().click();
+        await expect(page.getByRole('menu')).toBeVisible();
+      },
+    },
+    { name: 'quizzes: none yet', path: '/quizzes', session: 'student', mock: (api) => mockQuizzes(api, []), setup: async (page, lang) => expect(page.getByText(quizTexts[lang].page.empty)).toBeVisible() },
+    {
+      name: 'quizzes: searched, nothing found',
+      path: '/quizzes?q=zzz',
+      session: 'student',
+      mock: (api, lang) => void lectures(api, lang, Array.from({ length: 10 }, (_, i) => sampleQuiz(lang, i + 1))),
+      setup: async (page, lang) => expect(page.getByText(quizTexts[lang].filter.nothing)).toBeVisible(),
+    },
+    {
+      name: 'quizzes: the courses to choose from, on a phone',
+      path: '/quizzes?course=file',
+      session: 'student',
+      viewport: { width: 375, height: 667 },
+      mock: (api, lang) => {
+        const files = { source: 'FILE' as const, lecture_id: null, course_id: null };
+        void lectures(api, lang, Array.from({ length: 10 }, (_, i) => ({ ...sampleQuiz(lang, i + 1), ...(i > 6 && files) })));
+      },
+      setup: async (page, lang) => {
+        await expect(page.locator('[data-quiz-link]')).toHaveCount(3);
+        await page.getByRole('button', { name: new RegExp(`^${quizTexts[lang].filter.course}`) }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+      },
+    },
+    {
+      name: 'quizzes: before deleting one',
+      path: '/quizzes',
+      session: 'student',
+      mock: everyState,
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: new RegExp(locales[lang].common.optionsFor.replace('{{name}}', '')) }).first().click();
+        await page.getByRole('menuitem').click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+      },
+    },
+    {
+      name: 'new quiz: what it is made from',
+      path: '/quizzes',
+      session: 'student',
+      mock: everyState,
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: quizTexts[lang].create.title }).click();
+        await expect(page.getByRole('button', { name: new RegExp(quizTexts[lang].new.fileSource) })).toBeVisible();
+      },
+    },
+    {
+      name: 'new quiz: a file is chosen',
+      path: '/quizzes',
+      session: 'student',
+      mock: (api) => void mockQuizzes(api, []),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: quizTexts[lang].page.first }).click();
+        await page.getByRole('button', { name: new RegExp(quizTexts[lang].new.fileSource) }).click();
+        await page.locator('input[type=file]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+        await expect(page.getByText('a.pdf')).toBeVisible();
+      },
+    },
+    {
+      name: 'new quiz: a file that was refused, on a phone',
+      path: '/quizzes',
+      session: 'student',
+      viewport: { width: 375, height: 667 },
+      mock: (api) => void (mockQuizzes(api, []).refuseFile = 'MALICIOUS_FILE'),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: quizTexts[lang].page.first }).click();
+        await page.getByRole('button', { name: new RegExp(quizTexts[lang].new.fileSource) }).click();
+        await page.locator('input[type=file]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+        await page.getByRole('button', { name: quizTexts[lang].create.submit }).click();
+        await expect(page.getByText(quizTexts[lang].problems.unsafe)).toBeVisible();
+      },
+    },
   ];
 }
 

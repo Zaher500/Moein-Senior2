@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { formatLongDate } from '../../i18n/formatDate';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
@@ -12,11 +12,13 @@ import { isUuid } from '../../shared/lib/uuid';
 import { Banner } from '../../shared/ui/Banner';
 import { Button, buttonClass } from '../../shared/ui/Button';
 import { Skeleton } from '../../shared/ui/Skeleton';
-import { startAttempt } from './api';
+import { startAttempt, type Quiz } from './api';
 import type { AttemptResult } from './attemptResult';
 import { attemptStore } from './attemptStore';
 import { useAttemptResult, useQuiz } from './queries';
-import { CARD_CLASS, QUIZ_PAGE_CLASS, QuizNotice, useOrigin } from './QuizFrame';
+import { DeletingQuiz } from './DeletingQuiz';
+import { quizDeletes } from './quizDeletes';
+import { CARD_CLASS, QUIZ_PAGE_CLASS, QuizNotice, useFrom, useOrigin } from './QuizFrame';
 import type { QuizPageState } from './QuizPage';
 import { ReviewList } from './ReviewList';
 import { ScoreRing } from './ScoreRing';
@@ -32,11 +34,21 @@ function ResultPageContent({ quizId, attemptId }: { quizId: string; attemptId: s
   const { t } = useTranslation();
   const errorText = useErrorText();
   const valid = isUuid(quizId) && isUuid(attemptId);
-  const result = useAttemptResult(quizId, attemptId, valid);
-  const enter = useContentEnter(!!result.data);
+  const result = useAttemptResult(attemptId, valid);
+  // Where the quiz belongs. Without an answer the result is shown all the same.
+  const quiz = useQuiz(quizId, valid);
+  const ready = !!result.data && (!!quiz.data || quiz.failureCount > 0);
+  const enter = useContentEnter(ready);
+  const from = useFrom();
   const { notice } = (useLocation().state as ResultState | null) ?? {};
-  if (!valid || result.data === null) return <QuizNotice icon="searchOff" title={t('quiz.resultNotFound.title')} body={t('quiz.resultNotFound.body')} />;
-  if (result.data) return <Result result={result.data} enter={enter} />;
+  const deleting = useSyncExternalStore(quizDeletes.subscribe, quizDeletes.getSnapshot).get(quizId);
+  const status = isApiError(result.error) ? result.error.status : 0;
+  if (deleting) return <DeletingQuiz item={deleting} />;
+  // Not submitted yet: the quiz itself is the place to go on.
+  if (status === 409) return <Navigate to={`/quizzes/${quizId}`} replace state={from} />;
+  if (status === 404 && notice) return <QuizNotice icon="searchOff" title={t('quiz.gone.title')} body={t('quiz.gone.body')} />;
+  if (!valid || status === 404 || (result.data && result.data.quizId !== quizId)) return <QuizNotice icon="searchOff" title={t('quiz.resultNotFound.title')} body={t('quiz.resultNotFound.body')} />;
+  if (ready) return <Result result={result.data!} quiz={quiz.data} deleted={isApiError(quiz.error) && quiz.error.status === 404} enter={enter} />;
   return (
     <div className={QUIZ_PAGE_CLASS}>
       {result.isError ? (
@@ -80,14 +92,12 @@ function sentenceOf(percentage: number) {
   return percentage >= 40 ? 'quiz.result.middle' : 'quiz.result.low';
 }
 
-function Result({ result, enter }: { result: AttemptResult; enter: string | undefined }) {
+function Result({ result, quiz, deleted, enter }: { result: AttemptResult; quiz: Quiz | undefined; deleted: boolean; enter: string | undefined }) {
   const { t, i18n } = useTranslation();
-  const { quizId, details, percentage } = result;
+  const { quizId, percentage } = result;
   const { fresh, notice } = (useLocation().state as ResultState | null) ?? {};
   const [draw] = useState(!!fresh);
-  // A kept result knows where its quiz belongs; a score alone does not.
-  const quiz = useQuiz(quizId, !details);
-  const origin = useOrigin(details ? { lecture_id: details.lectureId, course_id: details.courseId } : quiz.data);
+  const origin = useOrigin(quiz);
   const rounded = Math.round(percentage);
   /** Nothing left to learn here: the way on is the main button, not the same quiz again. */
   const allRight = percentage >= 100;
@@ -101,18 +111,18 @@ function Result({ result, enter }: { result: AttemptResult; enter: string | unde
             <span className="sr-only">{t('quiz.result.score', { percentage: rounded })}. </span>
             {t(sentenceOf(percentage))}
           </h2>
-          {details && <p className="text-body-lg text-on-surface">{t('quiz.result.correct', { score: details.score, total: details.total })}</p>}
+          <p className="text-body-lg text-on-surface">{t('quiz.result.correct', { score: result.score, total: result.total })}</p>
           <p className="text-body-md text-on-surface-variant [overflow-wrap:anywhere]">
             <bdi dir={dirOf(result.title)}>{result.title}</bdi> · {t('quiz.result.submittedOn', { date: formatLongDate(result.submittedAt, i18n.language) })}
           </p>
-          <Again quizId={quizId} deleted={isApiError(quiz.error) && quiz.error.status === 404} main={!allRight}>
+          <Again quizId={quizId} deleted={deleted} main={!allRight}>
             <Link to={origin.to} className={buttonClass({ variant: allRight ? 'primary' : 'secondary' })}>
               {origin.label}
             </Link>
           </Again>
         </div>
       </section>
-      {details ? <ReviewList items={details.items} /> : notice !== 'lost' && <Banner tone="info">{t('quiz.result.scoreOnly')}</Banner>}
+      <ReviewList items={result.items} />
       <p role="status" className="sr-only">
         {draw ? t('quiz.result.score', { percentage: rounded }) : ''}
       </p>
@@ -124,6 +134,7 @@ function Result({ result, enter }: { result: AttemptResult; enter: string | unde
 function Again({ quizId, deleted, main, children }: { quizId: string; deleted: boolean; main: boolean; children: React.ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const from = useFrom();
   const [state, setState] = useState<'idle' | 'starting' | 'error' | 'deleted'>('idle');
   const gone = deleted || state === 'deleted';
   const start = async () => {
@@ -131,7 +142,7 @@ function Again({ quizId, deleted, main, children }: { quizId: string; deleted: b
     try {
       const attempt = await startAttempt(quizId);
       attemptStore.open(attempt);
-      await navigate(`/quizzes/${quizId}`, { state: { attemptId: attempt.attempt_id } satisfies QuizPageState });
+      await navigate(`/quizzes/${quizId}`, { state: { attemptId: attempt.attempt_id, ...from } satisfies QuizPageState });
     } catch (error) {
       setState(isApiError(error) && error.status === 404 ? 'deleted' : 'error');
     }
