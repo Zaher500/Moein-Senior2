@@ -1,14 +1,18 @@
 import os
-import requests
+from email.message import Message
 from io import BytesIO
 
+import requests
 from django.conf import settings
 
 from .generation_errors import CourseUnavailableError
 
 
 def fetch_lecture_file(request, lecture_id):
-    course_service_url = os.getenv('COURSE_SERVICE_URL', 'http://localhost:8002')
+    course_service_url = os.getenv(
+        'COURSE_SERVICE_URL',
+        'http://localhost:8002'
+    )
     url = f"{course_service_url}/api/lectures/{lecture_id}/file/"
 
     headers = {}
@@ -34,11 +38,27 @@ def fetch_lecture_file(request, lecture_id):
         )
         response.raise_for_status()
 
-        content_disposition = response.headers.get('content-disposition', '')
-        filename = f"lecture_{lecture_id}.pdf"
+        disposition = Message()
+        disposition["Content-Disposition"] = (
+            response.headers.get("content-disposition", "")
+        )
 
-        if "filename=" in content_disposition:
-            filename = content_disposition.split("filename=")[1].strip('"\' ')
+        filename = disposition.get_filename()
+
+        if not filename:
+            content_type = response.headers.get(
+                "content-type", ""
+            ).split(";", 1)[0].strip().lower()
+
+            extensions = {
+                "application/pdf": ".pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+                "application/msword": ".doc",
+            }
+
+            extension = extensions.get(content_type, ".pdf")
+            filename = f"lecture_{lecture_id}{extension}"
 
         file_obj = BytesIO(response.content)
         file_obj.name = filename
