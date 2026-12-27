@@ -49,6 +49,7 @@ def save_extracted_text(
             "$set": {
                 "extracted_text": extracted_text,
                 "student_id": str(student_id),
+                "status": "PENDING",
                 "updated_at": now
             },
             "$setOnInsert": {
@@ -57,7 +58,6 @@ def save_extracted_text(
         },
         upsert=True
     )
-
 
 
 def get_summary_by_lecture_id(lecture_id: str):
@@ -72,3 +72,34 @@ def is_summary_ready(lecture_id: str) -> bool:
     return summaries_collection.find_one(
         {"lecture_id": lecture_id, "status": "READY"}
     ) is not None
+
+
+
+def set_summary_status(lecture_id: str, status: str):
+    if status not in ("PROCESSING", "FAILED"):
+        raise ValueError("Invalid summary status")
+
+    summaries_collection.update_one(
+        {
+            "lecture_id": str(lecture_id),
+            "status": {"$ne": "READY"}
+        },
+        {
+            "$set": {
+                "status": status,
+                "updated_at": datetime.utcnow()
+            }
+        }
+    )
+
+
+def get_summary_status(lecture_id: str) -> str:
+    document = summaries_collection.find_one(
+        {"lecture_id": str(lecture_id)},
+        {"_id": 0, "status": 1}
+    )
+
+    if not document:
+        return "PENDING"
+
+    return document.get("status") or "PENDING"

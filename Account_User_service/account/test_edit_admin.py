@@ -4,8 +4,7 @@ from unittest.mock import patch
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from account.models import User
-
+from account.models import User, AdminAuditLog
 
 @override_settings(GATEWAY_SECRET="test-gateway-secret")
 class EditAdminTests(APITestCase):
@@ -66,6 +65,24 @@ class EditAdminTests(APITestCase):
         self.assertTrue(
             self.admin.check_password("StrongPassword123!")
         )
+
+        log = AdminAuditLog.objects.get()
+
+        self.assertEqual(log.action, AdminAuditLog.Action.EDIT_ADMIN)
+        self.assertEqual(log.status, AdminAuditLog.Status.SUCCESS)
+        self.assertEqual(log.actor_id, self.main_admin.user_id)
+        self.assertEqual(log.target_id, self.admin.user_id)
+
+        self.assertEqual(log.changes, {
+            "username": {
+                "before": "regular_admin_test",
+                "after": "updated_admin_test",
+            },
+            "email": {
+                "before": "regular_admin_test@example.com",
+                "after": "updated_admin@example.com",
+            },
+        })
 
 
     @patch("account.authorization.get_user_from_token")

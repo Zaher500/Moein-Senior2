@@ -1,5 +1,20 @@
+from requests.exceptions import RequestException
+from quiz.services.processing_lease_service import recover_stale_quizzes
 import uuid
 import os
+import logging
+
+from .services.generation_errors import (
+    QuizGenerationError,
+    UnsupportedFileError,
+    FileExtractionError,
+    NoTextFoundError,
+    CourseUnavailableError,
+    QueueUnavailableError,
+    StagedFileError,
+)
+
+logger = logging.getLogger(__name__)
 
 from pymongo import MongoClient
 from django.db import transaction
@@ -7,9 +22,11 @@ from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.utils import timezone
-from django.db.models import Count
+from .services.attempt_result_service import build_attempt_result
+from .services.public_error_service import get_public_quiz_error
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from .models import Quiz, Question, QuizAttempt, Answer
-from .serializers import QuizSerializer
+from .serializers import QuizSerializer, StudentQuizListSerializer
 from .services.file_extractor import extract_text_from_file
 from .services.course_client import (
     fetch_lecture_file,
@@ -29,6 +46,36 @@ def build_response(success, message, data=None, status_code=200):
         "message": message,
         "data": data if data is not None else {}
     }, status=status_code)
+
+
+def _generation_error_response(
+    exc,
+    status_code=500,
+    fallback=None,
+):
+    logger.error(
+        "Quiz generation request failed",
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+
+    known_errors = (
+        QuizGenerationError,
+        CourseUnavailableError,
+        QueueUnavailableError,
+        StagedFileError,
+    )
+
+    if isinstance(exc, known_errors):
+        error = exc
+    else:
+        error = fallback or QuizGenerationError()
+
+    return build_response(
+        False,
+        error.public_message,
+        data={"error_code": error.error_code},
+        status_code=status_code,
+    )
 
 
 def _validate_num_questions(num_questions):
@@ -103,13 +150,14 @@ def _validate_file(file_obj):
             status_code=400
         )
 
-    allowed_extensions = ['.pdf', '.docx']
+    allowed_extensions = ['.pdf', '.docx', '.pptx']
     filename = file_obj.name.lower()
 
     if not any(filename.endswith(ext) for ext in allowed_extensions):
         return build_response(
             False,
-            'Only PDF and DOCX files are allowed',
+            'Only PDF, DOCX and PPTX files are allowed',
+            data={"error_code": "unsupported_file"},
             status_code=400
         )
 
@@ -117,6 +165,7 @@ def _validate_file(file_obj):
         return build_response(
             False,
             'Uploaded file is empty',
+            data={"error_code": "no_text_found"},
             status_code=400
         )
 
@@ -205,8 +254,10 @@ def _process_quiz_generation(
             if valid_questions:
                 quiz.status = 'READY'
                 quiz.error = None
+                quiz.error_code = None
             else:
                 quiz.status = 'FAILED'
+                quiz.error_code = "generation_failed"
                 quiz.error = (
                     "LLM failed to generate valid questions "
                     "matching the requested schema."
@@ -238,17 +289,26 @@ def _process_quiz_generation(
         )
 
     except Exception as e:
-        quiz.status = 'FAILED'
-        quiz.error = str(e)
+        logger.exception("Legacy quiz generation failed")
+
+        error = (
+            e if isinstance(e, QuizGenerationError)
+            else QuizGenerationError()
+        )
+
+        quiz.status = "FAILED"
+        quiz.error = error.public_message
+        quiz.error_code = error.error_code
         quiz.save()
 
         return build_response(
             False,
             "Quiz generation failed",
             {
-                "error": str(e)
+                "error": quiz.error,
+                "error_code": quiz.error_code,
             },
-            status_code=500
+            status_code=500,
         )
 
 
@@ -298,11 +358,7 @@ def _create_pending_quiz_and_publish(
             ),
         )
     except Exception as e:
-        return build_response(
-            False,
-            f'Failed to create pending quiz: {str(e)}',
-            status_code=500
-        )
+        return _generation_error_response(e)
 
     payload = {
         'quiz_id': str(quiz.quiz_id),
@@ -337,19 +393,42 @@ def _create_pending_quiz_and_publish(
                     lecture_id=selected_lecture_id,
                 )
 
-        except Exception:
+        except Exception as e:
+            logger.exception("Failed to prepare exam lecture files")
+
+            if isinstance(e, (
+                UnsupportedFileError,
+                FileExtractionError,
+                StagedFileError,
+                NoTextFoundError,
+            )):
+                error_code = e.error_code
+            elif isinstance(e, (
+                CourseUnavailableError,
+                RequestException,
+            )):
+                error_code = "course_unavailable"
+            elif isinstance(e, (ValueError, OSError)):
+                error_code = "extraction_failed"
+            else:
+                error_code = "course_unavailable"
+
             quiz.status = "FAILED"
             quiz.error = "Failed to prepare exam lecture files"
-            quiz.save(update_fields=["status", "error"])
+            quiz.error_code = error_code
+            quiz.save(update_fields=[
+                "status", "error", "error_code", "updated_at"
+            ])
 
             try:
                 cleanup_exam_staging(quiz.quiz_id)
             except OSError:
-                pass
+                logger.exception("Exam staging cleanup failed")
 
             return build_response(
                 False,
-                "Failed to prepare exam lecture files",
+                quiz.error,
+                data={"error_code": quiz.error_code},
                 status_code=502,
             )
 
@@ -357,24 +436,35 @@ def _create_pending_quiz_and_publish(
         publish_quiz_job(payload)
 
     except Exception as e:
-        if source_type == "EXAM":
-            quiz.status = "FAILED"
-            quiz.error = "Failed to publish exam generation job"
-            quiz.save(update_fields=["status", "error"])
+        logger.exception("Failed to publish quiz generation job")
 
+        public_error = (
+            "Failed to publish exam generation job"
+            if source_type == "EXAM"
+            else QueueUnavailableError.public_message
+        )
+
+        updated = Quiz.objects.filter(
+            quiz_id=quiz.quiz_id,
+            status="PENDING",
+        ).update(
+            status="FAILED",
+            error=public_error,
+            error_code="queue_unavailable",
+            updated_at=timezone.now(),
+        )
+
+        if source_type == "EXAM" and updated:
             try:
                 cleanup_exam_staging(quiz.quiz_id)
             except OSError:
-                pass
-
-        else:
-            quiz.status = 'FAILED'
-            quiz.save(update_fields=['status'])
+                logger.exception("Exam staging cleanup failed")
 
         return build_response(
             False,
-            f'Failed to queue quiz generation: {str(e)}',
-            status_code=500
+            QueueUnavailableError.public_message,
+            data={"error_code": "queue_unavailable"},
+            status_code=500,
         )
 
     return build_response(
@@ -489,9 +579,12 @@ def generate_exam_view(request):
     try:
         lectures = fetch_course_lectures(request, course_id)
     except (RuntimeError, ValueError):
+        logger.exception("Unable to verify course lectures")
+
         return build_response(
             False,
             'Unable to verify course lectures',
+            data={"error_code": "course_unavailable"},
             status_code=502
         )
 
@@ -612,16 +705,30 @@ def generate_from_existing_view(request):
             lecture_id
         )
 
+    except Exception as e:
+        return _generation_error_response(
+            e,
+            fallback=CourseUnavailableError(),
+        )
+
+    try:
         text = extract_text_from_file(
             file_obj,
             filename
         )
 
     except Exception as e:
+        return _generation_error_response(
+            e,
+            fallback=FileExtractionError(),
+        )
+
+    if not text or not text.strip():
         return build_response(
             False,
-            str(e),
-            status_code=500
+            NoTextFoundError.public_message,
+            data={"error_code": "no_text_found"},
+            status_code=400,
         )
 
     return _create_pending_quiz_and_publish(
@@ -710,10 +817,17 @@ def generate_from_file_view(request):
         )
 
     except Exception as e:
+        return _generation_error_response(
+            e,
+            fallback=FileExtractionError(),
+        )
+
+    if not text or not text.strip():
         return build_response(
             False,
-            f'File extraction failed: {str(e)}',
-            status_code=500
+            NoTextFoundError.public_message,
+            data={"error_code": "no_text_found"},
+            status_code=400,
         )
 
     return _create_pending_quiz_and_publish(
@@ -799,10 +913,9 @@ def generate_from_scope_view(request):
         )
 
     except Exception as e:
-        return build_response(
-            False,
-            f'Failed to fetch lecture file: {str(e)}',
-            status_code=500
+        return _generation_error_response(
+            e,
+            fallback=CourseUnavailableError(),
         )
 
     if not file_obj:
@@ -821,10 +934,17 @@ def generate_from_scope_view(request):
         )
 
     except Exception as e:
+        return _generation_error_response(
+            e,
+            fallback=FileExtractionError(),
+        )
+
+    if not text or not text.strip():
         return build_response(
             False,
-            f'File extraction failed: {str(e)}',
-            status_code=500
+            NoTextFoundError.public_message,
+            data={"error_code": "no_text_found"},
+            status_code=400,
         )
 
     return _create_pending_quiz_and_publish(
@@ -851,12 +971,39 @@ def quiz_detail_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
 
     if request.method == 'GET':
+        if quiz.status == 'PROCESSING':
+            recover_stale_quizzes(
+                Quiz.objects.filter(
+                    quiz_id=quiz_id,
+                    student_id=student_id,
+                )
+            )
+            quiz.refresh_from_db()
+
         serializer = QuizSerializer(quiz)
 
         return build_response(
@@ -909,10 +1056,37 @@ def quiz_status_view(request, quiz_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quiz = get_object_or_404(
         Quiz,
-        quiz_id=quiz_id
+        quiz_id=quiz_id,
+        student_id=student_id
     )
+
+    if quiz.status == 'PROCESSING':
+        recover_stale_quizzes(
+            Quiz.objects.filter(
+                quiz_id=quiz_id,
+                student_id=student_id,
+            )
+        )
+        quiz.refresh_from_db()
 
     return build_response(
         True,
@@ -920,7 +1094,7 @@ def quiz_status_view(request, quiz_id):
         {
             "quiz_id": quiz.quiz_id,
             "status": quiz.status,
-            "error": quiz.error
+            **get_public_quiz_error(quiz)
         },
         status_code=200
     )
@@ -936,8 +1110,26 @@ def quiz_by_lecture_view(request, lecture_id):
     if error:
         return error
 
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
     quizzes = Quiz.objects.filter(
-        lecture_id=lecture_id
+        lecture_id=lecture_id,
+        student_id=student_id
     )
 
     serializer = QuizSerializer(
@@ -986,7 +1178,7 @@ def quiz_attempt_start_view(request, quiz_id):
         quiz = (
             Quiz.objects
             .select_for_update()
-            .filter(quiz_id=quiz_id)
+            .filter(quiz_id=quiz_id, student_id=student_id)
             .first()
         )
 
@@ -1117,6 +1309,7 @@ def quiz_attempt_answer_view(request, attempt_id):
             .filter(
                 attempt_id=attempt_id,
                 student_id=student_id,
+                quiz__student_id=student_id,
             )
             .select_related('quiz')
             .first()
@@ -1199,6 +1392,7 @@ def in_progress_attempts_view(request):
         QuizAttempt.objects
         .filter(
             student_id=student_id,
+            quiz__student_id=student_id,
             status='IN_PROGRESS',
         )
         .select_related('quiz')
@@ -1269,11 +1463,6 @@ def quiz_submit_view(request, quiz_id):
     if error:
         return error
 
-    quiz = get_object_or_404(
-        Quiz,
-        quiz_id=quiz_id
-    )
-
     student_id = request.headers.get(
         'X-Student-ID'
     )
@@ -1293,10 +1482,56 @@ def quiz_submit_view(request, quiz_id):
     if student_id_error:
         return student_id_error
 
+    quiz = get_object_or_404(
+        Quiz,
+        quiz_id=quiz_id,
+        student_id=student_id
+    )
+
+    attempt_id = request.data.get('attempt_id')
+    explicit_attempt = 'attempt_id' in request.data
+
+    if explicit_attempt:
+        attempt_id_error = _validate_uuid(
+            attempt_id,
+            'attempt_id'
+        )
+
+        if attempt_id_error:
+            return attempt_id_error
+
     answers_data = request.data.get(
         'answers',
         []
     )
+
+    if explicit_attempt:
+        with transaction.atomic():
+            existing_attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    attempt_id=attempt_id,
+                    quiz=quiz,
+                    student_id=student_id,
+                )
+                .first()
+            )
+
+            if existing_attempt is None:
+                return build_response(
+                    False,
+                    'Quiz attempt not found',
+                    status_code=404
+                )
+
+            if existing_attempt.status == 'SUBMITTED':
+                return build_response(
+                    True,
+                    'Quiz already submitted',
+                    build_attempt_result(existing_attempt),
+                    status_code=200
+                )
 
     if not isinstance(
         answers_data,
@@ -1338,17 +1573,44 @@ def quiz_submit_view(request, quiz_id):
         )
 
     with transaction.atomic():
-        attempt = (
-            QuizAttempt.objects
-            .select_for_update()
-            .filter(
-                quiz=quiz,
-                student_id=student_id,
-                status='IN_PROGRESS',
+        if explicit_attempt:
+            attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    attempt_id=attempt_id,
+                    quiz=quiz,
+                    student_id=student_id,
+                )
+                .first()
             )
-            .order_by('-started_at')
-            .first()
-        )
+
+            if attempt is None:
+                return build_response(
+                    False,
+                    'Quiz attempt not found',
+                    status_code=404
+                )
+
+            if attempt.status == 'SUBMITTED':
+                return build_response(
+                    True,
+                    'Quiz already submitted',
+                    build_attempt_result(attempt),
+                    status_code=200
+                )
+        else:
+            attempt = (
+                QuizAttempt.objects
+                .select_for_update()
+                .filter(
+                    quiz=quiz,
+                    student_id=student_id,
+                    status='IN_PROGRESS',
+                )
+                .order_by('-started_at')
+                .first()
+            )
 
         if not attempt:
             if not answers_data:
@@ -1410,7 +1672,6 @@ def quiz_submit_view(request, quiz_id):
             )
 
         score = 0
-        results = []
 
         for answer in saved_answers:
             question = answer.question
@@ -1435,21 +1696,6 @@ def quiz_submit_view(request, quiz_id):
             if is_correct:
                 score += 1
 
-            results.append({
-                'question_id': str(
-                    question.question_id
-                ),
-                'question_text': question.question_text,
-                'selected_answer': selected_answer,
-                'correct_answer': question.correct_answer,
-                'is_correct': is_correct,
-                'explanation': question.explanation,
-            })
-
-        percentage = (
-            score / total_questions
-        ) * 100.0
-
         attempt.score = score
         attempt.total = total_questions
         attempt.status = 'SUBMITTED'
@@ -1468,19 +1714,68 @@ def quiz_submit_view(request, quiz_id):
     return build_response(
         True,
         'Quiz submitted successfully',
-        {
-            'attempt_id': str(
-                attempt.attempt_id
-            ),
-            'score': score,
-            'total': total_questions,
-            'percentage': round(
-                percentage,
-                2
-            ),
-            'results': results,
-        },
+        build_attempt_result(attempt),
         status_code=201
+    )
+
+
+@api_view(['GET'])
+def quiz_attempt_result_view(request, attempt_id):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400
+        )
+
+    student_id_error = _validate_uuid(
+        student_id,
+        'X-Student-ID'
+    )
+
+    if student_id_error:
+        return student_id_error
+
+    attempt_id_error = _validate_uuid(
+        attempt_id,
+        'attempt_id'
+    )
+
+    if attempt_id_error:
+        return attempt_id_error
+
+    attempt = (
+        QuizAttempt.objects
+        .select_related('quiz')
+        .filter(
+            attempt_id=attempt_id,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        )
+        .first()
+    )
+
+    if attempt is None:
+        return build_response(
+            False,
+            'Quiz attempt not found',
+            status_code=404
+        )
+
+    if attempt.status != 'SUBMITTED':
+        return build_response(
+            False,
+            'Quiz attempt has not been submitted',
+            status_code=409
+        )
+
+    return build_response(
+        True,
+        'Quiz attempt result fetched successfully',
+        build_attempt_result(attempt),
+        status_code=200
     )
 
 
@@ -1540,4 +1835,128 @@ def review_topics_view(request):
         'Review topics fetched successfully',
         analysis,
         status_code=200
+    )
+
+
+
+@api_view(['GET'])
+def student_quiz_list_view(request):
+    student_id = request.headers.get('X-Student-ID')
+
+    if not student_id:
+        return build_response(
+            False,
+            'X-Student-ID header is missing',
+            status_code=400,
+        )
+
+    error = _validate_uuid(student_id, 'X-Student-ID')
+    if error is not None:
+        return error
+
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+
+        if page < 1 or not 1 <= page_size <= 50:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return build_response(
+            False,
+            'page must be positive and page_size must be between 1 and 50',
+            status_code=400,
+        )
+
+    owned_quizzes = Quiz.objects.filter(student_id=student_id)
+
+    recover_stale_quizzes(owned_quizzes)
+
+    count = owned_quizzes.count()
+    offset = (page - 1) * page_size
+
+    if offset >= count:
+        return build_response(
+            True,
+            'Student quizzes fetched successfully',
+            {
+                'count': count,
+                'page': page,
+                'page_size': page_size,
+                'quizzes': [],
+            },
+        )
+
+    owned_attempts = QuizAttempt.objects.filter(
+        quiz_id=OuterRef('pk'),
+        student_id=student_id,
+    )
+
+    in_progress = owned_attempts.filter(
+        status='IN_PROGRESS',
+    ).order_by('-updated_at', '-attempt_id')
+
+    submitted = owned_attempts.filter(
+        status='SUBMITTED',
+    ).order_by('-submitted_at', '-attempt_id')
+
+    quizzes = list(
+        owned_quizzes.annotate(
+            attempts_count=Count(
+                'attempts',
+                filter=Q(
+                    attempts__student_id=student_id,
+                    attempts__status='SUBMITTED',
+                ),
+            ),
+            in_progress_attempt_id=Subquery(
+                in_progress.values('attempt_id')[:1]
+            ),
+            last_result_id=Subquery(
+                submitted.values('attempt_id')[:1]
+            ),
+        ).order_by('-created_at', '-quiz_id')[
+            offset:offset + page_size
+        ]
+    )
+
+    attempt_ids = {
+        attempt_id
+        for quiz in quizzes
+        for attempt_id in (
+            quiz.in_progress_attempt_id,
+            quiz.last_result_id,
+        )
+        if attempt_id is not None
+    }
+
+    attempts = {
+        attempt.attempt_id: attempt
+        for attempt in QuizAttempt.objects.filter(
+            attempt_id__in=attempt_ids,
+            student_id=student_id,
+            quiz__student_id=student_id,
+        ).annotate(
+            answered_questions=Count(
+                'answers',
+                filter=Q(answers__question__quiz_id=F('quiz_id')),
+            ),
+        )
+    }
+
+    serializer = StudentQuizListSerializer(
+        quizzes,
+        many=True,
+        context={'attempts': attempts},
+    )
+
+    return build_response(
+        True,
+        'Student quizzes fetched successfully',
+        {
+            'count': count,
+            'page': page,
+            'page_size': page_size,
+            'quizzes': serializer.data,
+        },
     )

@@ -4,6 +4,7 @@ import logging
 import random
 
 from .llm_client import call_hf_llm
+from .question_content_filter import is_educational_question
 
 
 logger = logging.getLogger(__name__)
@@ -102,12 +103,14 @@ def normalize_difficulty(difficulty):
     )
 
 
-def generate_quiz(
+def _generate_quiz_batch(
     text,
     num_questions,
     scope=None,
     question_mode='mixed',
-    difficulty=DEFAULT_DIFFICULTY
+    difficulty=DEFAULT_DIFFICULTY,
+    excluded_questions=(),
+    mixed_counts=None,
 ):
     difficulty = normalize_difficulty(
         difficulty
@@ -139,7 +142,10 @@ def generate_quiz(
         # Mixed mode:
         # ensure at least one question of each type
         # whenever num_questions >= 2.
-        if num_questions >= 2:
+        if mixed_counts is not None:
+            mcq_count = mixed_counts[0]
+
+        elif num_questions >= 2:
             mcq_count = random.randint(
                 1,
                 num_questions - 1
@@ -271,6 +277,34 @@ def generate_quiz(
             "A, B, C, D.\n"
             "- For MCQ, correct_answer must exactly equal "
             "one full option text.\n\n"
+        )
+
+    prompt += (
+        "EDUCATIONAL CONTENT REQUIREMENT:\n"
+        "- Focus on academic concepts, definitions, principles, "
+        "relationships, methods, and applications.\n"
+        "- Do not ask about lecture authors, presenters, "
+        "page numbers, slide numbers, or bibliography entries "
+        "merely because they appear in the source.\n"
+        "- Names, dates, citations, and historical facts are allowed "
+        "when they are academically meaningful learning content.\n"
+        "- Do not invent information to reach the requested "
+        "question count.\n\n"
+    )
+
+    prompt += (
+        "QUESTION DIVERSITY REQUIREMENT:\n"
+        "- Do not generate questions that test the same "
+        "knowledge using different wording.\n"
+        "- Questions may share a topic but must test "
+        "different information or skills.\n\n"
+    )
+
+    if excluded_questions:
+        prompt += (
+            "PREVIOUSLY ACCEPTED QUESTIONS:\n"
+            + json.dumps(excluded_questions, ensure_ascii=False)
+            + "\nDo not repeat these questions or their meaning.\n\n"
         )
 
     prompt += (
@@ -516,3 +550,137 @@ def generate_quiz(
         raw_response,
         valid_questions
     )
+
+MAX_GENERATION_ATTEMPTS = 3
+
+
+def generate_quiz(
+    text,
+    num_questions,
+    scope=None,
+    question_mode="mixed",
+    difficulty=DEFAULT_DIFFICULTY,
+    deduplicator=None,
+):
+    from .question_deduplicator import QuestionDeduplicator
+
+    if (
+        isinstance(num_questions, bool)
+        or not isinstance(num_questions, int)
+        or num_questions < 1
+    ):
+        raise ValueError("Invalid question count")
+
+    if question_mode not in ("mcq", "true_false", "mixed"):
+        raise ValueError("Invalid question mode")
+
+    if question_mode == "mcq":
+        mcq_count = num_questions
+    elif question_mode == "true_false":
+        mcq_count = 0
+    else:
+        mcq_count = (
+            random.randint(1, num_questions - 1)
+            if num_questions >= 2 else 1
+        )
+
+    remaining = {
+        "MCQ": mcq_count,
+        "TRUE_FALSE": num_questions - mcq_count,
+    }
+
+    dedup = deduplicator
+
+    if dedup is None and num_questions > 1:
+        dedup = QuestionDeduplicator()
+
+    accepted = []
+    raw_responses = []
+
+    for attempt in range(MAX_GENERATION_ATTEMPTS):
+        missing = sum(remaining.values())
+
+        if missing == 0:
+            break
+
+        if attempt == 0:
+            mode = question_mode
+        elif remaining["MCQ"] and remaining["TRUE_FALSE"]:
+            mode = "mixed"
+        elif remaining["MCQ"]:
+            mode = "mcq"
+        else:
+            mode = "true_false"
+
+        excluded = (
+            list(dedup.accepted_texts)
+            if dedup is not None else []
+        )
+
+        raw, questions = _generate_quiz_batch(
+            text=text,
+            num_questions=missing,
+            scope=scope,
+            question_mode=mode,
+            difficulty=difficulty,
+            excluded_questions=excluded,
+            mixed_counts=(
+                remaining["MCQ"],
+                remaining["TRUE_FALSE"],
+            ),
+        )
+
+        raw_responses.append(raw)
+
+        candidates = [
+            q for q in questions
+            if isinstance(q, dict)
+            and isinstance(q.get("question_text"), str)
+            and q["question_text"].strip()
+            and remaining.get(q.get("question_type"), 0) > 0
+        ]
+
+        before_filtering = len(candidates)
+
+        candidates = [
+            q for q in candidates
+            if is_educational_question(q)
+        ]
+
+        rejected = before_filtering - len(candidates)
+
+        if rejected:
+            logger.info(
+                "Content filter rejected %s questions",
+                rejected,
+            )
+
+        if scope and not questions and not accepted:
+            break
+
+        if dedup is None:
+            selected = candidates[:1]
+        else:
+            selected = dedup.filter_questions(
+                candidates,
+                quotas=remaining,
+            )
+
+        for question in selected:
+            remaining[question["question_type"]] -= 1
+            accepted.append(question)
+
+        if sum(remaining.values()):
+            logger.info(
+                "Generation attempt %s: %s questions remaining",
+                attempt + 1,
+                sum(remaining.values()),
+            )
+
+    raw_response = (
+        raw_responses[0]
+        if len(raw_responses) == 1
+        else json.dumps(raw_responses, ensure_ascii=False)
+    )
+
+    return raw_response, accepted

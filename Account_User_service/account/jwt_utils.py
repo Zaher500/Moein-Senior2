@@ -36,11 +36,16 @@ def get_user_from_token(request):
         token_version = payload.get("token_version")
 
         if token_version is None:
-            # Temporarily support legacy student tokens.
-            # Admin tokens must always include a token version.
+            # Legacy tokens are allowed only for students
+            # whose tokens have never been revoked.
             if user.role != User.Role.STUDENT:
                 raise exceptions.AuthenticationFailed(
                     "Token version missing"
+                )
+
+            if user.token_version != 1:
+                raise exceptions.AuthenticationFailed(
+                    "Token revoked"
                 )
 
         elif (
