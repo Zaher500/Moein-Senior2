@@ -22,6 +22,7 @@ class RequestRouterMiddleware:
         self.path_mapping = {
             '/api/signup': 'account',
             '/api/login': 'account',
+            '/api/google-login/': 'account',
             '/api/delete': 'account',
             '/api/edit': 'account',
             '/api/decode-token': 'account',

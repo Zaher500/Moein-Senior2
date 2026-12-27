@@ -15,6 +15,7 @@ class User(models.Model):
     )
     username = models.CharField(max_length=150, unique=True)
     email = models.EmailField(unique=True)
+    google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
     phone = models.CharField(max_length=10, blank=True, null=True)
     password = models.CharField(max_length=128)  
 

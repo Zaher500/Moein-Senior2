@@ -173,3 +173,6 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 #A
 NOTIFICATION_SERVICE_URL = "http://127.0.0.1:8005/api/notifications/send-otp/"
+
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
