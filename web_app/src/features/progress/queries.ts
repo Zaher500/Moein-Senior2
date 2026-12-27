@@ -43,7 +43,7 @@ export function useTopicCourses(topics: TopicStats[] | undefined, names: Readonl
       settled: results.every((result) => result.data || failedOnce(result)),
       byCourse: new Map(
         results.flatMap(({ data }, i) =>
-          data ? [[existing[i], data.lectures.map((lecture) => ({ id: lecture.lecture_id, usable: !lectureReason(lecture) }))] as const] : [],
+          data ? [[existing[i], data.lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, usable: !lectureReason(lecture) }))] as const] : [],
         ),
       ),
     }),

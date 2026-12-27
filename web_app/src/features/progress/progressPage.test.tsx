@@ -101,7 +101,39 @@ describe('the progress page', () => {
     expect(db.state.created).toEqual([['scope', expect.objectContaining({ lecture_id: LECTURE, course_id: COURSE, scope: 'Topic 3b', num_questions: 20 })]]);
   });
 
-  it('the lecture is not certain: it is asked for, among those that were asked about', async () => {
+  it('from several lectures: the one with the most mistakes is chosen, and can be changed', async () => {
+    lectures = [lectures[0], { id: id(2), name: 'Week 2', filename: 'b.pptx' }, { id: id(3), name: 'Old', filename: 'c.doc' }, { id: id(4), name: 'Never asked', filename: 'd.pdf' }];
+    const FIRST = (first: string) => [first, 'right', 'right', 'right', 'right'];
+    finished(1, FIRST('wrong'));
+    finished(2, FIRST('right'));
+    for (const n of [3, 4]) finished(n, FIRST('wrong'), { lecture_id: id(2) });
+    for (const n of [5, 6, 7]) finished(n, FIRST('wrong'), { lecture_id: id(3) });
+    for (const n of [8, 9, 10, 11]) finished(n, FIRST('wrong'), { lecture_id: id(99) }); // deleted
+    const { user, router } = await open();
+    const topics = await region('topics');
+    // From more than one: no lecture is named.
+    expect(await within(topics).findByText('Databases')).toBeInTheDocument();
+    await user.click(test('Topic 1')!);
+    const dialog = await screen.findByRole('dialog', { name: t('quiz.create.title') });
+    expect(within(dialog).getByText('Week 2')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: '20' }));
+    const change = () => within(dialog).getByRole('button', { name: t('quiz.create.otherLectureLabel') });
+    await user.click(change());
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Week 2', 'Week 1']);
+    expect(within(dialog).getByRole('button', { name: 'Week 2', current: true })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: t('quiz.new.back') }));
+    expect(change()).toHaveFocus();
+    await user.click(change());
+    await user.click(within(dialog).getByRole('button', { name: 'Week 1' }));
+    expect(within(dialog).getByText('Week 1')).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: '20' })).toBeChecked(); // the other choices stay
+    await user.click(within(dialog).getByRole('button', { name: t('quiz.create.submit') }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/quizzes\//));
+    expect(db.state.created).toEqual([['scope', expect.objectContaining({ lecture_id: LECTURE, course_id: COURSE, scope: 'Topic 1', num_questions: 20 })]]);
+  });
+
+  it('an older service does not say which lecture: it is asked for, among those that were asked about', async () => {
+    db.state.topicLectures = false;
     lectures = [lectures[0], { id: id(2), name: 'Week 2', filename: 'b.docx' }, { id: id(3), name: 'Old', filename: 'c.doc' }, { id: id(4), name: 'Never asked', filename: 'd.pdf' }];
     for (const n of [1, 2, 3]) finished(n, ['wrong', 'right', 'right', 'right', 'right'], { lecture_id: id(n) });
     const { user } = await open();
@@ -126,7 +158,7 @@ describe('the progress page', () => {
     await open();
     const topics = await region('topics');
     expect(await within(topics).findByText(t('myProgress.topics.fromFile', { name: 'My notes' }))).toBeInTheDocument();
-    expect(within(topics).getByText('Databases')).toBeInTheDocument();
+    expect(within(topics).getByText('Old · Databases')).toBeInTheDocument();
     expect(within(topics).getByText(t('myProgress.deletedCourse'))).toBeInTheDocument();
     expect(within(topics).queryByRole('button', { name: /Topic/ })).not.toBeInTheDocument();
     expect(await within(await region('lectures')).findByText(t('myProgress.lectures.deletedAll'))).toBeInTheDocument();

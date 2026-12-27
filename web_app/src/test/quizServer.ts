@@ -67,8 +67,8 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
     /** The requests that created a quiz: [existing | scope | exam | file, body]. */
     created: [] as Array<[string, Record<string, unknown>]>,
     deleted: [] as string[],
-    /** The service may once say which lectures a topic is from. */
-    topicLectures: false,
+    /** The service says which lectures a topic is from; an older one does not. */
+    topicLectures: true,
   };
   const progressOf = (attempt: ServerAttempt) => {
     const total = state.quizzes.find((quiz) => quiz.quiz_id === attempt.quiz_id)?.questions.length ?? 0;
@@ -218,7 +218,7 @@ export function createQuizServer(quizzes: ServerQuiz[] = []) {
         evaluated_questions: total,
         accuracy: round(100 - error),
         error_rate: round(error),
-        ...(state.topicLectures && { lectures: [...groups(rows.filter((row) => row.lecture_id), (row) => row.lecture_id!)].map(([lecture_id, own]) => ({ lecture_id, total_questions: own.length, incorrect_answers: own.filter((row) => !row.right).length })) }),
+        ...(state.topicLectures && { lectures: [...groups(rows.filter((row) => row.lecture_id), (row) => row.lecture_id!)].map(([lecture_id, own]) => ({ lecture_id, total_questions: own.length, incorrect_answers: own.filter((row) => !row.right).length })).sort((a, b) => b.incorrect_answers - a.incorrect_answers || a.lecture_id.localeCompare(b.lecture_id)) }),
         priority: total < 3 ? 'INSUFFICIENT_DATA' : error >= 60 ? 'HIGH' : error >= 30 ? 'MEDIUM' : 'LOW',
       };
     });

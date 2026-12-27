@@ -42,7 +42,7 @@ export interface TopicStats {
   incorrect_answers: number;
   unanswered_questions: number;
   evaluated_questions: number;
-  /** The lectures its questions are from. Not sent yet (the service may add it). */
+  /** The lectures its questions are from, most wrong first (no answer counts as wrong). Empty: from a file. An older service does not send it. */
   lectures?: Array<{ lecture_id: string; total_questions: number; incorrect_answers: number }>;
   /** HIGH from 60% wrong, MEDIUM from 30%; INSUFFICIENT_DATA under three answers. */
   priority: 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT_DATA';

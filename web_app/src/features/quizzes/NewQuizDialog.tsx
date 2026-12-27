@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
@@ -26,17 +26,20 @@ const SOURCES: Array<{ source: Source; icon: IconName }> = [
 /**
  * "New quiz" on the quizzes page: first what it is made from, then the course and the lecture, then the
  * same form as on their pages. One dialog, whose steps have the same height. For a topic (from the progress page)
- * the course is known: only the lecture is asked for, and only when it is not certain.
+ * the course is known: only the lecture is asked for, and only when it is not certain. When the topic is from several,
+ * the first is chosen and the form has a button to change it.
  */
 export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   // Sent here to choose another file.
   const sent = start.initial?.kind === 'file';
   const about = start.topic;
-  const kept = about ? `new:${about.topic}:` : 'new:';
+  const kept = about ? `new:${about.courseId}:${about.topic}:` : 'new:';
   const [source, setSource] = useKept<Source | null>(`${kept}source`, about ? 'lecture' : sent ? 'file' : null, sent);
   const [courseId, setCourseId] = useKept<string | null>(`${kept}course`, about?.courseId ?? null, sent);
   const [chosen, setLecture] = useKept<QuizLecture | null>(`${kept}lecture`, null, sent);
+  /** Another lecture is being chosen for the topic. */
+  const [changing, setChanging] = useState(false);
   const courses = useCourseNames(true);
   const only = courses.data?.length === 1 ? courses.data[0].course_id : null;
   const chosenCourse = source === 'file' ? null : (courseId ?? only);
@@ -52,7 +55,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
   });
   const lecture = chosen ?? lectures.data?.lectures.find((item) => item.id === about?.lectureId) ?? null;
   const usable = lectures.data?.lectures.filter((item) => !item.reason).length ?? 0;
-  const step = !source ? 'source' : source === 'file' ? 'form' : !chosenCourse ? 'course' : source === 'exam' && lectures.data && usable > 1 ? 'form' : lecture ? 'form' : 'lecture';
+  const step = !source ? 'source' : source === 'file' ? 'form' : !chosenCourse ? 'course' : source === 'exam' && lectures.data && usable > 1 ? 'form' : lecture && !changing ? 'form' : 'lecture';
 
   // The pressed button is gone: the focus goes on in the next step.
   const body = useRef<HTMLDivElement>(null);
@@ -64,11 +67,12 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
   }, [step]);
 
   const back = () => {
-    if (chosen) setLecture(null);
+    if (changing) setChanging(false);
+    else if (chosen) setLecture(null);
     else if (courseId) setCourseId(null);
     else setSource(null);
   };
-  const backButton = (about ? chosen : step !== 'source') && (
+  const backButton = (about ? changing || (chosen && !about.lectureId) : step !== 'source') && (
     <Button variant="ghost" size="sm" className="-ms-3 -mt-2 self-start" onClick={back}>
       <Icon name="arrowBack" size={18} />
       {t('quiz.new.back')}
@@ -135,7 +139,11 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
           ) : (
             <Choices
               items={(about ? about.among.flatMap((id) => all.find((item) => item.id === id) ?? []) : all).map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames('lecture', i18n.language) }), off: !!item.reason }))}
-              onChoose={(id) => setLecture(all.find((item) => item.id === id)!)}
+              current={changing ? lecture?.id : undefined}
+              onChoose={(id) => {
+                setLecture(all.find((item) => item.id === id)!);
+                setChanging(false);
+              }}
             />
           )
         }
@@ -147,6 +155,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
         {...(about || (source === 'file' && start.initial?.kind === 'file') ? start : {})}
         target={source === 'file' ? { kind: 'file' } : source === 'exam' ? { kind: 'exam', courseId: chosenCourse!, courseName: lectures.data!.name, lectures: lectures.data!.lectures } : { kind: 'lecture', courseId: chosenCourse!, lecture: lecture! }}
         back={backButton}
+        onOtherLecture={about?.lectureId && about.among.length > 1 ? () => setChanging(true) : undefined}
         onClose={onClose}
       />
     );
@@ -212,9 +221,9 @@ interface Choice {
   off: boolean;
 }
 
-/** One of a list. What can't be chosen stays, with the reason under it. */
-function Choices({ items, onChoose }: { items: Choice[]; onChoose: (id: string) => void }) {
-  const first = items.find((item) => !item.off)?.id;
+/** One of a list. What can't be chosen stays, with the reason under it. `current`: the one that is chosen now. */
+function Choices({ items, current, onChoose }: { items: Choice[]; current?: string; onChoose: (id: string) => void }) {
+  const first = current ?? items.find((item) => !item.off)?.id;
   return (
     <ul className="divide-y divide-outline-variant overflow-y-auto rounded-md border border-outline-variant sm:max-h-[22rem]">
       {items.map(({ id, name, note, off }) => (
@@ -223,6 +232,7 @@ function Choices({ items, onChoose }: { items: Choice[]; onChoose: (id: string) 
             type="button"
             data-first={id === first || undefined}
             disabled={off}
+            aria-current={id === current || undefined}
             onClick={() => onChoose(id)}
             className={cn('flex min-h-14 w-full items-center gap-3 px-4 py-2 text-start -outline-offset-2 transition-colors duration-(--motion-state)', off ? 'cursor-not-allowed' : 'hover:bg-surface-container-low')}
           >
@@ -232,7 +242,7 @@ function Choices({ items, onChoose }: { items: Choice[]; onChoose: (id: string) 
               </bdi>
               {note && <span className="block text-body-sm text-on-surface-variant">{note}</span>}
             </span>
-            {!off && <Icon name="chevronRight" size={20} className="shrink-0 text-on-surface-variant" />}
+            {!off && <Icon name={id === current ? 'check' : 'chevronRight'} size={20} className={cn('shrink-0', id === current ? 'text-primary' : 'text-on-surface-variant')} />}
           </button>
         </li>
       ))}

@@ -41,21 +41,20 @@ interface Known {
   progress: ProgressData | undefined;
   names: ReadonlyMap<string, { course_id: string }>;
   /** The lectures of each course: can a quiz be made from it? Only courses that still exist and could be loaded. */
-  courses: ReadonlyMap<string, ReadonlyArray<{ id: string; usable: boolean }>>;
+  courses: ReadonlyMap<string, ReadonlyArray<{ id: string; name: string; usable: boolean }>>;
 }
 /**
- * The lectures a topic can be from. The service groups the topics by course, so the lecture is `certain` only when all
- * quizzes of the course are from the same one, or when the service says which (`lectures`, most wrong first). Null: from a file, or from a course that is not known (any more).
+ * The lectures a topic can be from. `certain`: the service says which (`lectures`, most wrong first), or all quizzes
+ * of the course are from the same one. Those that were deleted are left out. Null: from a file, or from a course that
+ * is not known (any more).
  */
 export function sourceOf({ scope_type, scope_id, lectures: from }: TopicStats, { progress, names, courses }: Known) {
   const courseId = scope_type === 'course' ? scope_id : scope_type === 'lecture' ? names.get(scope_id)?.course_id : undefined;
   const lectures = courseId && courses.get(courseId);
   if (!lectures) return null;
   if (scope_type === 'lecture') return { courseId, ids: [scope_id], certain: true };
-  if (from?.length) {
-    const ids = [...from].sort((a, b) => b.incorrect_answers - a.incorrect_answers).map((lecture) => lecture.lecture_id);
-    return { courseId, ids, certain: true };
-  }
+  const said = [...(from ?? [])].sort((a, b) => b.incorrect_answers - a.incorrect_answers).flatMap(({ lecture_id: id }) => (lectures.some((lecture) => lecture.id === id) ? id : []));
+  if (said.length) return { courseId, ids: said, certain: true };
   const all = lectures.map((lecture) => lecture.id);
   const done = progress?.lecture_performance ?? [];
   // Attempts of exams (or files) are in no lecture: the topic can then be from any lecture.
@@ -70,5 +69,7 @@ export function startOf(topic: TopicStats, known: Known): TopicStart | null {
   if (!source) return null;
   const { courseId, ids, certain } = source;
   const among = ids.filter((id) => known.courses.get(courseId)!.some((lecture) => lecture.id === id && lecture.usable));
-  return among.length ? { topic: topic.topic, courseId, among, ...(certain && among.length === 1 && { lectureId: among[0] }) } : null;
+  // None of those the service names can be used: any other the topic could be from.
+  if (!among.length) return topic.lectures?.length ? startOf({ ...topic, lectures: undefined }, known) : null;
+  return { topic: topic.topic, courseId, among, ...(certain && { lectureId: among[0] }) };
 }

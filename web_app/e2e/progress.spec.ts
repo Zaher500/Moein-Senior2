@@ -79,8 +79,9 @@ test.describe('with a finger', () => {
     });
   }
 
-  test('ar: "quiz me on it" asks for the lecture, fills in the topic, and keeps the choices when it is closed', async ({ page }) => {
+  test('ar: an older service: "quiz me on it" asks for the lecture, fills in the topic, and keeps the choices when it is closed', async ({ page }) => {
     const s = await setup(page, 'ar');
+    s.state.topicLectures = false;
     await page.goto('/progress');
     const topic = s.done[0].quiz.questions[1].topic!;
     const test = page.getByRole('button', { name: s.t.topics.testLabel.replace('{{topic}}', topic) });
@@ -105,28 +106,46 @@ test.describe('with a finger', () => {
   });
 });
 
-test('ar: the service says which lectures the topic is from: one is not asked for, of several the most wrong is first', async ({ page }) => {
-  const s = await setup(page, 'ar');
-  const [one, two] = s.lectures;
-  const topic = s.done[0].quiz.questions[1].topic!;
-  let lectures = [{ lecture_id: one.lecture_id, total_questions: 3, incorrect_answers: 1 }, { lecture_id: two.lecture_id, total_questions: 3, incorrect_answers: 2 }];
-  await page.route('**/api/quiz/review-topics/', async (route) => {
-    const topics = [{ topic, scope_type: 'course', scope_id: s.course.course_id, incorrect_answers: 3, unanswered_questions: 0, evaluated_questions: 6, priority: 'MEDIUM', lectures }];
-    await fulfillJson(route, 200, { success: true, message: 'ok', data: { topic_performance: topics } });
-  });
-  await page.goto('/progress');
-  const test = page.getByRole('button', { name: s.t.topics.testLabel.replace('{{topic}}', topic) });
-  await test.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('listitem')).toHaveText([two.lecture_name, one.lecture_name]);
-  await page.keyboard.press('Escape');
-  lectures = [lectures[1]];
-  await page.reload();
-  await test.click();
-  await expect(dialog.getByText(topic, { exact: true })).toBeVisible();
-  await expect(dialog.getByText(two.lecture_name)).toBeVisible();
-  await expect(dialog.getByRole('radio')).toHaveCount(7); // how many, and which kind
-});
+for (const lang of ['ar', 'en'] as const) {
+  for (const width of [1440, 375]) {
+    test(`${lang}, ${width}px: a topic from one lecture names it and asks nothing; from several the most wrong is chosen and can be changed`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const s = await setup(page, lang);
+      const [one, two] = s.lectures;
+      const topic = s.done[0].quiz.questions[1].topic!;
+      let lectures = [{ lecture_id: two.lecture_id, total_questions: 3, incorrect_answers: 2 }];
+      await page.route('**/api/quiz/review-topics/', async (route) => {
+        const topics = [{ topic, scope_type: 'course', scope_id: s.course.course_id, incorrect_answers: 3, unanswered_questions: 0, evaluated_questions: 6, priority: 'MEDIUM', lectures }];
+        await fulfillJson(route, 200, { success: true, message: 'ok', data: { topic_performance: topics } });
+      });
+      await page.goto('/progress');
+      const row = section(page, s.t.topics.title).getByRole('listitem');
+      const test = row.getByRole('button', { name: s.t.topics.testLabel.replace('{{topic}}', topic) });
+      await expect(row.getByText(`${two.lecture_name} · ${s.course.course_name}`)).toBeVisible();
+      await test.click();
+      const dialog = page.getByRole('dialog');
+      const change = dialog.getByRole('button', { name: s.q.create.otherLectureLabel });
+      await expect(dialog.getByText(topic, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(two.lecture_name)).toBeVisible();
+      await expect(dialog.getByRole('radio')).toHaveCount(7); // how many, and which kind
+      await expect(change).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      lectures = [...lectures, { lecture_id: one.lecture_id, total_questions: 3, incorrect_answers: 1 }];
+      await page.reload();
+      await expect(row.getByText(s.course.course_name, { exact: true })).toBeVisible();
+      await test.click();
+      await expect(dialog.getByText(two.lecture_name)).toBeVisible();
+      expect((await change.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await change.click();
+      await expect(dialog.getByRole('listitem')).toHaveText([two.lecture_name, one.lecture_name]);
+      await dialog.getByRole('button', { name: one.lecture_name }).click();
+      await expect(change).toBeFocused();
+      await dialog.getByRole('button', { name: s.q.create.submit }).click();
+      await expect(page).toHaveURL(/\/quizzes\/[0-9a-f-]+$/);
+      expect(s.state.created).toEqual([['scope', expect.objectContaining({ lecture_id: one.lecture_id, scope: topic })]]);
+    });
+  }
+}
 
 test('en: one part does not load, the others do; Retry brings it back', async ({ page }) => {
   const s = await setup(page, 'en');

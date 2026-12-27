@@ -28,8 +28,8 @@ it('lectures: lowest first; the deleted ones are one row at the end, weighted by
 });
 
 describe('"Quiz me on it"', () => {
-  const courses = new Map([['c1', [{ id: 'l1', usable: true }, { id: 'l2', usable: true }, { id: 'slides', usable: false }]]]);
-  const known = { names: names(['l1', 'c1'], ['l2', 'c1'], ['slides', 'c1'], ['other', 'c2']), courses };
+  const courses = new Map([['c1', [{ id: 'l1', name: 'L1', usable: true }, { id: 'l2', name: 'L2', usable: true }, { id: 'old', name: 'Old', usable: false }]]]);
+  const known = { names: names(['l1', 'c1'], ['l2', 'c1'], ['old', 'c1'], ['other', 'c2']), courses };
   it('all quizzes of the course are from one lecture: that one', () => {
     expect(startOf(topic(), { ...known, progress: progress([['l1', 2, 50], ['other', 1, 50]]) })).toEqual({ topic: 'Joins', courseId: 'c1', lectureId: 'l1', among: ['l1'] });
   });
@@ -41,22 +41,26 @@ describe('"Quiz me on it"', () => {
     expect(startOf(topic(), { ...known, progress: progress([['l1', 2, 50]], 3) })).toEqual({ topic: 'Joins', courseId: 'c1', among: ['l1', 'l2'] });
     expect(startOf(topic(), { ...known, progress: undefined })?.among).toEqual(['l1', 'l2']);
   });
-  it('the service says which lectures the topic is from: those that still work, the most wrong first; with one, it is that one', () => {
+  it('the service says which lectures the topic is from: those that still work, the most wrong first, which is chosen', () => {
     const from = (...lectures: Array<[id: string, wrong: number]>) => topic({ lectures: lectures.map(([lecture_id, incorrect_answers]) => ({ lecture_id, incorrect_answers, total_questions: 5 })) });
     const results = { ...known, progress: progress([['l1', 2, 50]], 9) };
-    expect(startOf(from(['l1', 1], ['l2', 4]), results)).toEqual({ topic: 'Joins', courseId: 'c1', among: ['l2', 'l1'] });
-    expect(startOf(from(['l1', 1], ['slides', 4], ['gone', 3]), results)).toEqual({ topic: 'Joins', courseId: 'c1', lectureId: 'l1', among: ['l1'] });
-    expect(startOf(from(['gone', 3]), results)).toBeNull();
+    expect(startOf(from(['l1', 1], ['l2', 4]), results)).toEqual({ topic: 'Joins', courseId: 'c1', lectureId: 'l2', among: ['l2', 'l1'] });
+    expect(startOf(from(['l1', 1], ['old', 4], ['gone', 3]), results)).toEqual({ topic: 'Joins', courseId: 'c1', lectureId: 'l1', among: ['l1'] });
+    // The name is shown when one is left.
+    expect(sourceOf(from(['l1', 1], ['gone', 3]), results)).toEqual({ courseId: 'c1', ids: ['l1'], certain: true });
+    // None is left: as if it said nothing.
+    for (const none of [from(['gone', 3]), from(['old', 3]), from(['gone', 1], ['old', 3])]) expect(startOf(none, results)).toEqual({ topic: 'Joins', courseId: 'c1', among: ['l1', 'l2'] });
+    expect(startOf(from(['old', 3]), { ...known, progress: progress([['old', 2, 50]]) })).toBeNull();
     expect(startOf(from(), results)?.among).toEqual(['l1', 'l2']); // said nothing: as before
   });
   it('a quiz that knows only its lecture: that one', () => {
     expect(startOf(topic({ scope_type: 'lecture', scope_id: 'l2' }), { ...known, progress: undefined })).toEqual({ topic: 'Joins', courseId: 'c1', lectureId: 'l2', among: ['l2'] });
   });
   it('no action: from a file, a deleted course or lecture, a file type quizzes cannot be made from', () => {
-    const results = { ...known, progress: progress([['slides', 2, 50]]) };
+    const results = { ...known, progress: progress([['old', 2, 50]]) };
     expect(startOf(topic(), results)).toBeNull();
     // Where it is from is still said.
-    expect(sourceOf(topic(), results)).toEqual({ courseId: 'c1', ids: ['slides'], certain: true });
+    expect(sourceOf(topic(), results)).toEqual({ courseId: 'c1', ids: ['old'], certain: true });
     expect(startOf(topic({ scope_id: 'gone' }), results)).toBeNull();
     expect(startOf(topic({ scope_type: 'lecture', scope_id: 'gone' }), results)).toBeNull();
     expect(startOf(topic({ scope_type: 'quiz', scope_id: 'q' }), results)).toBeNull();

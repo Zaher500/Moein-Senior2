@@ -43,7 +43,7 @@ export interface QuizFormStart {
 export interface TopicStart {
   topic: string;
   courseId: string;
-  /** Known for certain; otherwise the student chooses `among` these, in this order. */
+  /** Where its questions are from: chosen already, and can be changed to another of `among`. Without it the student chooses first. */
   lectureId?: string;
   among: string[];
 }
@@ -74,8 +74,8 @@ function checkFile(file: File): ProblemKey | null {
 const isTouch = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 const shorten = (title: string) => [...title].slice(0, MAX_TITLE).join('');
 
-/** `back`: the way to choose something else, while nothing is being created. */
-export function CreateQuizForm({ target, initial, replaces, topic: given, back, onClose }: { target: QuizTarget; back?: ReactNode; onClose: () => void } & QuizFormStart) {
+/** `back`: the way to choose something else, while nothing is being created. `onOtherLecture`: the same for the lecture of a given topic. */
+export function CreateQuizForm({ target, initial, replaces, topic: given, back, onOtherLecture, onClose }: { target: QuizTarget; back?: ReactNode; onOtherLecture?: () => void; onClose: () => void } & QuizFormStart) {
   const { t, i18n } = useTranslation();
   const problemText = useProblemText();
   const toast = useToast();
@@ -89,8 +89,8 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
   const allFit = usable.length <= MAX_LECTURES;
 
   // Opened to change the choices of a quiz: those, not what was left here before. Opened for a topic: what was
-  // left here for this one.
-  const kept = given ? `quiz:${targetId}:${given.topic}:` : `quiz:${targetId}:`;
+  // left here for this one, also with another lecture.
+  const kept = given ? `quiz:${given.courseId}:${given.topic}:` : `quiz:${targetId}:`;
   const [about, setAbout] = useKept<'whole' | 'topic'>(`${kept}about`, given || initial?.kind === 'topic' ? 'topic' : 'whole', !!initial);
   const [topic, setTopic] = useKept(`${kept}topic`, given ? [...given.topic].slice(0, MAX_TOPIC).join('') : (initial?.topic ?? ''), !!initial);
   const [chosen, setChosen] = useKept(`${kept}lectures`, () => {
@@ -297,9 +297,16 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
                   </>
                 )}
               </div>
-              <p className="line-clamp-2 text-body-md text-on-surface-variant [overflow-wrap:anywhere]">
-                {t('quiz.create.fromLecture')} <bdi>{target.lecture.name}</bdi>
-              </p>
+              <div className="flex items-start gap-3">
+                <p className={cn('line-clamp-2 min-w-0 flex-1 text-body-md text-on-surface-variant [overflow-wrap:anywhere]', onOtherLecture && 'pt-2.5')}>
+                  {t('quiz.create.fromLecture')} <bdi>{target.lecture.name}</bdi>
+                </p>
+                {onOtherLecture && (
+                  <Button variant="ghost" size="sm" icon="menuBook" data-first className="-me-3 min-h-11 shrink-0" aria-label={t('quiz.create.otherLectureLabel')} onClick={onOtherLecture}>
+                    {t('quiz.create.otherLecture')}
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-2">

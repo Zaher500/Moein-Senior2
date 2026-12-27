@@ -10,6 +10,8 @@
       "editTopic": "عدّل",
       "editTopicLabel": "عدّل الموضوع",
       "fromLecture": "من محاضرة:",
+      "otherLecture": "غيّر",
+      "otherLectureLabel": "غيّر المحاضرة",
       "topicLabel": "الموضوع",
       "topicHint": "بكلمات قليلة، كما ورد في المحاضرة.",
       "topicMissing": "اكتب الموضوع أولاً.",

@@ -121,7 +121,7 @@ export function ProgressPage() {
                 if (topic.scope_type === 'lecture') return lecture ? `${lecture.lecture_name} · ${lecture.course_name}` : names.failed ? '' : t('myProgress.lectures.deleted');
                 const source = sourceOf(topic, known);
                 const course = courses.names && (courses.names.get(topic.scope_id) ?? t('myProgress.deletedCourse'));
-                return [source?.certain && source.ids.length === 1 && names.names.get(source.ids[0])?.lecture_name, course].filter(Boolean).join(' · ');
+                return [source?.certain && source.ids.length === 1 && courses.lectures.get(source.courseId)?.find(({ id }) => id === source.ids[0])?.name, course].filter(Boolean).join(' · ');
               }}
               startFor={(topic) => startOf(topic, known)}
               opening={opening}
