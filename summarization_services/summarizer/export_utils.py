@@ -1,5 +1,6 @@
 import io
 import os
+from pydoc import text
 import re
 import arabic_reshaper
 from bidi.algorithm import get_display
@@ -30,7 +31,16 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt
+from docx.shared import Pt,RGBColor
+from docx.enum.table import WD_TABLE_DIRECTION
+
+
+pdf_arabic_reshaper = arabic_reshaper.ArabicReshaper(
+    configuration={
+        "delete_harakat": False,
+        "shift_harakat_position": True,
+    }
+)
 
 # =========================================================
 # TEXT / DIRECTION HELPERS
@@ -103,16 +113,19 @@ def is_horizontal_rule(line: str) -> bool:
         )
     )
 
-def split_pdf_italic_runs(text: str):
+def split_pdf_styled_runs(text: str):
     """
-    Split text into regular and italic segments.
-
-    Returns:
-        List of (text, italic) tuples.
+    Return (text, italic, bold) tuples.
     """
 
     pattern = re.compile(
-        r"(?<!\*)\*(?!\*)(?=\S)[^*\n]+?(?<!\s)\*(?!\*)"
+        r"(?<!\*)(?P<stars>\*{1,3})(?!\*)"
+        r"(?=\S)(?P<star_text>[^*\n]+?)(?<!\s)"
+        r"(?P=stars)(?!\*)"
+        r"|"
+        r"(?<!_)(?P<underscores>_{2,3})(?!_)"
+        r"(?=\S)(?P<underscore_text>[^\n]+?)(?<!\s)"
+        r"(?P=underscores)(?!_)"
     )
 
     parts = []
@@ -124,11 +137,25 @@ def split_pdf_italic_runs(text: str):
         if match.start() > last_index:
 
             parts.append(
-                (text[last_index:match.start()], False)
+                (text[last_index:match.start()], False, False)
             )
 
+        marker = (
+            match.group("stars")
+            or match.group("underscores")
+        )
+
+        content = (
+            match.group("star_text")
+            or match.group("underscore_text")
+        )
+
+        italic = len(marker) in (1, 3)
+
+        bold = len(marker) in (2, 3)
+
         parts.append(
-            (match.group()[1:-1], True)
+            (content, italic, bold)
         )
 
         last_index = match.end()
@@ -136,7 +163,7 @@ def split_pdf_italic_runs(text: str):
     if last_index < len(text):
 
         parts.append(
-            (text[last_index:], False)
+            (text[last_index:], False, False)
         )
 
     return parts
@@ -238,6 +265,14 @@ def register_pdf_font():
         "freesans.ttf": "FreeSansOblique.ttf",
     }
 
+    bold_fonts = {
+    "arial.ttf": "arialbd.ttf",
+    "tahoma.ttf": "tahomabd.ttf",
+    "segoeui.ttf": "segoeuib.ttf",
+    "dejavusans.ttf": "DejaVuSans-Bold.ttf",
+    "freesans.ttf": "FreeSansBold.ttf",
+}
+
     for font_path in possible_fonts:
 
         if os.path.exists(font_path):
@@ -249,7 +284,30 @@ def register_pdf_font():
                     font_path
                 )
             )
+            # Find matching bold font
+            bold_filename = bold_fonts.get(
+                os.path.basename(font_path).lower()
+            )
 
+            bold_path = font_path
+
+            if bold_filename:
+
+                candidate_path = os.path.join(
+                    os.path.dirname(font_path),
+                    bold_filename
+                )
+
+                if os.path.exists(candidate_path):
+
+                    bold_path = candidate_path
+
+            pdfmetrics.registerFont(
+                TTFont(
+                    "SummaryFontBold",
+                    bold_path
+                )
+            )
             # Find matching italic font
             italic_filename = italic_fonts.get(
                 os.path.basename(font_path).lower()
@@ -306,7 +364,7 @@ def prepare_visual_text(
         return text
 
     # Connect Arabic characters
-    reshaped = arabic_reshaper.reshape(text)
+    reshaped = pdf_arabic_reshaper.reshape(text)
 
     # Handle Arabic + English mixed direction
     visual = get_display(
@@ -319,11 +377,11 @@ def prepare_visual_text(
 def prepare_visual_pdf_runs(runs, base_direction):
     """
     Apply Arabic shaping and BiDi while preserving
-    italic formatting.
+    italic and bold formatting.
     """
 
     text = "".join(
-        segment for segment, _ in runs
+        segment for segment, _, _ in runs
     )
 
     if not text:
@@ -333,39 +391,41 @@ def prepare_visual_pdf_runs(runs, base_direction):
     if not contains_arabic(text):
         return runs
 
-    # Preserve the existing rendering for normal text
-    if not any(italic for _, italic in runs):
+    # Preserve normal text rendering
+    if not any(
+        italic or bold
+        for _, italic, bold in runs
+    ):
 
         return [
             (
                 prepare_visual_text(text, base_direction),
+                False,
                 False
             )
         ]
 
     # Shape the complete logical line
-    reshaped_text = arabic_reshaper.reshape(text)
+    reshaped_text = pdf_arabic_reshaper.reshape(text)
 
-    # Track formatting for shaped characters
-    shaped_parts = []
+    # Track character formatting
     styles = []
 
-    for segment, italic in runs:
+    for segment, italic, bold in runs:
 
-        shaped = arabic_reshaper.reshape(segment)
-
-        shaped_parts.append(shaped)
+        shaped = pdf_arabic_reshaper.reshape(segment)
 
         styles.extend(
-            [italic] * len(shaped)
+            [(italic, bold)] * len(shaped)
         )
 
-    # Safe fallback if shaping crosses style boundaries
-    if "".join(shaped_parts) != reshaped_text:
+    # Safe fallback when shaping changes character counts
+    if len(styles) != len(reshaped_text):
 
         return [
             (
                 prepare_visual_text(text, base_direction),
+                False,
                 False
             )
         ]
@@ -384,12 +444,16 @@ def prepare_visual_pdf_runs(runs, base_direction):
         storage
     )
 
-    # Attach formatting to each character
-    for char, italic in zip(storage["chars"], styles):
+    # Attach both formatting flags
+    for char, (italic, bold) in zip(
+        storage["chars"],
+        styles
+    ):
 
         char["italic"] = italic
+        char["bold"] = bold
 
-    # Apply BiDi to the complete line
+    # Apply BiDi
     bidi_algorithm.explicit_embed_and_overrides(
         storage, False
     )
@@ -421,20 +485,26 @@ def prepare_visual_pdf_runs(runs, base_direction):
 
         value = char["ch"]
         italic = char["italic"]
+        bold = char["bold"]
 
-        if visual_runs and visual_runs[-1][1] == italic:
+        if (
+            visual_runs
+            and visual_runs[-1][1] == italic
+            and visual_runs[-1][2] == bold
+        ):
 
-            previous_text, _ = visual_runs[-1]
+            previous_text, _, _ = visual_runs[-1]
 
             visual_runs[-1] = (
                 previous_text + value,
-                italic
+                italic,
+                bold
             )
 
         else:
 
             visual_runs.append(
-                (value, italic)
+                (value, italic, bold)
             )
 
     return visual_runs
@@ -463,28 +533,47 @@ def visual_width(
         font_size
     )
 
-def get_pdf_run_font(font_name, italic, text):
+def get_pdf_run_font(font_name, italic, bold, text):
 
-    if not italic:
-        return font_name
+    candidates = []
 
-    italic_font = f"{font_name}Italic"
+    if bold and italic:
 
-    if italic_font not in pdfmetrics.getRegisteredFontNames():
-        return font_name
+        candidates.append(
+            f"{font_name}BoldItalic"
+        )
 
-    font = pdfmetrics.getFont(italic_font)
+    if bold:
 
-    supports_text = all(
-        font.face.charToGlyph.get(ord(char), 0)
-        for char in text
-        if not char.isspace()
-    )
+        candidates.append(
+            f"{font_name}Bold"
+        )
 
-    if supports_text:
-        return italic_font
+    if italic:
 
-    # Fallback to the regular font
+        candidates.append(
+            f"{font_name}Italic"
+        )
+
+    registered_fonts = pdfmetrics.getRegisteredFontNames()
+
+    for candidate in candidates:
+
+        if candidate not in registered_fonts:
+            continue
+
+        font = pdfmetrics.getFont(candidate)
+
+        supports_text = all(
+            font.face.charToGlyph.get(ord(char), 0)
+            for char in text
+            if not char.isspace()
+        )
+
+        if supports_text:
+            return candidate
+
+    # Fallback to regular font
     return font_name
 
 
@@ -496,11 +585,12 @@ def visual_pdf_runs_width(
 
     total_width = 0
 
-    for segment, italic in visual_runs:
+    for segment, italic, bold in visual_runs:
 
         run_font = get_pdf_run_font(
             font_name,
             italic,
+            bold,
             segment
         )
 
@@ -571,7 +661,7 @@ def wrap_logical_text(
     return lines
 
 
-def wrap_pdf_italic_runs(
+def wrap_pdf_styled_runs(
     text,
     max_width,
     font_name,
@@ -579,38 +669,43 @@ def wrap_pdf_italic_runs(
     base_direction
 ):
 
-    runs = split_pdf_italic_runs(text)
+    runs = split_pdf_styled_runs(text)
 
     # Preserve formatting for each character
     styled_chars = [
-        (char, italic)
-        for segment, italic in runs
+        (char, italic, bold)
+        for segment, italic, bold in runs
         for char in segment
     ]
 
     plain_text = "".join(
-        char for char, _ in styled_chars
+        char for char, _, _ in styled_chars
     )
 
     def merge_runs(chars):
 
         merged = []
 
-        for char, italic in chars:
+        for char, italic, bold in chars:
 
-            if merged and merged[-1][1] == italic:
+            if (
+                merged
+                and merged[-1][1] == italic
+                and merged[-1][2] == bold
+            ):
 
-                previous, _ = merged[-1]
+                previous, _, _ = merged[-1]
 
                 merged[-1] = (
                     previous + char,
-                    italic
+                    italic,
+                    bold
                 )
 
             else:
 
                 merged.append(
-                    (char, italic)
+                    (char, italic, bold)
                 )
 
         return merged
@@ -634,9 +729,14 @@ def wrap_pdf_italic_runs(
             and word[0][1]
         )
 
+        space_bold = (
+            current_line[-1][2]
+            and word[0][2]
+        )
+
         candidate = (
             current_line
-            + [(" ", space_italic)]
+            + [(" ", space_italic, space_bold)]
             + word
         )
 
@@ -685,10 +785,13 @@ def prepare_pdf_lines(
     base_direction
 ):
 
-    runs = split_pdf_italic_runs(text)
+    runs = split_pdf_styled_runs(text)
 
     # Preserve existing behavior for normal text
-    if not any(italic for _, italic in runs):
+    if not any(
+        italic or bold
+        for _, italic, bold in runs
+    ):
 
         logical_lines = wrap_logical_text(
             text=text,
@@ -705,6 +808,7 @@ def prepare_pdf_lines(
                         line,
                         base_direction
                     ),
+                    False,
                     False
                 )
             ]
@@ -712,14 +816,13 @@ def prepare_pdf_lines(
         ]
 
     # Formatted text
-    return wrap_pdf_italic_runs(
+    return wrap_pdf_styled_runs(
         text=text,
         max_width=max_width,
         font_name=font_name,
         font_size=font_size,
         base_direction=base_direction
     )
-
 
 def draw_pdf_runs(
     canvas,
@@ -741,11 +844,12 @@ def draw_pdf_runs(
 
         x -= total_width
 
-    for segment, italic in visual_runs:
+    for segment, italic, bold in visual_runs:
 
         run_font = get_pdf_run_font(
             font_name,
             italic,
+            bold,
             segment
         )
 
@@ -754,7 +858,10 @@ def draw_pdf_runs(
             font_size
         )
 
-        if italic and run_font == font_name:
+        if italic and run_font not in (
+            f"{font_name}Italic",
+            f"{font_name}BoldItalic"
+        ):
 
             canvas.saveState()
 
@@ -819,7 +926,8 @@ class BidiTextBlock(Flowable):
         font_size=11,
         leading=17,
         space_after=6,
-        direction=None
+        direction=None,
+        text_color=colors.black
     ):
 
         super().__init__()
@@ -833,6 +941,8 @@ class BidiTextBlock(Flowable):
         self.leading = leading
 
         self.space_after = space_after
+
+        self.text_color = text_color
 
         self.direction = (
             direction
@@ -874,6 +984,8 @@ class BidiTextBlock(Flowable):
     def draw(self):
 
         canvas = self.canv
+
+        canvas.setFillColor(self.text_color)
 
         y = (
             self.height
@@ -921,7 +1033,8 @@ class BidiListItem(Flowable):
         font_name,
         font_size=11,
         leading=17,
-        space_after=5
+        space_after=5,
+        indent=0
     ):
 
         super().__init__()
@@ -937,6 +1050,8 @@ class BidiListItem(Flowable):
         self.leading = leading
 
         self.space_after = space_after
+
+        self.indent = max(0, indent)
 
         self.direction = detect_base_direction(
             text
@@ -965,10 +1080,17 @@ class BidiListItem(Flowable):
         # Space between marker and text
         self.gap = 10
 
-        self.text_width = (
+        self.effective_indent = min(
+        self.indent,
+        avail_width / 2
+         )
+
+        self.text_width = max(
+            1,
             avail_width
             - self.marker_width
             - self.gap
+            - self.effective_indent
         )
 
         self.lines = prepare_pdf_lines(
@@ -1007,32 +1129,39 @@ class BidiListItem(Flowable):
 
         if self.direction == "R":
 
-            # Draw list marker on the right
+            marker_x = (
+                self.available_width
+                - self.effective_indent
+            )
+
             canvas.drawRightString(
-                self.available_width,
+                marker_x,
                 y,
                 self.marker
             )
 
             text_x = (
-                self.available_width
+                marker_x
                 - self.marker_width
                 - self.gap
             )
 
         else:
 
-            # Draw list marker on the left
+            marker_x = self.effective_indent
+
             canvas.drawString(
-                0,
+                marker_x,
                 y,
                 self.marker
             )
 
             text_x = (
-                self.marker_width
+                marker_x
+                + self.marker_width
                 + self.gap
             )
+
 
         for visual_runs in self.lines:
 
@@ -1052,6 +1181,12 @@ def build_pdf_table(rows, font_name, available_width):
 
     column_count = len(rows[0])
 
+    is_rtl_table = any(
+        unicodedata.bidirectional(char) in ("R", "AL")
+        for cell in rows[0]
+        for char in remove_markdown(cell)
+)
+
     column_width = available_width / column_count
 
     table_data = []
@@ -1060,9 +1195,12 @@ def build_pdf_table(rows, font_name, available_width):
 
         table_row = []
 
-        for cell in row:
+        ordered_row = row[::-1] if is_rtl_table else row
 
-            clean_text = remove_markdown(cell)
+        for cell in ordered_row:
+
+            # clean_text = remove_markdown(cell)
+            clean_text = cell
 
             table_row.append(
                 BidiTextBlock(
@@ -1209,6 +1347,15 @@ def generate_pdf(summary_text: str):
 
         index += 1
 
+        expanded_line = raw_line.expandtabs(4)
+
+        indent_spaces = (
+            len(expanded_line)
+            - len(expanded_line.lstrip(" "))
+        )
+
+        list_indent = indent_spaces * 5
+
         line = raw_line.strip()
 
         # =================================================
@@ -1316,13 +1463,13 @@ def generate_pdf(summary_text: str):
 
             line = numbered_match.group(2)
 
-        # =================================================
-        # Remove **markdown**
-        # =================================================
+        # # =================================================
+        # # Remove **markdown**
+        # # =================================================
 
-        line = remove_markdown(
-            line
-        )
+        # line = remove_markdown(
+        #     line
+        # )
 
         # =================================================
         # Heading
@@ -1358,7 +1505,9 @@ def generate_pdf(summary_text: str):
 
                     leading=leading,
 
-                    space_after=8
+                    space_after=8,
+
+                    text_color=colors.HexColor("#14322B")
                 )
             )
 
@@ -1382,7 +1531,9 @@ def generate_pdf(summary_text: str):
 
                     leading=17,
 
-                    space_after=5
+                    space_after=5,
+
+                    indent=list_indent
                 )
             )
 
@@ -1406,7 +1557,9 @@ def generate_pdf(summary_text: str):
 
                     leading=17,
 
-                    space_after=5
+                    space_after=5,
+
+                    indent=list_indent
                 )
             )
 
@@ -1929,12 +2082,24 @@ def build_word_table(document, rows):
 
     column_count = len(rows[0])
 
+    is_rtl_table = any(
+        unicodedata.bidirectional(char) in ("R", "AL")
+        for cell in rows[0]
+        for char in remove_markdown(cell)
+)
+
     table = document.add_table(
         rows=len(rows),
         cols=column_count
     )
 
     table.style = "Table Grid"
+
+    table.table_direction = (
+    WD_TABLE_DIRECTION.RTL
+    if is_rtl_table
+    else WD_TABLE_DIRECTION.LTR
+)
 
     for row_index, row in enumerate(rows):
 
@@ -2011,6 +2176,26 @@ def add_word_horizontal_rule(document):
 
     return paragraph
 
+
+def apply_word_list_indent(
+    paragraph,
+    indent,
+    base_indent=0
+):
+
+    if indent <= 0:
+        return
+
+    total_indent = (base_indent + indent) * 20
+
+    pPr = paragraph._p.get_or_add_pPr()
+
+    ind = pPr.get_or_add_ind()
+
+    ind.set(qn("w:start"), str(int(total_indent)))
+
+
+
 def generate_word(summary_text: str):
     """
     Generate DOCX from stored Summary.
@@ -2026,6 +2211,14 @@ def generate_word(summary_text: str):
     """
 
     document = Document()
+
+    for level in (1, 2, 3):
+
+     document.styles[
+        f"Heading {level}"
+    ].font.color.rgb = RGBColor.from_string(
+        "14322B"
+    )
 
     document.core_properties.title = (
         "Lecture Summary"
@@ -2062,6 +2255,15 @@ def generate_word(summary_text: str):
         raw_line = lines[index]
 
         index += 1
+
+        expanded_line = raw_line.expandtabs(4)
+
+        indent_spaces = (
+            len(expanded_line)
+            - len(expanded_line.lstrip(" "))
+        )
+
+        list_indent = indent_spaces * 5
 
         line = raw_line.strip()
 
@@ -2192,6 +2394,12 @@ def generate_word(summary_text: str):
                     paragraph
                 )
 
+            apply_word_list_indent(
+            paragraph,
+            list_indent,
+            base_indent=18
+            )
+
             continue
 
         # =================================================
@@ -2219,6 +2427,11 @@ def generate_word(summary_text: str):
                 set_paragraph_rtl(
                     paragraph
                 )
+
+            apply_word_list_indent(
+                paragraph,
+                list_indent
+            )
 
             continue
         # =================================================

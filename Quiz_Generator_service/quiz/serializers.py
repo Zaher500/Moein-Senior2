@@ -1,5 +1,15 @@
 from rest_framework import serializers
 from .models import Quiz, Question, QuizAttempt, Answer
+from .services.public_error_service import get_public_quiz_error
+
+
+class PublicQuizErrorMixin:
+    def get_error(self, obj):
+        return get_public_quiz_error(obj)["error"]
+
+    def get_error_code(self, obj):
+        return get_public_quiz_error(obj)["error_code"]
+
 
 
 class QuestionSerializer(serializers.ModelSerializer):
@@ -47,7 +57,12 @@ class StudentQuestionSerializer(QuestionSerializer):
         ]
 
 
-class QuizSerializer(serializers.ModelSerializer):
+class QuizSerializer(
+    PublicQuizErrorMixin,
+    serializers.ModelSerializer,
+):
+    error = serializers.SerializerMethodField()
+    error_code = serializers.SerializerMethodField()
     questions = StudentQuestionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -61,6 +76,7 @@ class QuizSerializer(serializers.ModelSerializer):
             'source',
             'status',
             'error',
+            'error_code',
             'num_questions',
             'difficulty',
             'created_at',
@@ -81,3 +97,71 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuizAttempt
         fields = '__all__'
+
+
+class StudentQuizListSerializer(
+    PublicQuizErrorMixin,
+    serializers.ModelSerializer,
+):
+    error = serializers.SerializerMethodField()
+    error_code = serializers.SerializerMethodField()
+    attempts_count = serializers.IntegerField(read_only=True)
+    in_progress_attempt = serializers.SerializerMethodField()
+    last_result = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Quiz
+        fields = [
+            'quiz_id',
+            'title',
+            'source',
+            'lecture_id',
+            'course_id',
+            'status',
+            'error',
+            'error_code',
+            'num_questions',
+            'difficulty',
+            'created_at',
+            'updated_at',
+            'attempts_count',
+            'in_progress_attempt',
+            'last_result',
+        ]
+
+    def get_in_progress_attempt(self, obj):
+        attempt = self.context['attempts'].get(
+            obj.in_progress_attempt_id
+        )
+
+        if attempt is None:
+            return None
+
+        return {
+            'attempt_id': str(attempt.attempt_id),
+            'answered_questions': attempt.answered_questions,
+            'total_questions': attempt.total,
+            'updated_at': attempt.updated_at,
+        }
+
+    def get_last_result(self, obj):
+        attempt = self.context['attempts'].get(
+            obj.last_result_id
+        )
+
+        if attempt is None:
+            return None
+
+        percentage = (
+            round((attempt.score / attempt.total) * 100, 2)
+            if attempt.total > 0
+            else 0.0
+        )
+
+        return {
+            'attempt_id': str(attempt.attempt_id),
+            'score': attempt.score,
+            'total': attempt.total,
+            'percentage': percentage,
+            'submitted_at': attempt.submitted_at,
+        }
