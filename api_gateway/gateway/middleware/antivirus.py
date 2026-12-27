@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from gateway.antivirus import scan_file
 
 from .file_validation import reject_upload
@@ -27,6 +29,9 @@ class AntivirusMiddleware:
             return reject_upload(
                 request, "FILE_REQUIRED", "File is required", 400
             )
+
+        if not settings.ANTIVIRUS_ENABLED:
+            return self.get_response(request)
 
         reason = scan_file(file)
 

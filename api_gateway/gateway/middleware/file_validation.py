@@ -28,7 +28,7 @@ UPLOAD_RULES = {
     },
     "QUIZ": {
         "field": "file",
-        "extensions": {".pdf", ".docx"},
+        "extensions": {".pdf", ".docx", ".pptx"},
         "max_size": 20 * MB,
     },
     "STT": {

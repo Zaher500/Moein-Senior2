@@ -165,4 +165,8 @@ UPLOAD_MAX_FILE_SIZES = {
 
 
 
+ANTIVIRUS_ENABLED = os.getenv(
+    "ANTIVIRUS_ENABLED", ""
+).strip().lower() in {"true", "1", "yes"}
+
 VIRUSTOTAL_API_KEY = os.getenv("VIRUSTOTAL_API_KEY", "")
