@@ -1,10 +1,12 @@
+import { canSendAgain, type UploadRefusal } from '../../shared/api/errors';
 import type { ChatMessage } from './api';
 
 // Files for the assistant, before they are uploaded. Everything that can be checked here is checked
 // here, by the file's content: the backend counts refused uploads toward its 10 an hour, and an
 // uploaded file cannot be taken back. What only the server can tell (pages, password, damage) comes
 // later, while the file is being prepared.
-// Limits: AI_ChatBot_service/core/settings.py (CHAT_ATTACHMENT_*).
+// Limits: AI_ChatBot_service/core/settings.py (CHAT_ATTACHMENT_*), and the same types and size in the gateway
+// (UPLOAD_RULES["CHATBOT"]), which also wants the name's extension to fit the content.
 
 export const MAX_FILES = 3;
 export const MAX_MB = 15;
@@ -17,10 +19,10 @@ export type FileKind = 'pdf' | 'image';
 /** Why a file was not added to the question. */
 export type NotAdded = 'type' | 'size' | 'empty' | 'unreadable' | 'count';
 /** Why a file of a question that was sent did not make it. */
-export type FileFailure = 'notUploaded' | 'unknown' | 'limit' | 'pages' | 'password' | 'damaged' | 'unreadable';
+export type FileFailure = 'notUploaded' | 'unknown' | 'limit' | 'pages' | 'password' | 'damaged' | 'unreadable' | UploadRefusal;
 
 /** The file itself is fine: it can be uploaded again. */
-export const canRetry = (why: FileFailure | undefined) => why === 'notUploaded' || why === 'unknown';
+export const canRetry = (why: FileFailure | undefined) => why === 'notUploaded' || why === 'unknown' || (!!why && canSendAgain(why));
 
 export interface ChatFile {
   /** Ours. The File itself is only in memory (sendStore.ts). */

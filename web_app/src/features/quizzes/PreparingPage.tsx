@@ -75,8 +75,8 @@ function useAgain(quiz: Quiz, replace: Replace) {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const saved = readChoices(user.user_id, quiz.quiz_id);
-  // A file is known only until the page is reloaded.
-  const choices = saved?.kind === 'file' && !fileOf(quiz.quiz_id) ? undefined : saved;
+  // A file is known only until the page is reloaded, and one that was just refused is not sent again.
+  const choices = saved?.kind === 'file' && (!fileOf(quiz.quiz_id) || isFinal(replace.state)) ? undefined : saved;
   const change = () => {
     const initial: Partial<QuizChoices> = choices ?? { kind: KINDS[quiz.source], count: quiz.num_questions };
     void navigate(formPathOf(quiz), { state: { createQuiz: { initial, replaces: quiz.quiz_id } } satisfies QuizFormState });

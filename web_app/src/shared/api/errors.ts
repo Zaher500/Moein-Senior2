@@ -124,3 +124,35 @@ export function timeoutError(timeoutMs: number): ApiError {
 export function abortedError(): ApiError {
   return new ApiError({ status: 0, code: 'aborted', message: 'Request aborted' });
 }
+
+/**
+ * Why the gateway did not take an uploaded file: it checks the file, and scans it for viruses when that is turned on
+ * (api_gateway/gateway/middleware: file_validation.py, antivirus.py). It never reached the service, so nothing was saved.
+ *
+ * broken    the form arrived without the file, or damaged
+ * content   the content is not what the name says
+ * refused   a reason we don't know, about the file
+ * scanSlow, scanOff, notTaken (a reason we don't know): not about the file, so the same one can be sent again
+ */
+export type UploadRefusal = 'broken' | 'empty' | 'size' | 'content' | 'unsafe' | 'refused' | 'scanSlow' | 'scanOff' | 'notTaken';
+const REASONS: Record<string, UploadRefusal> = {
+  INVALID_MULTIPART: 'broken',
+  FILE_REQUIRED: 'broken',
+  INVALID_FILE_COUNT: 'broken',
+  INVALID_FILE_FIELD: 'broken',
+  EMPTY_FILE: 'empty',
+  FILE_TOO_LARGE: 'size',
+  INVALID_FILE_TYPE: 'content',
+  MALICIOUS_FILE: 'unsafe',
+  SUSPICIOUS_FILE: 'unsafe',
+  ANTIVIRUS_TIMEOUT: 'scanSlow',
+  ANTIVIRUS_UNAVAILABLE: 'scanOff',
+};
+/** Null: the gateway said nothing about the file. */
+export function uploadRefusal({ status, body }: Pick<ApiError, 'status' | 'body'>): UploadRefusal | null {
+  const reason = (body as { reason?: unknown } | null | undefined)?.reason;
+  if (typeof reason !== 'string') return null;
+  return Object.hasOwn(REASONS, reason) ? REASONS[reason] : status >= 500 ? 'notTaken' : 'refused';
+}
+/** The same file can be sent again. */
+export const canSendAgain = (refusal: string) => refusal === 'scanSlow' || refusal === 'scanOff' || refusal === 'notTaken';

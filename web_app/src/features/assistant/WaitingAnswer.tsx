@@ -52,10 +52,12 @@ export function WaitingAnswer({ sentAt, phase, files = [], percent = 0, offline 
   const own = files.filter((f) => !f.other);
   const uploading = phase === 'uploading' || (phase === 'creating' && own.length > 0);
   const count = own.length;
+  // All of it was sent: the server checks it, for viruses too when that is on.
+  const sent = uploading && !!own.find((f) => !f.id)?.maybe;
   const step = uploading
     ? count > 1
-      ? t('assistant.waiting.uploadingOf', { n: Math.min(count, own.filter((f) => f.id).length + 1), count })
-      : t('assistant.waiting.uploading')
+      ? t(sent ? 'assistant.waiting.scanningOf' : 'assistant.waiting.uploadingOf', { n: Math.min(count, own.filter((f) => f.id).length + 1), count })
+      : t(sent ? 'assistant.waiting.scanning' : 'assistant.waiting.uploading')
     : phase === 'preparing'
       ? t(count > 1 ? 'assistant.waiting.preparingMany' : 'assistant.waiting.preparing')
       : t(checking ? 'assistant.waiting.checking' : 'assistant.waiting.title');
@@ -68,10 +70,12 @@ export function WaitingAnswer({ sentAt, phase, files = [], percent = 0, offline 
         : now - sentAt >= fileTiming.slowAfterMs
           ? t('assistant.waiting.slowFile')
           : null
-      : checking || uploading || seconds < LONG_AFTER_S
+      : checking || (uploading && !sent) || seconds < LONG_AFTER_S
         ? null
-        : t(seconds < STILL_AFTER_S ? 'assistant.waiting.long' : 'assistant.waiting.still');
-  const progress = uploading ? (seconds >= 1 && percent < 100 ? `${percent}%` : null) : seconds >= LONG_AFTER_S ? clock(seconds) : null;
+        : sent
+          ? t('assistant.waiting.longScan')
+          : t(seconds < STILL_AFTER_S ? 'assistant.waiting.long' : 'assistant.waiting.still');
+  const progress = uploading ? (seconds >= 1 && percent < 100 && !sent ? `${percent}%` : null) : seconds >= LONG_AFTER_S ? clock(seconds) : null;
   return (
     <div className="waiting-enter flex items-start gap-2 sm:gap-3">
       <MoeinAvatar breathing className={avatarOnPhones} />

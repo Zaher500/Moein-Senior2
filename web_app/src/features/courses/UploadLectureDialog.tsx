@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useBlocker } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
 import { getSession } from '../auth/session';
-import { isApiError } from '../../shared/api/errors';
+import { canSendAgain, isApiError, uploadRefusal, type ApiError, type UploadRefusal } from '../../shared/api/errors';
 import { describeError, describeFieldMessage, type ErrorText } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
 import { forgetKept, useKept } from '../../shared/lib/kept';
@@ -23,6 +23,21 @@ const MAX_MB = MAX_LECTURE_FILE_BYTES / (1024 * 1024);
 const ONE_FILE: ErrorText = { key: 'errors.lectureOneFile' };
 /** Refused for the file itself, by Course or by the gateway: the same one would be refused again. */
 const FILE_REFUSED = [400, 413, 415, 422];
+/** What the gateway said about the file. */
+const REFUSALS: Partial<Record<UploadRefusal, ErrorText>> = {
+  broken: { key: 'errors.fileBroken' },
+  empty: { key: 'errors.lectureFileEmpty' },
+  size: { key: 'errors.lectureFileTooLarge', params: { max: MAX_MB } },
+  content: { key: 'errors.fileContent' },
+  unsafe: { key: 'errors.fileUnsafe' },
+  refused: { key: 'errors.fileRefused' },
+  scanSlow: { key: 'errors.fileScanSlow' },
+  scanOff: { key: 'errors.fileScanOff' },
+  notTaken: { key: 'errors.fileNotTaken' },
+};
+const reasonOf = (error: ApiError, refusal: UploadRefusal | null) => (refusal && REFUSALS[refusal]) ?? describeError(error);
+/** The check of the file can take more than a minute: said after this long. */
+const SLOW_AFTER_MS = 4_000;
 function checkFile(file: File): ErrorText | null {
   if (!isAllowedLectureFile(file.name)) return { key: 'errors.lectureFileType' };
   if (file.size === 0) return { key: 'errors.lectureFileEmpty' };
@@ -33,7 +48,7 @@ const nameFromFile = (file: File) => splitFileName(file.name).base.slice(0, LECT
 /**
  * idle      choosing the file and name
  * sending   the file is being sent (progress in %)
- * saving    the whole file was sent; waiting for the server's answer
+ * saving    the whole file was sent; the server checks it (for viruses too, when that is on) and saves it
  * unknown   no answer after the file was sent: it may or may not be saved
  */
 type Phase = 'idle' | 'sending' | 'saving' | 'unknown';
@@ -61,7 +76,7 @@ interface UploadLectureDialogProps {
 
 /**
  * Upload one lecture file. Checks type, emptiness and size before sending, shows progress, then
- * "saving" until the server answers. Closing it meanwhile stops nothing: a toast follows the upload and
+ * that it is being checked until the server answers. Closing it meanwhile stops nothing: a toast follows the upload and
  * brings the dialog back; only "Stop" stops it. When the outcome is unknown (no answer after the file
  * was sent) the list is refreshed and the student is asked to check it before trying again. Leaving the
  * page during an upload asks first.
@@ -94,6 +109,17 @@ export function UploadLectureDialog({
   const [formError, setFormError] = useState<ErrorText | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [percent, setPercent] = useState(0);
+  /** The same file can be sent again. */
+  const [again, setAgain] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (phase !== 'saving') return;
+    const timer = setTimeout(setSlow, SLOW_AFTER_MS, true);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [phase]);
   const upload = useRef<{ controller: AbortController; bodySent: boolean; name: string } | null>(null);
 
   const active = phase === 'sending' || phase === 'saving';
@@ -132,6 +158,7 @@ export function UploadLectureDialog({
     setFile(problem ? null : chosen);
     setFileError(problem);
     setFormError(null);
+    setAgain(false);
     // The name that came from the file goes with it.
     if (!nameEdited) {
       setName(chosen && !problem ? nameFromFile(chosen) : '');
@@ -155,6 +182,7 @@ export function UploadLectureDialog({
     setFileError(problems.file);
     setNameError(problems.name);
     setFormError(null);
+    setAgain(false);
     if (problems.file || problems.name || !file) return;
 
     const current = { controller: new AbortController(), bodySent: false, name: value };
@@ -171,6 +199,7 @@ export function UploadLectureDialog({
           onBodySent: () => {
             current.bodySent = true;
             setPhase('saving');
+            toast.update(progressToast.current, { message: t('lectures.upload.checking', { name: value }) });
           },
         },
       );
@@ -183,10 +212,11 @@ export function UploadLectureDialog({
     } catch (error) {
       if (upload.current !== current) return; // stopped: handled by stop()
       upload.current = null;
-      const unknown = current.bodySent && isApiError(error) && (error.status === 0 || error.status >= 500);
+      const refusal = isApiError(error) ? uploadRefusal(error) : null;
+      const unknown = !refusal && current.bodySent && isApiError(error) && (error.status === 0 || error.status >= 500);
       if (!isOpen.current) {
         toast.dismiss(progressToast.current, 'cleared');
-        toast.show({ tone: 'error', message: t(unknown ? 'lectures.upload.unknown' : 'lectures.upload.failed', { name: value }), action: { label: t('lectures.upload.show'), onClick: show } });
+        toast.show({ tone: 'error', message: `${t(unknown ? 'lectures.upload.unknown' : 'lectures.upload.failed', { name: value })}${refusal && isApiError(error) ? ` ${errorText(reasonOf(error, refusal))}` : ''}`, action: { label: t('lectures.upload.show'), onClick: show } });
       }
       if (unknown) {
         setPhase('unknown');
@@ -196,11 +226,13 @@ export function UploadLectureDialog({
       setPhase('idle');
       const nameMessage = isApiError(error) ? error.fieldErrors.lecture_name?.[0] : undefined;
       if (nameMessage) setNameError(describeFieldMessage(nameMessage));
-      else if (isApiError(error) && FILE_REFUSED.includes(error.status)) {
+      else if (isApiError(error) && (refusal ? !canSendAgain(refusal) : FILE_REFUSED.includes(error.status))) {
         chooseFile(null);
-        setFileError(describeError(error));
+        setFileError(reasonOf(error, refusal));
+      } else {
+        setFormError(isApiError(error) ? reasonOf(error, refusal) : describeError(error));
+        setAgain(!!refusal);
       }
-      else setFormError(describeError(error));
     }
   };
 
@@ -221,7 +253,7 @@ export function UploadLectureDialog({
     if (blocker.state === 'blocked') blocker.reset();
     if (!active) return onClose();
     setClosedFor(request);
-    progressToast.current = toast.show({ message: t('lectures.upload.running', { name: name.trim() }), busy: true, durationMs: null, action: { label: t('lectures.upload.show'), onClick: show } });
+    progressToast.current = toast.show({ message: t(phase === 'saving' ? 'lectures.upload.checking' : 'lectures.upload.running', { name: name.trim() }), busy: true, durationMs: null, action: { label: t('lectures.upload.show'), onClick: show } });
   };
 
   /** The button: "Cancel", or "Stop" while it sends. */
@@ -323,6 +355,9 @@ export function UploadLectureDialog({
                 </span>
               )}
             </p>
+            <p role="status" className="min-h-10 text-body-sm text-on-surface-variant sm:min-h-5">
+              {slow && t('lectures.upload.slow')}
+            </p>
           </div>
         )}
 
@@ -331,7 +366,7 @@ export function UploadLectureDialog({
             {t(active ? 'lectures.upload.stop' : 'common.cancel')}
           </Button>
           <Button type="submit" icon="upload" loading={active}>
-            {t('lectures.upload.submit')}
+            {t(again ? 'common.retry' : 'lectures.upload.submit')}
           </Button>
         </DialogActions>
       </form>

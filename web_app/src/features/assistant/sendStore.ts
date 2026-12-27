@@ -358,7 +358,7 @@ function placesTaken(key: string): number {
 }
 
 function fileFailed(id: string, token: number, fileKey: string, why: FileFailure) {
-  changeFile(id, token, fileKey, { why, id: undefined });
+  changeFile(id, token, fileKey, { why, id: undefined, maybe: why === 'unknown' || undefined });
   change(id, token, { phase: 'fileProblem', percent: undefined, offline: false, rechecking: false });
   tell(id, 'problem');
 }

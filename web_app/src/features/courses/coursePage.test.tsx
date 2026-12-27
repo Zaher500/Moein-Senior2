@@ -508,6 +508,47 @@ describe('Course page: upload', () => {
     expect(submit).toBeEnabled();
   });
 
+  it.each([
+    [400, 'INVALID_MULTIPART', 'fileBroken'],
+    [400, 'EMPTY_FILE', 'lectureFileEmpty'],
+    [413, 'FILE_TOO_LARGE', 'lectureFileTooLarge'],
+    [415, 'INVALID_FILE_TYPE', 'fileContent'],
+    [422, 'MALICIOUS_FILE', 'fileUnsafe'],
+    [422, 'SOMETHING_NEW', 'fileRefused'],
+  ] as const)('the gateway refuses the file (%i %s): why, and another file is asked for', async (status, reason, key) => {
+    const { course } = seed();
+    server.use(http.post('*/api/courses/:courseId/lectures/upload/', () => HttpResponse.json({ error: 'The server says', reason }, { status })));
+    await openCourse(course.course_id);
+    const { user, dialog, file, submit } = await openUpload();
+    await user.upload(file, pdf());
+    await user.click(submit);
+    await waitFor(() => expect(file).toHaveAccessibleDescription(expect.stringContaining(t(`errors.${key}`, { max: 50 }))));
+    expect(within(dialog).queryByText(pdf().name)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/server says/)).not.toBeInTheDocument();
+    expect(submit).toHaveTextContent(t('lectures.upload.submit'));
+  });
+
+  it.each([
+    [504, 'ANTIVIRUS_TIMEOUT', 'fileScanSlow'],
+    [503, 'ANTIVIRUS_UNAVAILABLE', 'fileScanOff'],
+    [503, 'SOMETHING_NEW', 'fileNotTaken'],
+  ] as const)('the gateway could not check the file (%i %s): it stays, and "Try again" sends it', async (status, reason, key) => {
+    const { course } = seed();
+    let refuse = true;
+    server.use(http.post('*/api/courses/:courseId/lectures/upload/', () => (refuse ? HttpResponse.json({ error: 'The server says', reason }, { status }) : undefined)));
+    await openCourse(course.course_id);
+    const { user, dialog, file, submit } = await openUpload();
+    await user.upload(file, pdf());
+    await user.click(submit);
+    // Nothing was saved: it does not say "we are not sure".
+    expect(await within(dialog).findByText(t(`errors.${key}`))).toBeInTheDocument();
+    expect(within(dialog).getByText(pdf().name)).toBeInTheDocument();
+    expect(submit).toHaveTextContent(t('common.retry'));
+    refuse = false;
+    await user.click(submit);
+    expect(await screen.findByRole('link', { name: 'Week 3 - Trees' })).toBeInTheDocument();
+  });
+
   it('asks before leaving the page during an upload', async () => {
     const { course } = seed();
     server.use(

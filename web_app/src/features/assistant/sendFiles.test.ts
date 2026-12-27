@@ -347,6 +347,46 @@ describe('a file that stays in preparation', () => {
   });
 });
 
+describe("the gateway's check of a file", () => {
+  const refuse = (status: number, reason: string) => () => Promise.resolve(HttpResponse.json({ error: 'The server says', reason }, { status }));
+  it.each([
+    [400, 'FILE_REQUIRED', 'broken'],
+    [400, 'EMPTY_FILE', 'empty'],
+    [413, 'FILE_TOO_LARGE', 'size'],
+    [415, 'INVALID_FILE_TYPE', 'content'],
+    [422, 'SUSPICIOUS_FILE', 'unsafe'],
+    [422, 'SOMETHING_NEW', 'refused'],
+  ])('refused (%i %s): it does not come back with the question', async (status, reason, why) => {
+    const id = openConversation();
+    db.onUpload = refuse(status, reason);
+    await ask(id, 'Mine', pdf('a.pdf'));
+    await problem(id);
+    expect(failure(id)).toBe(why);
+    sendStore.edit(id);
+    expect(sendStore.draft(id)).toBe('Mine');
+    expect(names(id)).toEqual([]);
+  });
+
+  it.each([
+    [504, 'ANTIVIRUS_TIMEOUT', 'scanSlow'],
+    [503, 'ANTIVIRUS_UNAVAILABLE', 'scanOff'],
+    [503, 'SOMETHING_NEW', 'notTaken'],
+  ])('not checked (%i %s): it never arrived, and the same file can be sent again', async (status, reason, why) => {
+    const id = openConversation();
+    const { onUpload } = db;
+    db.onUpload = refuse(status, reason);
+    await ask(id, 'Mine', pdf('a.pdf'));
+    await problem(id);
+    expect(failure(id)).toBe(why);
+    expect(sendStore.pending(id)?.files?.[0].maybe).toBeUndefined();
+    db.onUpload = onUpload;
+    sendStore.retryFile(id);
+    await done(id);
+    expect(db.uploads).toEqual(['a.pdf', 'a.pdf']);
+    expect(db.sent).toEqual(['Mine']);
+  });
+});
+
 describe('another conversation meanwhile', () => {
   it('the upload goes on, each has its own files, and a toast tells how it ended', async () => {
     const first = openConversation();

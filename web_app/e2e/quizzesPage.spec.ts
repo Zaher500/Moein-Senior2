@@ -168,6 +168,24 @@ test('a file refused by the check: our own words, and another file can be chosen
   await expect(page).toHaveURL(new RegExp(quizId(501)));
 });
 
+test('made again from the same file, and the file is refused: it is not offered a second time', async ({ page }) => {
+  const s = await setup(page, 'en');
+  await page.goto('/quizzes');
+  await button(page, s.t.page.first).click();
+  await page.getByRole('button', { name: new RegExp(`^${s.t.new.fileSource}`) }).click();
+  await page.locator('input[type=file]').setInputFiles(pdf);
+  await button(page, s.t.create.submit).click();
+  await expect(page).toHaveURL(new RegExp(quizId(501)));
+  s.control.quiz.finish(quizId(501), null);
+  s.control.refuseFile = 'MALICIOUS_FILE';
+  await button(page, s.m.common.retry).click();
+  await expect(page.getByText(s.t.problems.unsafe)).toBeVisible();
+  await expect(button(page, s.m.common.retry)).toHaveCount(0);
+  await button(page, s.t.failed.changeFile).click();
+  await expect(page.getByRole('dialog', { name: s.t.new.fileTitle })).toBeVisible();
+  await expect(page.getByText(pdf.name)).toHaveCount(0);
+});
+
 test('a file without text: its page says why, and "choose another file" opens that form, once', async ({ page }) => {
   const s = await setup(page, 'en', 1);
   Object.assign(s.state.quizzes[0], { status: 'FAILED', source: 'FILE', lecture_id: null, course_id: null, error_code: 'no_text_found', questions: [] });

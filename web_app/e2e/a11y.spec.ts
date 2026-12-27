@@ -488,15 +488,45 @@ function creatingCases(): PageCase[] {
       setup: async (page, lang) => expect(page.getByText(progressTexts[lang].topics.loadError)).toBeVisible(),
     },
     {
-      name: 'progress: which lecture is the topic in',
+      name: 'progress: a topic that knows its lecture',
       path: '/progress',
       session: 'student',
       mock: (api, lang) => fillProgress(lectures(api, lang), lang, sampleLectures(lang, course.course_id)[0]),
       setup: async (page, lang) => {
         await page.getByText(progressTexts[lang].topics.test, { exact: true }).first().click();
+        await expect(page.getByRole('dialog').getByRole('button', { name: quizTexts[lang].create.submit })).toBeVisible();
+      },
+    },
+    {
+      name: 'progress: which lecture is the topic in (an older Quiz service)',
+      path: '/progress',
+      session: 'student',
+      mock: (api, lang) => {
+        const quizzes = lectures(api, lang);
+        fillProgress(quizzes, lang, sampleLectures(lang, course.course_id)[0]);
+        quizzes.quiz.state.topicLectures = false;
+      },
+      setup: async (page, lang) => {
+        await page.getByText(progressTexts[lang].topics.test, { exact: true }).first().click();
         await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(4);
       },
     },
+    ...(['ANTIVIRUS_TIMEOUT', 'MALICIOUS_FILE'] as const).map((reason): PageCase => ({
+      name: `upload dialog: ${reason}`,
+      path,
+      session: 'student',
+      mock: (api, lang) => {
+        lectures(api, lang);
+        api.on('POST /api/courses/:id/lectures/upload/', (route) => fulfillJson(route, reason === 'MALICIOUS_FILE' ? 422 : 504, { error: 'x', reason }));
+      },
+      setup: async (page, lang) => {
+        const m = locales[lang];
+        await page.getByRole('button', { name: m.lectures.upload.action, exact: true }).filter({ visible: true }).first().click();
+        await page.locator('dialog input[type=file]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 x') });
+        await page.getByRole('button', { name: m.lectures.upload.submit, exact: true }).click();
+        await expect(page.getByText(reason === 'MALICIOUS_FILE' ? m.errors.fileUnsafe : m.errors.fileScanSlow)).toBeVisible();
+      },
+    })),
     {
       name: 'quizzes: before deleting one',
       path: '/quizzes',

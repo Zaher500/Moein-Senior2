@@ -96,8 +96,6 @@ const SUBMIT_TIMEOUT_MS = 75_000;
 const CREATE_TIMEOUT_MS = 75_000;
 /** It also deletes from a second database, which can take half a minute. */
 const DELETE_TIMEOUT_MS = 45_000;
-/** After the last byte of a file: the gateway's virus check (up to 65 s to send it on, 60 s for the verdict), then up to 60 s for the service. */
-const FILE_ANSWER_TIMEOUT_MS = 200_000;
 
 export const getQuiz = (quizId: string, signal?: AbortSignal) => data(request<{ data: Quiz }>(`/api/quiz/${quizId}/`, { signal }));
 
@@ -109,7 +107,7 @@ export function postQuiz({ kind, courseId, lectureIds, topic, count, mode, title
     const form = new FormData();
     for (const [name, value] of Object.entries({ title, num_questions: String(count), question_mode: mode })) form.append(name, value);
     form.append('file', file);
-    return data(uploadWithProgress<Created>('/api/quiz/generate/file/', form, { ...upload, responseTimeoutMs: FILE_ANSWER_TIMEOUT_MS }));
+    return data(uploadWithProgress<Created>('/api/quiz/generate/file/', form, upload));
   }
   const common = { course_id: courseId, num_questions: count, question_mode: mode, title };
   const [path, json] =
