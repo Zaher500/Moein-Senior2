@@ -4,7 +4,7 @@ import type { ApiError } from '../../shared/api/errors';
 // uploaded file, for viruses too) with `reason`. Each becomes one of our own short texts (quiz.problems.*);
 // an unknown one gets the general text. What they say themselves is never shown.
 
-export type ProblemKey = 'generation' | 'timedOut' | 'noText' | 'unreadable' | 'fileType' | 'fileSize' | 'emptyFile' | 'lectureFile' | 'busy' | 'unsafe' | 'scanSlow' | 'scanOff' | 'failed';
+export type ProblemKey = 'generation' | 'timedOut' | 'noText' | 'unreadable' | 'fileType' | 'oldFile' | 'fileSize' | 'emptyFile' | 'lectureFile' | 'busy' | 'unsafe' | 'scanSlow' | 'scanOff' | 'failed';
 
 /** Quiz_Generator_service/quiz/services/generation_errors.py */
 const SERVICE: Record<string, ProblemKey> = {

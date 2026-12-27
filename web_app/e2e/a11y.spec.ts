@@ -370,7 +370,7 @@ function creatingCases(): PageCase[] {
   const path = `/courses/${course.course_id}`;
   const lecture = `${path}/lectures/${sampleLectures('en', course.course_id)[0].lecture_id}`;
   const lectures = (api: MockApi, lang: Lang, quizzes: ServerQuiz[] = []) => {
-    const all = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('pptx' as const) : ('docx' as const), body: Buffer.from('x') } }));
+    const all = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('doc' as const) : ('docx' as const), body: Buffer.from('x') } }));
     mockLectures(api, mockCourses(api, sampleCourses(lang)), all);
     return mockQuizzes(api, quizzes);
   };

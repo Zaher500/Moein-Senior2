@@ -24,9 +24,9 @@ import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
 import { lectureWatch } from './lectureWatch';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
-import { typeNames } from '../quizzes/fileTypes';
+import { lectureReason, typeNames } from '../quizzes/fileTypes';
 import { QuizSection } from './QuizSection';
-import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
+import { preloadQuizzes, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { Menu } from '../../shared/ui/Menu';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
@@ -157,7 +157,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
 
   const status = rowStatusOf(lecture, polling);
   const name = lecture.lecture_name;
-  const noQuiz = quizReason(lecture);
+  const noQuiz = lectureReason(lecture);
   const quizSection = quizzes.rows.length > 0 && <QuizSection rows={quizzes.rows} lectureName={name} className="content-enter" />;
   const besideFile = wide || quizPlace === 'above';
   const otherNames = query.data.lectures.filter((l) => l.lecture_id !== lectureId && !hidden.has(l.lecture_id)).map((l) => l.lecture_name);
@@ -220,7 +220,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
               )}
             </div>
           )}
-          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames(i18n.language) })}</p>}
+          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames('lecture', i18n.language) })}</p>}
         </div>
       </section>
 

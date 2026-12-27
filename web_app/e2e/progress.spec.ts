@@ -9,7 +9,7 @@ async function setup(page: Page, lang: Lang, theme: 'light' | 'dark' = 'light') 
   await prepare(page, { lang, theme, token: makeToken('sara') });
   const courses = mockCourses(api, sampleCourses(lang));
   const course = courses.courses[0];
-  const lectures = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('pptx' as const) : ('docx' as const), body: Buffer.from('x') } }));
+  const lectures = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('doc' as const) : ('docx' as const), body: Buffer.from('x') } }));
   mockLectures(api, courses, lectures);
   const control = mockQuizzes(api, []);
   const done = fillProgress(control, lang, lectures[0]);

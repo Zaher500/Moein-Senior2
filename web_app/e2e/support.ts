@@ -219,7 +219,7 @@ export function mockCourses(api: MockApi, initial: MockCourse[] = []) {
 export type LectureStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
 
 export interface MockFile {
-  ext: 'pdf' | 'docx' | 'pptx';
+  ext: 'pdf' | 'docx' | 'pptx' | 'doc';
   body: Buffer;
 }
 
@@ -239,6 +239,7 @@ const MEDIA_TYPES: Record<MockFile['ext'], string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  doc: 'application/msword',
 };
 const STUDENT_ID = '20000000-0000-4000-8000-000000000001';
 const DEFAULT_FILE: MockFile = { ext: 'pdf', body: Buffer.from('%PDF-1.7 e2e') };

@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE).toISOString();
 const file = (ext: string) => ({ ext, body: Buffer.from('x') }) as MockLecture['file'];
 
-async function setup(page: Page, lang: Lang, { lectures = 5, quizzes = [] as ServerQuiz[] } = {}) {
+async function setup(page: Page, lang: Lang, { lectures = 5, quizzes = [] as ServerQuiz[], third = 'pptx' } = {}) {
   const api = await mockApi(page);
   await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
   const courses = mockCourses(api, sampleCourses(lang));
@@ -20,7 +20,7 @@ async function setup(page: Page, lang: Lang, { lectures = 5, quizzes = [] as Ser
     lecture_id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     lecture_name: i < 5 ? samples[i].lecture_name : `${samples[i % 5].lecture_name} ${i + 1}`,
     summary_status: 'READY',
-    file: file(i === 2 ? 'pptx' : 'docx'),
+    file: file(i === 2 ? third : 'docx'),
     summary: sampleSummary(lang),
   }));
   mockLectures(api, courses, all);
@@ -28,8 +28,6 @@ async function setup(page: Page, lang: Lang, { lectures = 5, quizzes = [] as Ser
   const { state } = control.quiz;
   return { api, control, state, server: control.quiz, course, lectures: all, courseUrl: `/courses/${course.course_id}`, t: quizTexts[lang], m: locales[lang] };
 }
-/** The types of files a quiz can be made from, in a text. */
-const filled = (text: string) => new RegExp(text.replace('{{types}}', '.*PDF.*Word.*'));
 type Setup = Awaited<ReturnType<typeof setup>>;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const form = (page: Page) => page.getByRole('dialog');
@@ -115,13 +113,13 @@ test('keyboard only: the arrows choose, Enter creates; nothing moves between the
 });
 
 test('several lectures: the chosen ones are sent, and never fewer questions than lectures', async ({ page }) => {
-  const s = await setup(page, 'en', { lectures: 8 });
+  const s = await setup(page, 'en', { lectures: 8, third: 'doc' });
   await page.goto(s.courseUrl);
   await button(page, s.m.course.quiz).click();
-  // Seven can be used; the PowerPoint one says why it can't.
+  // Seven can be used; the old Word file says why it can't.
   await expect(form(page).getByText('7 of 7 selected')).toBeVisible();
   await expect(form(page).getByRole('checkbox', { name: s.lectures[2].lecture_name, exact: true })).toBeDisabled();
-  await expect(form(page).getByText(filled(s.t.create.reasons.fileType))).toBeVisible();
+  await expect(form(page).getByText(s.t.create.reasons.oldFile)).toBeVisible();
   await expect(form(page).getByRole('radio', { name: '5', exact: true })).toBeDisabled();
   await button(page, s.t.create.none).click();
   await button(page, s.t.create.submit).click();
@@ -141,7 +139,7 @@ test('several lectures: the chosen ones are sent, and never fewer questions than
 });
 
 test('more than ten lectures: none is chosen for the student, and the eleventh cannot be', async ({ page }) => {
-  const s = await setup(page, 'en', { lectures: 13 });
+  const s = await setup(page, 'en', { lectures: 13, third: 'doc' });
   await page.goto(s.courseUrl);
   await button(page, s.m.course.quiz).click();
   await expect(form(page).getByText('0 of 12 selected')).toBeVisible();
@@ -152,12 +150,44 @@ test('more than ten lectures: none is chosen for the student, and the eleventh c
   await expect(boxes).toHaveCount(10);
 });
 
-test('PowerPoint: no quiz button, one short reason', async ({ page }) => {
-  const s = await setup(page, 'ar');
+test('an old Word file: no quiz button, one short reason', async ({ page }) => {
+  const s = await setup(page, 'ar', { third: 'doc' });
   await page.goto(lectureUrl(s.lectures[2]));
-  await expect(page.getByText(filled(s.m.lecture.quiz.fileType))).toBeVisible();
+  await expect(page.getByText(s.m.lecture.quiz.oldFile)).toBeVisible();
   await expect(button(page, s.m.lecture.quiz.action)).toHaveCount(0);
 });
+
+for (const lang of ['ar', 'en'] as const) {
+  for (const width of [1440, 375]) {
+    test(`${lang}, ${width}px: a PowerPoint lecture: all of it, one topic, and with other lectures`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const s = await setup(page, lang);
+      const slides = s.lectures[2];
+      const open = async () => {
+        await page.goto(lectureUrl(slides));
+        await button(page, s.m.lecture.quiz.action).click();
+      };
+      await open();
+      await button(page, s.t.create.submit).click();
+      await expect(page).toHaveURL(newQuiz(1));
+      await open();
+      await form(page).getByText(s.t.create.topic, { exact: true }).click();
+      await form(page).getByRole('textbox').fill('Joins');
+      await button(page, s.t.create.submit).click();
+      await expect(page).toHaveURL(newQuiz(2));
+      await page.goto(s.courseUrl);
+      await button(page, s.m.course.quiz).click();
+      await expect(form(page).getByRole('checkbox', { name: slides.lecture_name, exact: true })).toBeChecked();
+      await button(page, s.t.create.submit).click();
+      await expect(page).toHaveURL(newQuiz(3));
+      expect(s.state.created).toEqual([
+        ['existing', expect.objectContaining({ lecture_id: slides.lecture_id })],
+        ['scope', expect.objectContaining({ lecture_id: slides.lecture_id, scope: 'Joins' })],
+        ['exam', expect.objectContaining({ lecture_ids: s.lectures.map((l) => l.lecture_id) })],
+      ]);
+    });
+  }
+}
 
 test('the answer to the creation is lost: a lecture opens the quiz that was made', async ({ page }) => {
   const s = await setup(page, 'ar');

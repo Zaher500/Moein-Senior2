@@ -18,7 +18,7 @@ import type { QuizChoices, QuizMode } from './api';
 import { createQuiz, fileProgress, runningCreation, type CreateOutcome, type CreateProblem } from './create';
 import { showPreparing } from './preparing';
 import type { FromState } from './QuizFrame';
-import { ACCEPT, canQuiz, MAX_FILE_MB, typeNames } from './fileTypes';
+import { ACCEPT, MAX_FILE_MB, refusedType, typeNames, type lectureReason } from './fileTypes';
 import { SendingFile } from './SendingFile';
 import { isFinal, type ProblemKey } from './problems';
 import { useProblemText } from './useProblemText';
@@ -27,7 +27,7 @@ export interface QuizLecture {
   id: string;
   name: string;
   /** Why no quiz can be made from it. */
-  reason?: 'fileType' | 'noFile';
+  reason?: ReturnType<typeof lectureReason>;
 }
 /** What the form was opened for: one lecture, a course (a quiz from several of its lectures), or a file. */
 export type QuizTarget = { kind: 'file' } | { kind: 'lecture'; courseId: string; lecture: QuizLecture } | { kind: 'exam'; courseId: string; courseName: string; lectures: QuizLecture[] };
@@ -65,7 +65,8 @@ const told = new WeakSet<CreateOutcome>();
 
 type FileError = 'fileMissing' | 'oneFile' | ProblemKey;
 function checkFile(file: File): ProblemKey | null {
-  if (!canQuiz(/\.([^.]+)$/.exec(file.name)?.[1].toLowerCase() ?? '')) return 'fileType';
+  const reason = refusedType('file', file.name);
+  if (reason) return reason;
   if (!file.size) return 'emptyFile';
   return file.size > MAX_FILE_MB * 1024 * 1024 ? 'fileSize' : null;
 }
@@ -162,7 +163,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
       return void navigate(`/quizzes/${outcome.quizId}`, { state: fromList });
     }
     if ('problem' in outcome) {
-      if (outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, exam) });
+      if (outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, target.kind) });
     } else toast.show({ message: t('quiz.create.started'), action: { label: t('quiz.watch.show'), icon: 'quiz', onClick: () => void navigate(`/quizzes/${outcome.quizId}`) } });
   };
   // Closed while it was creating, and opened again: the same creation goes on.
@@ -252,7 +253,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
           ) : fromFile ? (
             <FileDrop
               label={t('quiz.create.file')}
-              hint={t('quiz.create.fileHint', { types: typeNames(i18n.language), max: MAX_FILE_MB })}
+              hint={t('quiz.create.fileHint', { types: typeNames('file', i18n.language), max: MAX_FILE_MB })}
               accept={ACCEPT}
               file={file}
               onChoose={(next) => {
@@ -263,7 +264,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
                 setFileError(null);
               }}
               onSeveral={() => setFileError('oneFile')}
-              error={fileError && (fileError === 'fileMissing' || fileError === 'oneFile' ? t(`quiz.create.${fileError}`) : `${problemText(fileError, false)} ${t('quiz.create.anotherFile')}`)}
+              error={fileError && (fileError === 'fileMissing' || fileError === 'oneFile' ? t(`quiz.create.${fileError}`) : `${problemText(fileError, 'file')} ${t('quiz.create.anotherFile')}`)}
               disabled={creating}
             />
           ) : given ? (
@@ -340,7 +341,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
         </fieldset>
         {/* Always in sight: a small window scrolls the choices behind it. */}
         <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col gap-2 border-t border-outline-variant bg-surface px-6 pt-4 pb-2">
-          {problem && <Banner tone="error">{problemText(problem, exam)}</Banner>}
+          {problem && <Banner tone="error">{problemText(problem, target.kind)}</Banner>}
           {creating && fromFile && upload ? (
             <SendingFile progress={upload} />
           ) : (
@@ -451,7 +452,7 @@ function Lectures({ lectures, chosen, usable, full, all, missing, onToggle }: Le
               {/* Outside the label: it is not dimmed with it. */}
               {lecture.reason && (
                 <p id={`${statusId}-${lecture.id}`} className="-mt-2 pb-2 ps-[2.625rem] pe-3 text-body-sm text-on-surface-variant">
-                  {t(`quiz.create.reasons.${lecture.reason}`, { types: typeNames(i18n.language) })}
+                  {t(`quiz.create.reasons.${lecture.reason}`, { types: typeNames('lecture', i18n.language) })}
                 </p>
               )}
             </li>

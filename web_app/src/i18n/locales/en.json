@@ -328,6 +328,7 @@
     "quiz": {
       "action": "Quiz me on it",
       "fileType": "Quizzes work with {{types}} files only.",
+      "oldFile": "This lecture's file is in an old format. Save it in a newer one and upload it again to make a quiz.",
       "noFile": "No quiz can be made: the lecture's file is missing.",
       "openFailed": "We couldn't open the window. Check your connection and try again."
     },

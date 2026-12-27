@@ -21,6 +21,7 @@
       "lecturesMissing": "Select at least one lecture.",
       "reasons": {
         "fileType": "Only for {{types}} files.",
+        "oldFile": "Its file is in an old format.",
         "noFile": "The lecture's file is missing."
       },
       "count": "Number of questions",

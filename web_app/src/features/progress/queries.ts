@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../shared/api/queryClient';
 import { listCourseLectures, listCourses, listLectureNames, listMine, type LectureName } from '../quizzes/api';
-import { canQuiz } from '../quizzes/fileTypes';
+import { lectureReason } from '../quizzes/fileTypes';
 import { getProgress, getReviewTopics, type TopicStats } from './api';
 import { weakTopics } from './progress';
 
@@ -43,7 +43,7 @@ export function useTopicCourses(topics: TopicStats[] | undefined, names: Readonl
       settled: results.every((result) => result.data || failedOnce(result)),
       byCourse: new Map(
         results.flatMap(({ data }, i) =>
-          data ? [[existing[i], data.lectures.map((lecture) => ({ id: lecture.lecture_id, usable: lecture.has_file && lecture.file_exists && canQuiz(/\.([^.]+)$/.exec(lecture.filename ?? '')?.[1].toLowerCase() ?? '') }))] as const] : [],
+          data ? [[existing[i], data.lectures.map((lecture) => ({ id: lecture.lecture_id, usable: !lectureReason(lecture) }))] as const] : [],
         ),
       ),
     }),

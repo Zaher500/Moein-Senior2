@@ -102,7 +102,7 @@ describe('the progress page', () => {
   });
 
   it('the lecture is not certain: it is asked for, among those that were asked about', async () => {
-    lectures = [lectures[0], { id: id(2), name: 'Week 2', filename: 'b.docx' }, { id: id(3), name: 'Slides', filename: 'c.pptx' }, { id: id(4), name: 'Never asked', filename: 'd.pdf' }];
+    lectures = [lectures[0], { id: id(2), name: 'Week 2', filename: 'b.docx' }, { id: id(3), name: 'Old', filename: 'c.doc' }, { id: id(4), name: 'Never asked', filename: 'd.pdf' }];
     for (const n of [1, 2, 3]) finished(n, ['wrong', 'right', 'right', 'right', 'right'], { lecture_id: id(n) });
     const { user } = await open();
     await user.click(await screen.findByRole('button', { name: t('myProgress.topics.testLabel', { topic: 'Topic 1' }) }));
@@ -115,8 +115,8 @@ describe('the progress page', () => {
     expect(within(dialog).getByRole('button', { name: 'Week 1' })).toBeInTheDocument();
   });
 
-  it('no action for a file, a PowerPoint lecture or a deleted course; never an id', async () => {
-    lectures = [{ id: LECTURE, name: 'Slides', filename: 'c.pptx' }];
+  it('no action for a file, an old Word lecture or a deleted course; never an id', async () => {
+    lectures = [{ id: LECTURE, name: 'Old', filename: 'c.doc' }];
     const FIRST_WRONG = ['wrong', 'right', 'right', 'right', 'right'];
     const own = { lecture_id: null, course_id: null, source: 'FILE' as const, title: 'My notes' };
     const { quiz } = finished(1, FIRST_WRONG, own);

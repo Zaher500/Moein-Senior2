@@ -57,7 +57,7 @@ export function useReplaceQuiz(quizId: string) {
     const outcome = await createQuiz(user.user_id, choices, { replaces: quizId, file: fileOf(quizId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.lists() });
     if ('problem' in outcome) {
-      if (!here.current && outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, choices.kind === 'exam') });
+      if (!here.current && outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, choices.kind) });
       return setState(outcome.problem);
     }
     showPreparing(queryClient, user.user_id, outcome);
@@ -135,12 +135,14 @@ export function PreparingPage({ quiz, replace }: { quiz: Quiz; replace: Replace 
   );
 }
 
+const kindOf = ({ source }: Quiz) => (source === 'EXAM' ? 'exam' : source === 'FILE' ? 'file' : 'lecture');
+
 function Problem({ quiz, state }: { quiz: Quiz; state: Replace['state'] }) {
   const problemText = useProblemText();
   if (state === 'idle' || state === 'creating' || state === 'cancelled') return null;
   return (
     <Banner tone="error" className="mt-5 max-w-lg text-start">
-      {problemText(state, quiz.source === 'EXAM')}
+      {problemText(state, kindOf(quiz))}
     </Banner>
   );
 }
@@ -174,7 +176,7 @@ export function FailedPage({ quiz, replace }: { quiz: Quiz; replace: Replace }) 
         <p dir={dirOf(quiz.title)} className="max-w-xl text-body-lg text-on-surface [overflow-wrap:anywhere]">
           {quiz.title}
         </p>
-        <p className="max-w-md text-body-lg text-on-surface-variant">{topic ? t('quiz.failed.topic') : problemText(problem, quiz.source === 'EXAM')}</p>
+        <p className="max-w-md text-body-lg text-on-surface-variant">{topic ? t('quiz.failed.topic') : problemText(problem, kindOf(quiz))}</p>
         {/* A lecture without text fails every time: there is nothing to try again. */}
         {isFinal(problem) && (quiz.source === 'EXISTING' || quiz.source === 'SCOPE') ? (
           <Link to={origin.to} className={buttonClass({ className: 'mt-3 min-h-11' })}>

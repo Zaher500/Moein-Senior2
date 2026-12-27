@@ -30,8 +30,8 @@ function install(quizzes: ServerQuiz[]) {
   server.use(
     mock.handler,
     http.get('*/api/lectures/names/', () => HttpResponse.json({ lectures: [{ lecture_id: LECTURE, lecture_name: 'Week 1', course_id: COURSE, course_name: 'Databases' }] })),
-    http.get('*/api/courses/', () => HttpResponse.json({ count: 1, courses: [{ course_id: COURSE, course_name: 'Databases', course_teacher: '', lecture_count: 3, lectures: [], created_at: '2026-10-01T08:00:00Z' }] })),
-    http.get('*/api/courses/:id/lectures/', () => HttpResponse.json({ course: { course_id: COURSE, course_name: 'Databases' }, lectures: [lecture(1, 'a.pdf'), lecture(2, 'b.docx'), lecture(3, 'c.pptx')], count: 3 })),
+    http.get('*/api/courses/', () => HttpResponse.json({ count: 1, courses: [{ course_id: COURSE, course_name: 'Databases', course_teacher: '', lecture_count: 5, lectures: [], created_at: '2026-10-01T08:00:00Z' }] })),
+    http.get('*/api/courses/:id/lectures/', () => HttpResponse.json({ course: { course_id: COURSE, course_name: 'Databases' }, lectures: [lecture(1, 'a.pdf'), lecture(2, 'b.docx'), lecture(3, 'c.pptx'), lecture(4, 'd.doc'), lecture(5, 'e.txt')], count: 5 })),
   );
 }
 beforeEach(() => {
@@ -130,13 +130,18 @@ describe('the quizzes page', () => {
 });
 
 describe('a new quiz from here', () => {
-  it('from a lecture: the only course is skipped, PowerPoint cannot be chosen, and one quiz is made', async () => {
+  it('from a lecture: the only course is skipped, PowerPoint can be chosen, other types say why not, and one quiz is made', async () => {
     install([]);
     const { user, path } = await open();
     await user.click(await screen.findByRole('button', { name: t('quiz.page.first') }));
     await user.click(await screen.findByRole('button', { name: new RegExp(t('quiz.new.lectureSource')) }));
-    expect(await screen.findByRole('button', { name: /Week 3/ })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: /Week 2/ }));
+    expect(await screen.findByRole('button', { name: /Week 4/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Week 4/ })).toHaveTextContent(t('quiz.create.reasons.oldFile'));
+    expect(screen.getByRole('button', { name: /Week 5/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Week 5/ })).toHaveTextContent(t('quiz.create.reasons.fileType', { types: 'PDF, Word, or PowerPoint' }));
+    await user.click(screen.getByRole('button', { name: /Week 3/ }));
+    await user.click(await screen.findByRole('button', { name: t('quiz.new.back') }));
+    await user.click(await screen.findByRole('button', { name: /Week 2/ }));
     await user.click(await screen.findByRole('button', { name: t('quiz.new.back') }));
     await user.click(await screen.findByRole('button', { name: /Week 1/ }));
     await user.click(await screen.findByRole('button', { name: t('quiz.create.submit') }));
@@ -150,7 +155,7 @@ describe('a new quiz from here', () => {
     const { user } = await open();
     await user.click(await screen.findByRole('button', { name: t('quiz.page.first') }));
     await user.click(await screen.findByRole('button', { name: new RegExp(t('quiz.new.examSource')) }));
-    expect(await screen.findAllByRole('checkbox')).toHaveLength(3);
+    expect(await screen.findAllByRole('checkbox')).toHaveLength(5);
   });
 
   describe('from a file', () => {
@@ -173,6 +178,8 @@ describe('a new quiz from here', () => {
       await user.upload(input, pdf('Slides.pptx'));
       const refused = (reason: string) => expect(screen.getByText(`${reason} ${t('quiz.create.anotherFile')}`)).toBeInTheDocument();
       refused(t('quiz.problems.fileType', { types: 'PDF or Word' }));
+      await user.upload(input, pdf('Old.doc'));
+      refused(t('quiz.problems.oldFile'));
       await user.upload(input, pdf('Empty.pdf', ''));
       refused(t('quiz.problems.emptyFile'));
       const large = pdf('Large.pdf');
@@ -233,7 +240,7 @@ describe('search and course', () => {
       make(10, 'Notes', { course_id: null, lecture_id: null, source: 'FILE' }),
     ];
     install(quizzes);
-    const named = (course_id: string, course_name: string) => ({ course_id, course_name, course_teacher: '', lecture_count: 3, lectures: [], created_at: '2026-10-01T08:00:00Z' });
+    const named = (course_id: string, course_name: string) => ({ course_id, course_name, course_teacher: '', lecture_count: 5, lectures: [], created_at: '2026-10-01T08:00:00Z' });
     server.use(http.get('*/api/courses/', () => HttpResponse.json({ count: 2, courses: [named(COURSE, 'Databases'), named(OTHER, 'هندسة البرمجيات')] })));
   }
 

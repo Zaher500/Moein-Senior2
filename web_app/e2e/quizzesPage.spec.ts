@@ -13,7 +13,7 @@ async function setup(page: Page, lang: Lang, count = 0) {
   await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
   const courses = mockCourses(api, sampleCourses(lang));
   const course = courses.courses[0];
-  const lectures = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('pptx' as const) : ('docx' as const), body: Buffer.from('x') } }));
+  const lectures = sampleLectures(lang, course.course_id).map((l, i) => ({ ...l, summary_status: 'READY' as const, summary: sampleSummary(lang), file: { ext: i === 2 ? ('doc' as const) : ('docx' as const), body: Buffer.from('x') } }));
   mockLectures(api, courses, lectures);
   const quizzes = Array.from({ length: count }, (_, i): ServerQuiz => ({
     ...sampleQuiz(lang, i + 1),

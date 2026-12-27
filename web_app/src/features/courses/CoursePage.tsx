@@ -17,6 +17,7 @@ import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { NameText } from '../../shared/ui/NameText';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
+import { lectureReason } from '../quizzes/fileTypes';
 import type { CourseLecture, LectureStatus } from './api';
 import { OPEN_UPLOAD } from './CourseCard';
 import { CourseFormDialog } from './CourseFormDialog';
@@ -27,7 +28,7 @@ import { rowStatusOf } from './LectureStatusChip';
 import { deleteKey, pendingDeletes, type PendingDelete } from './pendingDeletes';
 import { useCourseLectures } from './queries';
 import { QuizSection } from './QuizSection';
-import { preloadQuizzes, quizReason, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
+import { preloadQuizzes, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { UploadLectureDialog, type UploadRequest } from './UploadLectureDialog';
 import { useReplaceLecture } from './useReplaceLecture';
@@ -164,7 +165,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const replacing = upload?.replacing;
   // Names taken in this course; a lecture being replaced gives its name to the new one.
   const names = lectures.filter((l) => l.lecture_id !== replacing?.lecture_id).map((l) => l.lecture_name);
-  const quizLectures = lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, reason: quizReason(lecture) }));
+  const quizLectures = lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, reason: lectureReason(lecture) }));
   const usable = quizLectures.filter((lecture) => !lecture.reason).length;
 
   return (

@@ -5,12 +5,9 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
 import { hiddenIds, watchDeletes } from '../../shared/undo/deleteQueue';
 import { useToast } from '../../shared/ui/Toast';
-import type { QuizFormStart, QuizLecture } from '../quizzes/CreateQuizForm';
-import { canQuiz } from '../quizzes/fileTypes';
+import type { QuizFormStart } from '../quizzes/CreateQuizForm';
 import type { QuizFormState } from '../quizzes/PreparingPage';
 import type { QuizRow } from '../quizzes/quizLists';
-import type { CourseLecture } from './api';
-import { fileKind } from './lectureFiles';
 
 // Quizzes on the lecture and course pages. The form's code comes when it is about to be opened, and the
 // lists after the page itself: when they cannot come the page stays as it is.
@@ -38,12 +35,6 @@ function useForms(wanted: boolean): Forms | null {
     };
   }, [wanted, loaded]);
   return loaded;
-}
-
-/** Can a quiz be made from this lecture? If not, why. */
-export function quizReason(lecture: Pick<CourseLecture, 'filename' | 'has_file' | 'file_exists'>): QuizLecture['reason'] {
-  if (!lecture.has_file || !lecture.file_exists) return 'noFile';
-  return canQuiz(fileKind(lecture.filename)) ? undefined : 'fileType';
 }
 
 /** The form asked for by the page of a quiz ("Change the choices"). Used once: Back does not open it again. */

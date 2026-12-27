@@ -162,6 +162,7 @@
       "noTextExam": "One of the selected lectures has no text to write questions from.",
       "unreadable": "We couldn't read the file. It may be damaged or locked with a password.",
       "fileType": "Quizzes only work with {{types}} files.",
+      "oldFile": "This file is in an old format. Save it as docx or PDF.",
       "fileSize": "The file is larger than {{max}} MB.",
       "emptyFile": "This file is empty.",
       "lectureFile": "We couldn't open the lecture's file. Try again in a moment.",
