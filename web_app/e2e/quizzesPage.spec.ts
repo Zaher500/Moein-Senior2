@@ -129,6 +129,26 @@ test('from a file: sent once, with its progress in the place of the button; clos
   await expect(page.getByText(s.t.preparing.queued)).toBeVisible();
 });
 
+for (const lang of ['ar', 'en'] as const) {
+  for (const width of [1440, 375]) {
+    test(`${lang}, ${width}px: from a PowerPoint file`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const s = await setup(page, lang);
+      await page.goto('/quizzes');
+      await button(page, s.t.page.first).click();
+      await page.getByRole('button', { name: new RegExp(`^${s.t.new.fileSource}.*PowerPoint`) }).click();
+      const input = page.locator('input[type=file]');
+      await input.setInputFiles({ ...pdf, name: 'old.ppt' });
+      await expect(page.getByText(s.t.problems.oldFile)).toBeVisible();
+      await input.setInputFiles({ ...pdf, name: 'slides.pptx' });
+      await expect(page.getByText(s.t.problems.oldFile)).toHaveCount(0);
+      await button(page, s.t.create.submit).click();
+      await expect(page).toHaveURL(new RegExp(quizId(501)));
+      expect(s.state.created).toEqual([['file', expect.objectContaining({ title: 'slides' })]]);
+    });
+  }
+}
+
 test('a file refused by the check: our own words, and another file can be chosen at once', async ({ page }) => {
   const s = await setup(page, 'ar');
   s.control.refuseFile = 'SUSPICIOUS_FILE';

@@ -98,7 +98,7 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-body-lg font-medium text-on-surface">{t(`quiz.new.${value}Source`)}</span>
-                <span className="block text-body-sm text-on-surface-variant">{t(`quiz.new.${value}Hint`, { types: typeNames('file', i18n.language), max: MAX_FILE_MB })}</span>
+                <span className="block text-body-sm text-on-surface-variant">{t(`quiz.new.${value}Hint`, { types: typeNames(i18n.language), max: MAX_FILE_MB })}</span>
               </span>
               <Icon name="chevronRight" size={20} className="shrink-0 text-on-surface-variant" />
             </button>
@@ -132,13 +132,13 @@ export function NewQuizDialog({ start, onClose }: { start: QuizFormStart; onClos
         {({ lectures: all }) =>
           source === 'exam' || !usable ? (
             <Nothing
-              text={t(!all.length ? 'quiz.new.noLectures' : source === 'exam' ? 'quiz.new.fewLectures' : 'quiz.new.noUsable', { types: typeNames('lecture', i18n.language) })}
+              text={t(!all.length ? 'quiz.new.noLectures' : source === 'exam' ? 'quiz.new.fewLectures' : 'quiz.new.noUsable', { types: typeNames(i18n.language) })}
               to={`/courses/${chosenCourse}`}
               label={t('quiz.new.toCourse')}
             />
           ) : (
             <Choices
-              items={(about ? about.among.flatMap((id) => all.find((item) => item.id === id) ?? []) : all).map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames('lecture', i18n.language) }), off: !!item.reason }))}
+              items={(about ? about.among.flatMap((id) => all.find((item) => item.id === id) ?? []) : all).map((item) => ({ ...item, note: item.reason && t(`quiz.create.reasons.${item.reason}`, { types: typeNames(i18n.language) }), off: !!item.reason }))}
               current={changing ? lecture?.id : undefined}
               onChoose={(id) => {
                 setLecture(all.find((item) => item.id === id)!);

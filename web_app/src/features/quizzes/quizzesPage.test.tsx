@@ -175,9 +175,9 @@ describe('a new quiz from here', () => {
       const user = userEvent.setup({ applyAccept: false });
       await submit();
       expect(screen.getByText(t('quiz.create.fileMissing'))).toBeInTheDocument();
-      await user.upload(input, pdf('Slides.pptx'));
+      await user.upload(input, pdf('Notes.txt'));
       const refused = (reason: string) => expect(screen.getByText(`${reason} ${t('quiz.create.anotherFile')}`)).toBeInTheDocument();
-      refused(t('quiz.problems.fileType', { types: 'PDF or Word' }));
+      refused(t('quiz.problems.fileType', { types: 'PDF, Word, or PowerPoint' }));
       await user.upload(input, pdf('Old.doc'));
       refused(t('quiz.problems.oldFile'));
       await user.upload(input, pdf('Empty.pdf', ''));

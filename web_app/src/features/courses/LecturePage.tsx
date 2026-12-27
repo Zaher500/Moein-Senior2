@@ -220,7 +220,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
               )}
             </div>
           )}
-          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames('lecture', i18n.language) })}</p>}
+          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames(i18n.language) })}</p>}
         </div>
       </section>
 

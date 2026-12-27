@@ -65,7 +65,7 @@ const told = new WeakSet<CreateOutcome>();
 
 type FileError = 'fileMissing' | 'oneFile' | ProblemKey;
 function checkFile(file: File): ProblemKey | null {
-  const reason = refusedType('file', file.name);
+  const reason = refusedType(file.name);
   if (reason) return reason;
   if (!file.size) return 'emptyFile';
   return file.size > MAX_FILE_MB * 1024 * 1024 ? 'fileSize' : null;
@@ -253,7 +253,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
           ) : fromFile ? (
             <FileDrop
               label={t('quiz.create.file')}
-              hint={t('quiz.create.fileHint', { types: typeNames('file', i18n.language), max: MAX_FILE_MB })}
+              hint={t('quiz.create.fileHint', { types: typeNames(i18n.language), max: MAX_FILE_MB })}
               accept={ACCEPT}
               file={file}
               onChoose={(next) => {
@@ -459,7 +459,7 @@ function Lectures({ lectures, chosen, usable, full, all, missing, onToggle }: Le
               {/* Outside the label: it is not dimmed with it. */}
               {lecture.reason && (
                 <p id={`${statusId}-${lecture.id}`} className="-mt-2 pb-2 ps-[2.625rem] pe-3 text-body-sm text-on-surface-variant">
-                  {t(`quiz.create.reasons.${lecture.reason}`, { types: typeNames('lecture', i18n.language) })}
+                  {t(`quiz.create.reasons.${lecture.reason}`, { types: typeNames(i18n.language) })}
                 </p>
               )}
             </li>

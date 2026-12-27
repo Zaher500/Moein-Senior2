@@ -42,7 +42,7 @@ Cross-service flows the UI depends on:
   - `500 {"error":"Gateway error: …"}`: the 60 s ran out (`Gateway error: HTTPConnectionPool(host='127.0.0.1', port=8004): Read timed out. (read timeout=60)`) or another forwarding error. The service may still be working.
 - **A service that crashes also answers 500, but it has finished.** The gateway passes its answer on unchanged: Django's error **page**, `text/html; charset=utf-8`, not JSON. With `DEBUG` on it is a debug page of about 115 kB with details of the code and settings; with `DEBUG` off it is a 145-character "Server Error (500)" page. Tell the two 500s apart by the text `Gateway error`, not by the status.
 - **Uploaded files are checked first** (PR #46): `/api/quiz/generate/file/`, lecture upload, chat attachments and `/stt/upload`. After the token check: the form and the file itself, then a virus scan, and only then the 60 s of the service begin. A refusal is `{"error", "reason"}`:
-  - 400 `INVALID_MULTIPART` · `FILE_REQUIRED` · `INVALID_FILE_COUNT` · `INVALID_FILE_FIELD` · `EMPTY_FILE`; 413 `FILE_TOO_LARGE`; 415 `INVALID_FILE_TYPE` (also when the content is not what the extension says). A quiz file: `.pdf` or `.docx`, up to 20 MB.
+  - 400 `INVALID_MULTIPART` · `FILE_REQUIRED` · `INVALID_FILE_COUNT` · `INVALID_FILE_FIELD` · `EMPTY_FILE`; 413 `FILE_TOO_LARGE`; 415 `INVALID_FILE_TYPE` (also when the content is not what the extension says). A quiz file: `.pdf`, `.docx` or `.pptx`, up to 20 MB.
   - 422 `MALICIOUS_FILE` · `SUSPICIOUS_FILE`; 504 `ANTIVIRUS_TIMEOUT`; 503 `ANTIVIRUS_UNAVAILABLE`.
   - A scan always takes at least 25 s and can take more than a minute, so the client must wait about 3 minutes in all. Without `VIRUSTOTAL_API_KEY` in the gateway every upload is refused with 503. The files go to VirusTotal, a service outside Moein.
 - **Timeout 60 s** per request. No streaming / websockets / SSE anywhere — chat answers arrive in one response.
@@ -214,7 +214,7 @@ All responses: `{"success", "message", "data"}`. Questions: MCQ (4 options) or T
 Generation (all async → 202 `data:{quiz_id, status:"PENDING", difficulty}`):
 - POST `/api/quiz/generate/existing/` `{lecture_id, course_id, num_questions?, title?, question_mode?}` — from an uploaded lecture.
 - POST `/api/quiz/generate/scope/` `{lecture_id, course_id, scope (topic text), num_questions?, title?, question_mode?}`.
-- POST `/api/quiz/generate/file/` multipart `file` (.pdf/.docx, up to 20 MB: Quiz itself also reads .pptx now, but the gateway still refuses it, `UPLOAD_RULES["QUIZ"]`), `lecture_id?`, `course_id?`, `num_questions?`, `title?`, `question_mode?`. The gateway checks the file first (section 2).
+- POST `/api/quiz/generate/file/` multipart `file` (.pdf/.docx/.pptx, up to 20 MB; PowerPoint since PR #49), `lecture_id?`, `course_id?`, `num_questions?`, `title?`, `question_mode?`. The gateway checks the file first (section 2).
 - POST `/api/quiz/generate/exam/` `{course_id, selection_mode: "selected"|"entire_course", lecture_ids? (selected only, unique), num_questions ≥ number of lectures, question_mode?, title?}`; all chosen lectures must have files; 502 if Course can't be reached.
 
 What generation really does (read in the code; items marked ✓ were also run against the real views on an in-memory database, 2026-12-25):
