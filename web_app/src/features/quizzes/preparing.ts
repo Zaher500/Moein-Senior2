@@ -5,10 +5,12 @@ import { SOURCES } from './create';
 import { readChoices } from './deviceStorage';
 
 /** A quiz that was just created: its page says "being prepared" from its first frame, and asks the server meanwhile. */
-export function showPreparing(queryClient: QueryClient, userId: string, { quizId, ready }: { quizId: string; ready?: true }) {
+export function showPreparing(queryClient: QueryClient, userId: string, { quizId, kept }: { quizId: string; kept?: Quiz['status'] }) {
   const choices = readChoices(userId, quizId);
   const key = queryKeys.quizzes.detail(quizId);
-  if (choices && !ready && !queryClient.getQueryData(key)) {
+  // Its page says so at once, instead of offering to create it again for one more moment.
+  if (kept === 'PROCESSING') queryClient.setQueryData<Quiz>(key, (quiz) => quiz && { ...quiz, status: kept });
+  if (choices && !kept && !queryClient.getQueryData(key)) {
     queryClient.setQueryData<Quiz>(key, {
       quiz_id: quizId,
       lecture_id: choices.kind === 'exam' ? null : (choices.lectureIds[0] ?? null),

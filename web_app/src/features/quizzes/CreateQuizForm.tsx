@@ -16,7 +16,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { useToast } from '../../shared/ui/Toast';
 import { Leaving, showUploadToast, useLeaving } from '../../shared/ui/UploadStatus';
 import { useCurrentUser } from '../auth/guards';
-import type { QuizChoices, QuizMode } from './api';
+import { MAX_LECTURES, type QuizChoices, type QuizMode } from './api';
 import { createQuiz, fileProgress, runningCreation, type CreateOutcome, type CreateProblem } from './create';
 import { showPreparing } from './preparing';
 import type { FromState } from './QuizFrame';
@@ -53,7 +53,6 @@ export interface TopicStart {
 const LECTURE_COUNTS = [5, 10, 15, 20];
 const EXAM_COUNTS = [5, 10, 15, 20, 25, 30];
 const DEFAULT_COUNT = 10;
-export const MAX_LECTURES = 10;
 const MAX_TOPIC = 120;
 const MAX_TITLE = 255;
 /** Then a line says that the window can be closed. */

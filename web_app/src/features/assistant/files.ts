@@ -53,18 +53,24 @@ const SIGNATURES: ReadonlyArray<[FileKind, string]> = [
 ];
 const startOf = async (file: File) => String.fromCharCode(...new Uint8Array(await file.slice(0, 8).arrayBuffer()));
 
-/** Endings that say "a picture": the wrong one is replaced. Anything else after a dot is part of the name. */
-const PICTURE_ENDING = /\.(png|jpe?g|jfif|jpe|jif|pjpe?g|pjp|webp|gif|bmp|hei[cf]|avif|tiff?)?$/i;
+/** What a file of each kind is called: a right name, the ending it gets, its type, its name when it has none. */
+const NAMES = [
+  ['%PDF-', /[^.]\.pdf$/i, 'pdf', 'application/pdf', 'document'],
+  [PNG, /[^.]\.png$/i, 'png', 'image/png', 'image'],
+  [JPEG, /[^.]\.jpe?g$/i, 'jpg', 'image/jpeg', 'image'],
+] as const;
+/** Endings that say what a file is: the wrong one is replaced. Anything else after a dot is part of the name. */
+const FILE_ENDING = /\.(pdf|docx?|pptx?|txt|png|jpe?g|jfif|jpe|jif|pjpe?g|pjp|webp|gif|bmp|hei[cf]|avif|tiff?)?$/i;
 
 /**
- * A good PNG or JPEG whose name ends wrong (a PNG called .jpg, .jfif, no ending) gets the right ending: the
+ * A good PDF, PNG or JPEG whose name ends wrong (a PNG called .jpg, a PDF without an ending) gets the right one: the
  * gateway would refuse it for its name. Everything else stays as it is. ChatBot only shows the name.
  */
 export async function withRightEnding(file: File): Promise<File> {
   const start = await startOf(file).catch(() => '');
-  const [right, ending, type] = start.startsWith(PNG) ? [/[^.]\.png$/i, 'png', 'image/png'] : start.startsWith(JPEG) ? [/[^.]\.jpe?g$/i, 'jpg', 'image/jpeg'] : [];
+  const [, right, ending, type, unnamed] = NAMES.find(([signature]) => start.startsWith(signature)) ?? [];
   if (!right || right.test(file.name)) return file;
-  const name = file.name.trim().replace(PICTURE_ENDING, '') || 'image';
+  const name = file.name.trim().replace(FILE_ENDING, '') || unnamed;
   return new File([file], `${name}.${ending}`, { type, lastModified: file.lastModified });
 }
 

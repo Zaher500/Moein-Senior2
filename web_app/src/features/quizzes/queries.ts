@@ -5,8 +5,6 @@ import { resultOf } from './attemptResult';
 import { PAGE } from './quizLists';
 import { checkDelay } from './watchQuizzes';
 
-const HOUR = 3_600_000;
-
 export function useQuiz(quizId: string, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.quizzes.detail(quizId),
@@ -59,8 +57,7 @@ export function useMyQuizzes() {
     staleTime: 0, // a quiz may have been answered since
     refetchInterval: ({ state: { data } }) => {
       const ages = data?.pages.flatMap((page) => page.quizzes.flatMap((quiz) => (quiz.status === 'PENDING' || quiz.status === 'PROCESSING' ? [Date.now() - Date.parse(quiz.created_at)] : [])));
-      const youngest = ages?.length ? Math.min(...ages) : HOUR;
-      return youngest < HOUR ? (checkDelay(youngest) ?? false) : false;
+      return (ages?.length && checkDelay(Math.min(...ages))) || false;
     },
   });
 }

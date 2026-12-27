@@ -430,7 +430,7 @@ function creatingCases(): PageCase[] {
       },
     },
     quizCase('quiz: being prepared', { status: 'PENDING' }, (lang) => quizTexts[lang].preparing.queued),
-    quizCase('quiz: very late', { status: 'PROCESSING', created_at: '2026-01-01T00:00:00Z' }, (lang) => quizTexts[lang].preparing.late),
+    quizCase('quiz: very late', { status: 'PENDING', created_at: '2026-01-01T00:00:00Z' }, (lang) => quizTexts[lang].preparing.late),
     quizCase('quiz: failed, its topic was not found', { status: 'FAILED', source: 'SCOPE' }, (lang) => quizTexts[lang].failed.topic),
     quizCase('quiz: failed, a file without text', { status: 'FAILED', source: 'FILE', lecture_id: null, course_id: null, error_code: 'no_text_found' }, (lang) => quizTexts[lang].problems.noText),
     {

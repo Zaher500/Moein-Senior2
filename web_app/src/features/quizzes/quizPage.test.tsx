@@ -13,7 +13,7 @@ import { setPreferences } from '../../theme/preferences';
 import { getSession } from '../auth/session';
 import type { Quiz } from './api';
 import { DONT_KNOW } from './choices';
-import { readUnsaved, storeUnsaved, wasSubmitted } from './deviceStorage';
+import { readUnsaved, saveChoices, storeUnsaved, wasSubmitted } from './deviceStorage';
 import './LogoutWithUnsaved'; // loaded before the tests' clock starts (renderApp.tsx)
 import './forms'; // loaded before the tests' clock starts
 import './quizzesChunk';
@@ -82,6 +82,38 @@ describe('the start screen', () => {
     expect(await screen.findByText(t('quiz.result.elsewhere'))).toBeInTheDocument();
     expect(path()).toBe(resultUrl(id));
     expect(db.state.attempts).toHaveLength(1);
+  });
+
+  it('fewer questions than asked for: the real number, and why. Not when it has as many', async () => {
+    install([{ ...quiz, num_questions: 10 }]);
+    await open();
+    expect(await screen.findByText(/5 questions/)).toBeInTheDocument();
+    expect(screen.getByText(t('quiz.start.fewer', { asked: 10 }))).toBeInTheDocument();
+  });
+
+  it.each([
+    // status, source, questions asked for, minutes ago, what it says
+    ['PENDING', 'EXISTING', 10, 9, 'long'],
+    ['PENDING', 'EXISTING', 10, 11, 'late'],
+    ['PROCESSING', 'EXISTING', 10, 2, 'writing'],
+    ['PROCESSING', 'EXISTING', 10, 600, 'long'],
+    ['PENDING', 'EXAM', 20, 29, 'queued'],
+    ['PENDING', 'EXAM', 20, 99, 'long'],
+    ['PENDING', 'EXAM', 20, 101, 'late'],
+    ['PENDING', 'EXAM', 5, 51, 'late'],
+    ['PROCESSING', 'EXAM', 20, 600, 'long'],
+  ] as const)('%s, %s with %i questions, after %i minutes: %s', async (status, source, num_questions, minutes, stage) => {
+    install([{ ...quiz, status, source, num_questions, questions: [], created_at: new Date(Date.now() - minutes * 60_000).toISOString() }]);
+    await open();
+    expect(await screen.findByText(t(`quiz.preparing.${stage}`))).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: t('quiz.preparing.again') })).toHaveLength(stage === 'late' ? 1 : 0);
+  });
+
+  it('an exam made in this tab: its number of lectures is known', async () => {
+    install([{ ...quiz, status: 'PENDING', source: 'EXAM', num_questions: 20, questions: [], created_at: new Date(Date.now() - 21 * 60_000).toISOString() }]);
+    saveChoices('user-1', quiz.quiz_id, { kind: 'exam', courseId: quiz.course_id, lectureIds: ['a', 'b'], count: 20, mode: 'mixed', title: quiz.title });
+    await open();
+    expect(await screen.findByText(t('quiz.preparing.late'))).toBeInTheDocument();
   });
 
   it.each([

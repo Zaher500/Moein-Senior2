@@ -56,6 +56,7 @@
       "show": "Show"
     },
     "start": {
+      "fewer": "You asked for {{asked}}. This is how many good questions we found without repeating any.",
       "saved": "Your answers are saved as you go. You can leave and come back any time.",
       "start": "Start the quiz",
       "continue": "Continue the quiz",

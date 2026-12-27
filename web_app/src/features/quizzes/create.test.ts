@@ -151,10 +151,11 @@ describe('in the place of an old one', () => {
     expect(readWaiting(USER).map((quiz) => quiz.id)).toEqual([quizId(501)]);
   });
 
-  it('ready meanwhile: it stays, and nothing is made', async () => {
-    old('READY');
-    expect(await createQuiz(USER, choices, { replaces: like.quiz_id })).toEqual({ quizId: like.quiz_id, ready: true });
+  it.each(['READY', 'PROCESSING'] as const)('%s meanwhile: it stays, and nothing is made', async (status) => {
+    old(status);
+    expect(await createQuiz(USER, choices, { replaces: like.quiz_id })).toEqual({ quizId: like.quiz_id, kept: status });
     expect([created(), db.state.deleted.length]).toEqual([0, 0]);
+    expect(readWaiting(USER).map((quiz) => quiz.id)).toEqual([like.quiz_id]);
   });
 
   it('cannot be removed: nothing is made. Removed already: goes on', async () => {

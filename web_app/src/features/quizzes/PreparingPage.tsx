@@ -12,7 +12,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { LogoMark } from '../../shared/ui/LogoMark';
 import { useToast } from '../../shared/ui/Toast';
 import { useCurrentUser } from '../auth/guards';
-import type { Quiz, QuizChoices } from './api';
+import { MAX_LECTURES, type Quiz, type QuizChoices } from './api';
 import { createQuiz, fileOf, fileProgress, type CreateProblem } from './create';
 import type { QuizFormStart } from './CreateQuizForm';
 import { readChoices, readWaiting } from './deviceStorage';
@@ -23,6 +23,7 @@ import { SendingFile } from './SendingFile';
 import { useProblemText } from './useProblemText';
 
 const MINUTE = 60_000;
+/** For each lecture: the server writes them one after the other, in up to 3 rounds of up to 3 minutes. */
 const LONG_AFTER_MS = 3 * MINUTE;
 const LATE_AFTER_MS = 10 * MINUTE;
 
@@ -32,7 +33,7 @@ export interface QuizFormState {
 }
 
 /**
- * Making a quiz again in the place of one that failed or is very late: with the same choices when this
+ * Making a quiz again in the place of one that failed or waits very long for its turn: with the same choices when this
  * browser still knows them, else in the form. `replacing`: the old quiz is being removed, or is gone
  * already, so its page must not ask for it any more.
  */
@@ -61,7 +62,7 @@ export function useReplaceQuiz(quizId: string) {
       return setState(outcome.problem);
     }
     showPreparing(queryClient, user.user_id, outcome);
-    if (outcome.ready) return setState('idle');
+    if (outcome.kept) return setState('idle');
     // If the student left, nothing takes them away from where they are (QuizWatch tells when it is ready).
     if (here.current) void navigate(`/quizzes/${outcome.quizId}`, { replace: true, state: passedOn });
   };
@@ -93,8 +94,12 @@ export function PreparingPage({ quiz, replace }: { quiz: Quiz; replace: Replace 
   /** Asked for in this browser: it will say when the quiz is ready. */
   const [waited] = useState(() => readWaiting(user.user_id).find((other) => other.id === quiz.quiz_id));
   const [since] = useState(() => waited?.at ?? (Date.parse(quiz.created_at) || Date.now()));
-  const age = now - since;
-  const stage = age >= LATE_AFTER_MS ? 'late' : age >= LONG_AFTER_MS ? 'long' : quiz.status === 'PROCESSING' ? 'writing' : 'queued';
+  // An exam's lectures are known only to the tab that made it. Each has at least one question.
+  const [lectures] = useState(() => (quiz.source === 'EXAM' ? (readChoices(user.user_id, quiz.quiz_id)?.lectureIds.length ?? Math.min(MAX_LECTURES, quiz.num_questions)) : 1));
+  const age = (now - since) / lectures;
+  // While it is being written it is never offered again: that would throw away work that is paid for.
+  const writing = quiz.status === 'PROCESSING';
+  const stage = age >= LATE_AFTER_MS && !writing ? 'late' : age >= LONG_AFTER_MS ? 'long' : writing ? 'writing' : 'queued';
   const busy = replace.state === 'creating';
   return (
     <div className={QUIZ_PAGE_CLASS}>

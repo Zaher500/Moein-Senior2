@@ -9,11 +9,11 @@ import { forgetWaiting, readWaiting } from './deviceStorage';
 // in the app. The page of a quiz looks at its own.
 
 const MINUTE = 60_000;
-/** How often: a quiz is usually ready in a minute or two. After an hour only when the app is opened or looked at again. */
+/** How often: a quiz is usually ready in a few minutes, one from 10 lectures can take an hour and a half. After two hours only when the app is opened or looked at again. */
 export function checkDelay(age: number): number | null {
   if (age < 3 * MINUTE) return 8_000;
   if (age < 10 * MINUTE) return 20_000;
-  return age < 60 * MINUTE ? 60_000 : null;
+  return age < 120 * MINUTE ? 60_000 : null;
 }
 
 let viewing: string | null = null;

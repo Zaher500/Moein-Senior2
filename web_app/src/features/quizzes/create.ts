@@ -25,9 +25,10 @@ export type CreateProblem =
   /** The student stopped sending the file. */
   | 'cancelled';
 
+type Kept = 'READY' | 'PROCESSING';
 export type CreateOutcome =
-  /** `ready`: the old quiz became ready meanwhile, so it stays. `late`: made by an earlier try. */
-  { quizId: string; ready?: true; late?: true } | { problem: CreateProblem };
+  /** `kept`: the old quiz is ready or being written meanwhile, so it stays. `late`: made by an earlier try. */
+  { quizId: string; kept?: Kept; late?: true } | { problem: CreateProblem };
 
 /** The service can take a little longer than the connection that asked it. */
 const LOOK_AFTER_MS = [0, 2_000, 4_000, 8_000];
@@ -74,7 +75,7 @@ const forgetAll = () => {
 
 // -------------------------------------------------------------------------------------------------
 
-/** `replaces`: a quiz that is late or failed. It is checked once more, and deleted before the new one is made. */
+/** `replaces`: a quiz that failed, or waits very long for its turn. It is checked once more, and deleted before the new one is made. */
 export function createQuiz(userId: string, choices: QuizChoices, { replaces, file }: { replaces?: string; file?: File } = {}): Promise<CreateOutcome> {
   subscribeSessionEnded(forgetAll); // the same listener is kept once
   const target = targetOf(choices);
@@ -82,7 +83,7 @@ export function createQuiz(userId: string, choices: QuizChoices, { replaces, fil
   if (already) return already;
   const run = create(userId, target, choices, replaces, file)
     .then(async (outcome) => {
-      const made = 'quizId' in outcome && !outcome.ready;
+      const made = 'quizId' in outcome && !outcome.kept;
       if (made) {
         // Found on a later try: it was made with the choices of then.
         const asked = (outcome.late && lost.get(target)?.choices) || choices;
@@ -121,8 +122,8 @@ async function arrived({ since, choices }: { since: number; choices: QuizChoices
 async function create(userId: string, target: string, choices: QuizChoices, replaces: string | undefined, file: File | undefined): Promise<CreateOutcome> {
   if (replaces) {
     const old = await remove(userId, replaces);
-    if (old === 'ready') return { quizId: replaces, ready: true };
     if (old === 'error') return { problem: 'notReplaced' };
+    if (old !== 'gone') return { quizId: replaces, kept: old };
   }
   const way = file && track();
   let since: number;
@@ -171,9 +172,11 @@ function track() {
 
 const isGone = (error: unknown) => isApiError(error) && error.status === 404;
 
-async function remove(userId: string, quizId: string): Promise<'gone' | 'ready' | 'error'> {
+/** Never one that is being written: it is paid for, and the server ends it by itself if it gets stuck. */
+async function remove(userId: string, quizId: string): Promise<'gone' | Kept | 'error'> {
   try {
-    if ((await getQuizStatus(quizId)).status === 'READY') return 'ready';
+    const { status } = await getQuizStatus(quizId);
+    if (status === 'READY' || status === 'PROCESSING') return status;
     await deleteQuiz(quizId);
   } catch (error) {
     if (!isGone(error)) return 'error';

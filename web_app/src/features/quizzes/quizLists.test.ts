@@ -62,8 +62,8 @@ describe('the rows', () => {
 });
 
 describe('the watch', () => {
-  it('asks less and less often, and stops after an hour', () => {
-    expect([0, 5, 30, 61].map((minutes) => checkDelay(minutes * 60_000))).toEqual([8_000, 20_000, 60_000, null]);
+  it('asks less and less often, and stops after two hours', () => {
+    expect([0, 5, 119, 121].map((minutes) => checkDelay(minutes * 60_000))).toEqual([8_000, 20_000, 60_000, null]);
   });
 
   it('tells once, not about the quiz that is open, and forgets one that was deleted', async () => {

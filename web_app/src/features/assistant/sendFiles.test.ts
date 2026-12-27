@@ -501,7 +501,7 @@ describe('the daily limit', () => {
   });
 });
 
-describe('the ending of a picture', () => {
+describe('the ending of a file', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
   const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]);
   it.each([
@@ -514,15 +514,23 @@ describe('the ending of a picture', () => {
     [JPEG, 'photo.jfif', 'photo.jpg'],
     [JPEG, 'photo.PNG', 'photo.jpg'],
     [JPEG, 'photo.webp', 'photo.jpg'],
+    [PNG, 'scan.pdf', 'scan.png'],
+    ['%PDF-1.7', 'notes.txt', 'notes.pdf'],
+    ['%PDF-1.7', 'notes.docx', 'notes.pdf'],
+    ['%PDF-1.7', 'scan.JPG', 'scan.pdf'],
+    ['%PDF-1.7', 'المحاضرة 3.1', 'المحاضرة 3.1.pdf'],
+    ['%PDF-1.7', 'notes.', 'notes.pdf'],
+    ['%PDF-1.7', '.pdf', 'document.pdf'],
   ])('is corrected, the rest of the name stays (%#: %s, %s)', async (bytes, name, right) => {
     const fixed = await withRightEnding(new File([bytes], name, { lastModified: 7 }));
-    expect([fixed.name, fixed.type, fixed.size, fixed.lastModified]).toEqual([right, right.endsWith('png') ? 'image/png' : 'image/jpeg', bytes.length, 7]);
+    expect([fixed.name, fixed.type, fixed.size, fixed.lastModified]).toEqual([right, right.endsWith('pdf') ? 'application/pdf' : right.endsWith('png') ? 'image/png' : 'image/jpeg', bytes.length, 7]);
   });
 
   it.each([
     [PNG, 'board.PNG'],
     [JPEG, 'photo.jpeg'],
-    ['%PDF-1.7', 'notes.txt'],
+    ['%PDF-1.7', 'notes.PDF'],
+    ['text', 'notes.pdf'],
     ['GIF89a', 'photo.jpg'],
   ])('everything else stays as it is (%#: %s, %s)', async (bytes, name) => {
     const file = new File([bytes], name);

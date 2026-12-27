@@ -97,18 +97,20 @@ for (const lang of ['ar', 'en'] as const) {
 }
 
 for (const lang of ['ar', 'en'] as const) {
-  test(`${lang}: a picture whose name ends wrong is sent with the right ending; what is no picture is refused before it is sent`, async ({ page }) => {
+  test(`${lang}: a file whose name ends wrong is sent with the right ending; what is neither picture nor PDF is refused before it is sent`, async ({ page }) => {
     const { state } = await setup(page, lang);
     await page.goto('/assistant');
     await add(page, { ...PNG, name: 'لوح v1.2.jpg', mimeType: 'image/jpeg' }, { ...PNG, name: 'scan', mimeType: '' });
     await expect(tray(page)).toHaveCount(2);
     await expect(tray(page).getByText('لوح v1.2.png')).toBeVisible();
+    await add(page, { ...PDF, name: 'محاضرة 3.txt', mimeType: 'text/plain' });
+    await expect(tray(page).getByText('محاضرة 3.pdf')).toBeVisible();
     await add(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('GIF89a, not a PNG') });
     await expect(page.getByText(/fake\.png/).first()).toBeVisible();
-    await expect(tray(page)).toHaveCount(2);
+    await expect(tray(page)).toHaveCount(3);
     await send(page, 'Explain');
     await expect(page.getByText('Answer to: Explain')).toBeVisible({ timeout: 10_000 });
-    expect(state.uploads).toEqual(['لوح v1.2.png', 'scan.png']);
+    expect(state.uploads).toEqual(['لوح v1.2.png', 'scan.png', 'محاضرة 3.pdf']);
   });
 }
 

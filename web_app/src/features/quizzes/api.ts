@@ -72,6 +72,8 @@ export interface ResultData {
   >;
 }
 
+/** In one exam. */
+export const MAX_LECTURES = 10;
 export type QuizMode = 'mixed' | 'mcq' | 'true_false';
 
 /** What a quiz is made from. */

@@ -274,7 +274,7 @@ test('closing the form gives the focus back to the button that opened it', async
 const base = (lang: Lang): ServerQuiz => ({ ...sampleQuiz(lang), questions: [], num_questions: 10 });
 
 test('longer than usual after 3 minutes, and after 10 the old one goes before a new one is made', async ({ page }) => {
-  const slow = { ...base('ar'), status: 'PROCESSING' as const, created_at: ago(4) };
+  const slow = { ...base('ar'), status: 'PENDING' as const, created_at: ago(4) };
   const s = await setup(page, 'ar', { quizzes: [slow] });
   await page.clock.install();
   await waitFor(page, slow, 4);
@@ -298,6 +298,43 @@ test('longer than usual after 3 minutes, and after 10 the old one goes before a 
   expect(s.state.created).toHaveLength(2);
   expect(s.state.quizzes.map((quiz) => quiz.quiz_id)).toEqual([quizId(502)]);
 });
+
+test('while the server writes it is never offered again, and pressing just then deletes nothing', async ({ page }) => {
+  const slow: ServerQuiz = { ...base('ar'), status: 'PROCESSING', created_at: ago(200) };
+  const s = await setup(page, 'ar', { quizzes: [slow] });
+  const stored = s.state.quizzes[0];
+  const again = button(page, s.t.preparing.again);
+  await page.goto(quizUrl(slow));
+  await expect(page.getByText(s.t.preparing.long)).toBeVisible();
+  await expect(again).toHaveCount(0);
+  // Waiting for its turn, and its turn comes just before the press (through the form: the choices are not known here).
+  stored.status = 'PENDING';
+  await page.reload();
+  await again.click();
+  stored.status = 'PROCESSING';
+  await button(page, s.t.create.submit).click();
+  await expect(page).toHaveURL(quizUrl(slow));
+  await expect(page.getByText(s.t.preparing.long)).toBeVisible();
+  await expect(again).toHaveCount(0);
+  expect([s.state.deleted, s.state.created]).toEqual([[], []]);
+});
+
+for (const lang of ['ar', 'en'] as const) {
+  test(`${lang}: fewer questions than asked for: every page has the real number, the start page says why`, async ({ page }) => {
+    const quiz = { ...sampleQuiz(lang), num_questions: 10, created_at: ago(5) };
+    const s = await setup(page, lang, { quizzes: [quiz] });
+    const why = page.getByText(s.t.start.fewer.replace('{{asked}}', '10'));
+    await page.goto(quizUrl(quiz));
+    await expect(why).toBeVisible();
+    await button(page, s.t.start.start).click();
+    await expect(page.getByText(s.t.take.position.replace('{{number}}', '1').replace('{{total}}', '5')).first()).toBeVisible();
+    await expect(why).toHaveCount(0);
+    s.server.attempt(quiz, ['right', 'right', 'right', 'right', 'wrong'], true);
+    await page.goto('/quizzes');
+    await expect(page.getByRole('main').getByRole('link').first()).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText('10');
+  });
+}
 
 test('a topic that is not in the lecture: says so in plain words, and the topic can be changed', async ({ page }) => {
   await page.clock.install();

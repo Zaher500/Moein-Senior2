@@ -174,6 +174,7 @@ function StartScreen({ quiz, open, onOpened, enter }: { quiz: Quiz; open: InProg
         <ul className="flex flex-col gap-3 text-body-lg text-on-surface">
           <Fact icon="quiz">
             {t('quiz.questions', { count: total })} · {t(kinds.size > 1 ? 'quiz.types.mixed' : kinds.has('MCQ') ? 'quiz.types.mcq' : 'quiz.types.trueFalse')}
+            {!begun && total < quiz.num_questions && <span className="block text-body-md text-on-surface-variant">{t('quiz.start.fewer', { asked: quiz.num_questions })}</span>}
           </Fact>
           <Fact icon="checkCircle">{t('quiz.start.saved')}</Fact>
         </ul>
