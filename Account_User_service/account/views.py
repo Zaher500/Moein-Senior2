@@ -248,9 +248,9 @@ def delete_account(request):
             )
 
         # 2) Validate password
-        password = request.data.get('password')
-        if not password or not user.check_password(password):
-            return Response({'error': 'Incorrect password'}, status=400)
+        #password = request.data.get('password')
+        #if not password or not user.check_password(password):
+        #    return Response({'error': 'Incorrect password'}, status=400)
 
         # 3) Get student's UUID
         try:
