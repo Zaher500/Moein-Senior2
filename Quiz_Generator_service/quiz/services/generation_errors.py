@@ -44,3 +44,9 @@ class CourseUnavailableError(RuntimeError):
 class QueueUnavailableError(RuntimeError):
     error_code = "queue_unavailable"
     public_message = "Failed to queue quiz generation."
+
+
+class EmbeddingGenerationError(QuizGenerationError):
+    """Raised when semantic deduplication cannot be completed."""
+
+    pass
