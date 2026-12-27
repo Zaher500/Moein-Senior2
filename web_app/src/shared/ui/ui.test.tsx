@@ -144,7 +144,7 @@ describe('Toast', () => {
   it('announces errors assertively', () => {
     const trigger = renderWithTrigger({ message: 'Offline', tone: 'error' });
     act(() => trigger.click());
-    expect(screen.getByText('Offline').closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.getByRole('alert')).toHaveTextContent('Offline');
   });
 
   it('runs the action and closes', async () => {

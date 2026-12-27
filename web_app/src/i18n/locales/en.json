@@ -71,8 +71,17 @@
     "lectureNameTaken": "Another lecture in this course already has this name.",
     "lectureNameSame": "This is already the lecture's name.",
     "lectureFileType": "Choose a PDF, Word (.docx) or PowerPoint (.pptx) file.",
-    "lectureFileEmpty": "This file is empty.",
-    "lectureFileTooLarge": "The file is larger than {{max}} MB.",
+    "lectureFileEmpty": "This file is empty. Choose another one.",
+    "lectureFileTooLarge": "The file is larger than {{max}} MB. Choose another one.",
+    "oldWord": "This is an old .doc file, and we can't read it. Open it in Word, save it as .docx, then choose it again.",
+    "oldSlides": "This is an old .ppt file, and we can't read it. Open it in PowerPoint, save it as .pptx, then choose it again.",
+    "fileBroken": "The file didn't arrive properly. Choose it again.",
+    "fileContent": "The content doesn't match the file type. Save it again on your device, or choose another file.",
+    "fileUnsafe": "We didn't accept this file because it may be harmful. Choose another one.",
+    "fileRefused": "We couldn't accept this file. Choose another one.",
+    "fileScanSlow": "Checking the file took too long, and it wasn't saved. Try again.",
+    "fileScanOff": "Files can't be checked right now, so yours wasn't saved. Try again in a moment.",
+    "fileNotTaken": "We couldn't take the file, and it wasn't saved. Try again in a moment.",
     "lectureFileMissing": "Choose a file to upload.",
     "lectureOneFile": "Upload one file at a time.",
     "summaryNotReady": "The summary isn’t ready yet.",
@@ -231,7 +240,8 @@
       "title": "Course not found",
       "body": "It may have been deleted, or the link is wrong."
     },
-    "deleting": "Course “{{name}}” is being deleted."
+    "deleting": "Course “{{name}}” is being deleted.",
+    "quiz": "Quiz from several lectures"
   },
   "lectures": {
     "title": "Lectures",
@@ -256,12 +266,21 @@
       "file": "Lecture file",
       "drop": "Drag the file here or choose it from your device",
       "dropHere": "Drop the file to upload it",
+      "change": "Change file",
+      "remove": "Remove file",
+      "stop": "Stop upload",
+      "running": "Uploading “{{name}}”…",
+      "show": "Show",
+      "failed": "We couldn't upload “{{name}}”.",
       "fileHint": "PDF, Word (.docx) or PowerPoint (.pptx), up to {{max}} MB.",
       "name": "Lecture name",
       "submit": "Upload",
       "progressLabel": "Uploading {{name}}",
       "sending": "Uploading…",
-      "saving": "Sent. Saving…",
+      "saving": "File received. Checking and saving it…",
+      "saved": "Lecture saved",
+      "checking": "Checking “{{name}}”…",
+      "slow": "This can take a minute or more. You can close this window, but stay on this page.",
       "done": "“{{name}}” uploaded. Its summary is being prepared.",
       "unknown": "We couldn't confirm that “{{name}}” was saved. Check the list before uploading it again.",
       "cancelledAfterSend": "Upload cancelled, but “{{name}}” may have been saved. Check the list.",
@@ -316,6 +335,16 @@
     "backTo": "Back to",
     "loading": "Loading the lecture…",
     "loadError": "Couldn’t load this lecture.",
+    "ask": "Ask Moein about this lecture",
+    "askLater": "Ask Moein about it when it’s ready.",
+    "quiz": {
+      "action": "Quiz me on it",
+      "fileType": "Quizzes work with {{types}} files only.",
+      "oldWord": "This lecture's file is an old .doc file, so no quiz can be made from it. Open it in Word, save it as .docx, then upload it again.",
+      "oldSlides": "This lecture's file is an old .ppt file, so no quiz can be made from it. Open it in PowerPoint, save it as .pptx, then upload it again.",
+      "noFile": "No quiz can be made: the lecture's file is missing.",
+      "openFailed": "We couldn't open the window. Check your connection and try again."
+    },
     "notFound": {
       "title": "Lecture not found",
       "body": "It may have been deleted, or the link is wrong."
@@ -417,5 +446,22 @@
       "pendingTitle": "This file wasn’t processed",
       "body": "Upload the file again to replace this one."
     }
+  },
+  "quizzesOf": {
+    "title": "Quizzes on this lecture",
+    "courseTitle": "Quizzes from several lectures",
+    "preparing": "Being prepared",
+    "failed": "Couldn't be prepared",
+    "new": "New",
+    "done": "Last result: {{percentage}}%",
+    "all": "Show all ({{count}})",
+    "whole": "The whole lecture",
+    "progress": "{{answered}} of {{total}} answered",
+    "questions_zero": "No questions",
+    "questions_one": "1 question",
+    "questions_two": "2 questions",
+    "questions_few": "{{count}} questions",
+    "questions_many": "{{count}} questions",
+    "questions_other": "{{count}} questions"
   }
 }

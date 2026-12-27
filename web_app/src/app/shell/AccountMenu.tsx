@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useCurrentUser } from '../../features/auth/guards';
-import { signOut } from '../../features/auth/session';
+import { logOut } from '../../features/auth/logOut';
 import { Icon } from '../../shared/ui/Icon';
 
 const itemClass =
@@ -61,9 +61,10 @@ export function AccountMenu() {
         onClick={() => setOpen((value) => !value)}
         className="flex items-center gap-2.5 rounded-md p-1 text-on-surface hover:bg-surface-container-low"
       >
+        {/* In the text font: its Latin letters are there already, the headline font's would be 32 kB for this one. */}
         <span
           aria-hidden="true"
-          className="flex size-9 items-center justify-center rounded-full bg-primary font-headline text-label-lg text-on-primary"
+          className="flex size-9 items-center justify-center rounded-full bg-primary text-label-lg text-on-primary"
         >
           {initial}
         </span>
@@ -95,7 +96,7 @@ export function AccountMenu() {
             <Icon name="settings" />
             {t('nav.settings')}
           </Link>
-          <button type="button" onClick={() => signOut('manual')} className={itemClass}>
+          <button type="button" onClick={() => void logOut()} className={itemClass}>
             <Icon name="logout" />
             {t('auth.logout')}
           </button>

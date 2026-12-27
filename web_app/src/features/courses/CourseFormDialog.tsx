@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError, describeFieldMessage, type ErrorText } from '../../shared/api/messages';
+import { forgetKept, useKept } from '../../shared/lib/kept';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../shared/ui/Dialog';
@@ -29,8 +30,9 @@ export function CourseFormDialog({ course, onClose, onSaved }: CourseFormDialogP
   const update = useUpdateCourse();
   const mutation = course ? update : create;
 
-  const [name, setName] = useState(course?.course_name ?? '');
-  const [teacher, setTeacher] = useState(course?.course_teacher ?? '');
+  const kept = `course:${course?.course_id ?? 'new'}:`;
+  const [name, setName] = useKept(`${kept}name`, course?.course_name ?? '');
+  const [teacher, setTeacher] = useKept(`${kept}teacher`, course?.course_teacher ?? '');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, ErrorText>>>({});
   const [formError, setFormError] = useState<ErrorText | null>(null);
 
@@ -44,6 +46,11 @@ export function CourseFormDialog({ course, onClose, onSaved }: CourseFormDialogP
     return errors;
   };
 
+  const cancel = () => {
+    forgetKept(kept);
+    onClose();
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     const input = { course_name: name.trim(), course_teacher: teacher.trim() };
@@ -53,7 +60,7 @@ export function CourseFormDialog({ course, onClose, onSaved }: CourseFormDialogP
     if (Object.keys(errors).length > 0) return;
 
     if (course && input.course_name === course.course_name && input.course_teacher === (course.course_teacher ?? '')) {
-      onClose(); // nothing changed
+      cancel(); // nothing changed
       return;
     }
 
@@ -68,7 +75,10 @@ export function CourseFormDialog({ course, onClose, onSaved }: CourseFormDialogP
       setFieldErrors(fromServer);
       if (Object.keys(fromServer).length === 0) setFormError(describeError(error));
     };
-    const onSuccess = () => onSaved(input.course_name);
+    const onSuccess = () => {
+      forgetKept(kept);
+      onSaved(input.course_name);
+    };
 
     if (course) update.mutate({ courseId: course.course_id, input }, { onSuccess, onError });
     else create.mutate(input, { onSuccess, onError });
@@ -111,7 +121,7 @@ export function CourseFormDialog({ course, onClose, onSaved }: CourseFormDialogP
           error={fieldError('course_teacher')}
         />
         <DialogActions>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={cancel} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={busy}>

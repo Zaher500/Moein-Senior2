@@ -54,7 +54,8 @@ for (const lang of ['ar', 'en'] as const) {
     await row.getByRole('link', { name: lectureName, exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name: lectureName })).toBeVisible();
     await expect(page.getByRole('heading', { level: 4, name: lang === 'ar' ? 'نظرة عامة' : 'Overview' })).toBeVisible();
-    await expect(page.getByRole('img', { name: fill(t.lecture.file.thumbnail, { name: lectureName }) })).toBeVisible();
+    // The PDF viewer (its library and worker, 1.5 MB) loads only now: over 4 s on a busy machine.
+    await expect(page.getByRole('img', { name: fill(t.lecture.file.thumbnail, { name: lectureName }) })).toBeVisible({ timeout: 15_000 });
 
     // 5. Rename it on the lecture page.
     await fromMenu(page, lang, lectureName, t.lectures.rename.action);

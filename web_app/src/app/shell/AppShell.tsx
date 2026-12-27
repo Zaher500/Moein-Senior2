@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { readWaiting, removeOldResults, subscribeWaiting, unsavedAttempts } from '../../features/quizzes/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
@@ -29,6 +30,18 @@ export function AppShell() {
   const { pathname } = useLocation();
   usePageEnter(main, pageOf(pathname));
   useEffect(resetToastSpace, [pathname]);
+  useEffect(removeOldResults, []);
+  // Quiz answers an earlier visit could not send.
+  useEffect(() => {
+    if (unsavedAttempts(user.user_id).length) void import('../../features/quizzes/attemptStore').then((store) => store.sendUnsavedAnswers()).catch(() => {});
+  }, [user.user_id]);
+
+  // While a quiz is being prepared, someone says when it is ready. That code comes only then.
+  const waiting = useSyncExternalStore(subscribeWaiting, () => readWaiting(user.user_id).length > 0);
+  const [QuizWatch, setQuizWatch] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (waiting && !QuizWatch) void import('../../features/quizzes/quizzesChunk').then((quizzes) => setQuizWatch(() => quizzes.QuizWatch)).catch(() => {});
+  }, [waiting, QuizWatch]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -62,7 +75,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-dvh bg-background lg:flex">
+    <div data-shell="" className="min-h-dvh bg-background lg:flex">
       <a
         href={`#${MAIN_ID}`}
         onClick={skipToContent}
@@ -79,6 +92,7 @@ export function AppShell() {
       <NavDrawer open={drawerOpen} onClose={closeDrawer}>
         <SidebarContent onNavigate={() => closeDrawer(false)} />
       </NavDrawer>
+      {QuizWatch && <QuizWatch />}
 
       {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
           scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}

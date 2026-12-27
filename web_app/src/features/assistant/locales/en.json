@@ -29,15 +29,24 @@
       "quiz": "Quiz me on…",
       "quizText": "Quiz me on "
     },
+    "about": {
+      "lecture": "In the lecture “{{name}}”: ",
+      "explain": "Explain the main ideas in the lecture “{{name}}”",
+      "compare": "Compare the main concepts in the course “{{name}}”",
+      "quiz": "Quiz me on the lecture “{{name}}”",
+      "ideasFrom": "ideas from"
+    },
     "composer": {
       "label": "Your question for Moein",
       "placeholder": "Ask about your lectures…",
+      "askFile": "Ask about the file…",
+      "askFiles": "Ask about the files…",
       "send": "Send",
       "count": "{{count}} of {{max}}",
       "tooLong": "Your question is too long. Shorten it to send it.",
       "waitForAnswer": "You can send this once the answer arrives.",
       "finishFirst": "Send or edit the question above first.",
-      "needQuestion": "Write your question about the file to send it.",
+      "needQuestion": "Write your question first to send it with your files.",
       "waitForFile": "You can send this once your file is ready."
     },
     "waiting": {
@@ -47,6 +56,9 @@
       "checking": "Checking that your question arrived",
       "uploading": "Uploading your file",
       "uploadingOf": "Uploading file {{n}} of {{count}}",
+      "scanning": "Your file arrived. Checking it now",
+      "scanningOf": "Checking file {{n}} of {{count}}",
+      "longScan": "The check can take a minute or more",
       "preparing": "Getting your file ready for Moein",
       "preparingMany": "Getting your files ready for Moein",
       "slowFile": "This is taking longer than usual",
@@ -135,7 +147,16 @@
         "pages": "“{{name}}” has too many pages. The limit is 30 pages for all files in a conversation.",
         "password": "“{{name}}” is protected by a password.",
         "damaged": "“{{name}}” is damaged and can’t be opened.",
-        "unreadable": "Couldn’t prepare “{{name}}”."
+        "unreadable": "Couldn’t prepare “{{name}}”.",
+        "broken": "“{{name}}” didn’t arrive properly.",
+        "empty": "“{{name}}” is empty.",
+        "size": "“{{name}}” is larger than 15 MB.",
+        "content": "The content of “{{name}}” doesn’t match its type. Save it again on your device, or choose another file.",
+        "unsafe": "We didn’t accept “{{name}}” because it may be harmful.",
+        "refused": "We couldn’t accept “{{name}}”.",
+        "scanSlow": "Checking “{{name}}” took too long.",
+        "scanOff": "Files can’t be checked right now, so we didn’t take “{{name}}”.",
+        "notTaken": "We couldn’t take “{{name}}” right now."
       },
       "notSent": "Your question hasn’t been sent yet.",
       "another": "Choose another file",

@@ -15,6 +15,7 @@ import { isUuid } from '../../shared/lib/uuid';
 import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
+import type { AskAboutState } from '../assistant/lecturePrompts';
 import type { LectureStatus } from './api';
 import { BackLabel, BackLinkTo, DeletingNotice } from './CoursePage';
 import { COURSE_PAGE_CLASS } from './layout';
@@ -23,14 +24,20 @@ import { LectureStatusChip, rowStatusOf } from './LectureStatusChip';
 import { lectureWatch } from './lectureWatch';
 import { pendingDeletes } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { lectureReason, typeNames } from '../quizzes/fileTypes';
+import { QuizSection } from './QuizSection';
+import { preloadQuizzes, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { Menu } from '../../shared/ui/Menu';
 import { RenameLectureDialog } from './RenameLectureDialog';
 import { SummaryPanel } from './SummaryPanel';
-import { UploadLectureDialog } from './UploadLectureDialog';
+import { UploadLectureDialog, type UploadRequest } from './UploadLectureDialog';
 import { useUndoableDelete } from './useUndoableDelete';
 import { useWideLayout } from './useWideLayout';
 import { useLecturePolling } from './useLecturePolling';
 import { useReplaceLecture } from './useReplaceLecture';
+
+/** So the click does not wait for the page's code. If it cannot be loaded now, the click tries again. */
+const preloadAssistant = () => void import('../assistant/assistantChunk').catch(() => {});
 
 /**
  * /courses/:courseId/lectures/:lectureId. Keyed by both ids: switching lectures unmounts the old
@@ -57,7 +64,7 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const removeLecture = useUndoableDelete();
   const [renaming, setRenaming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [replacing, setReplacing] = useState(false);
+  const [replacing, setReplacing] = useState<UploadRequest | null>(null);
   const [viewerSlot, setViewerSlot] = useState<HTMLDivElement | null>(null);
   // From 1200 px the viewer opens full width above both columns; below, inside the file card.
   const wide = useWideLayout();
@@ -68,11 +75,20 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
   const contentEnter = useContentEnter(!!query.data);
   const [announcement, setAnnouncement] = useState('');
   // The PDF thumbnail waits for the summary (SummaryPanel says when it has settled).
+  /** The state this visit began with: the question button fades in only when the lecture turned ready later. */
+  const [openedAs, setOpenedAs] = useState<LectureStatus | null>(null);
   const [summarySettled, setSummarySettled] = useState(false);
+  const quizForm = useQuizForm(useQuizStart());
 
   const lecture = query.data?.lectures.find((l) => l.lecture_id === lectureId);
+  if (lecture && openedAs === null) setOpenedAs(lecture.summary_status);
   // This lecture, or its whole course, waiting for its DELETE (undo window).
   const deleting = hidden.get(lectureId) ?? hidden.get(courseId);
+  const quizzes = useQuizRows({ lectureId }, !!lecture && !deleting);
+  // Under 1200 px the quizzes are above the summary, or below it when they arrive once it can be read:
+  // nothing being read moves down. In the side column they move nothing.
+  const [quizPlace, setQuizPlace] = useState<'above' | 'below' | null>(null);
+  if (quizzes.rows.length > 0 && quizPlace === null) setQuizPlace(summarySettled ? 'below' : 'above');
   const polled = useMemo(() => (lecture && !deleting ? [lecture] : []), [lecture, deleting]);
   const polling = useLecturePolling(
     courseId,
@@ -108,6 +124,8 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
             <div className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
               <Skeleton className="h-7 w-1/2" />
               <Skeleton className="h-4 w-1/4" />
+              <Skeleton className="mt-2 h-11 w-56 max-w-full" />
+              <Skeleton className="h-11 w-56 max-w-full sm:hidden" />
             </div>
             <div className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
               <Skeleton className="h-4 w-full" />
@@ -139,6 +157,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
 
   const status = rowStatusOf(lecture, polling);
   const name = lecture.lecture_name;
+  const noQuiz = lectureReason(lecture);
+  const quizSection = quizzes.rows.length > 0 && <QuizSection rows={quizzes.rows} lectureName={name} className="content-enter" />;
+  const besideFile = wide || quizPlace === 'above';
   const otherNames = query.data.lectures.filter((l) => l.lecture_id !== lectureId && !hidden.has(l.lecture_id)).map((l) => l.lecture_name);
 
   return (
@@ -150,27 +171,57 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           wrapped and a short one did not, so the page moved when the summary turned ready. */}
       <section
         aria-labelledby="lecture-title"
-        className={cn('flex items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
+        className={cn('rounded-md border border-outline-variant bg-surface p-6', contentEnter)}
       >
-        <div className="min-w-0">
-          <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
-            {name}
-          </h2>
-          <div className="mt-2 flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
-            <p className="text-body-md text-on-surface-variant">
-              {t('lectures.uploadedOn', { date: formatLongDate(lecture.created_at, i18n.language) })}
-            </p>
-            <LectureStatusChip status={status} />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="lecture-title" className="font-headline text-headline-md text-on-surface [overflow-wrap:anywhere] sm:text-headline-lg">
+              {name}
+            </h2>
+            <div className="mt-2 flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center">
+              <p className="text-body-md text-on-surface-variant">
+                {t('lectures.uploadedOn', { date: formatLongDate(lecture.created_at, i18n.language) })}
+              </p>
+              <LectureStatusChip status={status} />
+            </div>
           </div>
+          <Menu
+            label={t('common.optionsFor', { name })}
+            className="-me-2 shrink-0"
+            items={[
+              { label: t('lectures.rename.action'), icon: 'edit', onSelect: () => setRenaming(true) },
+              { label: t('courses.card.delete'), icon: 'delete', onSelect: () => setConfirmingDelete(true), danger: true },
+            ]}
+          />
         </div>
-        <Menu
-          label={t('common.optionsFor', { name })}
-          className="-me-2 shrink-0"
-          items={[
-            { label: t('lectures.rename.action'), icon: 'edit', onSelect: () => setRenaming(true) },
-            { label: t('courses.card.delete'), icon: 'delete', onSelect: () => setConfirmingDelete(true), danger: true },
-          ]}
-        />
+        {/* While the summary is prepared its line keeps the ask button's place, so nothing below moves when
+            it is ready, or has failed. A quiz is made from the file, so it does not wait for the summary. */}
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {!noQuiz && (
+            <Button icon="quiz" className="min-h-11" loading={quizForm.opening} onPointerEnter={preloadQuizzes} onFocus={preloadQuizzes} onClick={() => void quizForm.open()}>
+              {t('lecture.quiz.action')}
+            </Button>
+          )}
+          {(status !== 'FAILED' || openedAs !== 'FAILED') && (
+            <div className="flex min-h-11 items-center">
+              {status === 'READY' ? (
+                <Button
+                  variant="secondary"
+                  icon="forum"
+                  className={cn('min-h-11 max-sm:w-full max-sm:px-2', openedAs !== 'READY' && 'content-enter')}
+                  onPointerEnter={preloadAssistant}
+                  onFocus={preloadAssistant}
+                  onClick={() => void navigate('/assistant', { state: { askAbout: name } satisfies AskAboutState })}
+                >
+                  {t('lecture.ask')}
+                </Button>
+              ) : status === 'FAILED' ? null : (
+                <p className="text-body-md text-on-surface-variant">{t('lecture.askLater')}</p>
+              )}
+            </div>
+          )}
+          {noQuiz && <p className="text-body-md text-on-surface-variant">{t(`lecture.quiz.${noQuiz}`, { types: typeNames(i18n.language) })}</p>}
+        </div>
       </section>
 
       {/* "Open": the PDF viewer, full width above the columns (empty, it takes no room). */}
@@ -182,12 +233,11 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           (inline end) that stays in view while reading. The card comes first in the DOM, as it is
           shown under 1200 px, so the keyboard order matches what is seen there. */}
       <div className={cn('flex flex-col gap-6 wide:grid wide:grid-cols-[minmax(0,1fr)_18rem] wide:items-start', contentEnter)}>
-        <LectureFileCard
-          lecture={lecture}
-          thumbnailAllowed={summarySettled}
-          viewerSlot={wide ? viewerSlot : null}
-          className="wide:col-start-2 wide:row-start-1 wide:tall:sticky wide:tall:top-24"
-        />
+        {/* With quizzes under it the side column is taller than most windows, so it scrolls with the page. */}
+        <div className={cn('flex min-w-0 flex-col gap-6 wide:col-start-2 wide:row-start-1', !quizSection && 'wide:tall:sticky wide:tall:top-24')}>
+          <LectureFileCard lecture={lecture} thumbnailAllowed={summarySettled} viewerSlot={wide ? viewerSlot : null} />
+          {besideFile && quizSection}
+        </div>
         <SummaryPanel
           className="wide:col-start-1 wide:row-start-1"
           courseId={courseId}
@@ -196,9 +246,10 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
           status={status}
           uploadedAt={lecture.created_at}
           onCheckAgain={() => polling.checkAgain(lectureId)}
-          onReplace={() => setReplacing(true)}
+          onReplace={() => setReplacing({})}
           onSettled={() => setSummarySettled(true)}
         />
+        {!besideFile && quizSection}
       </div>
 
       {/* READY / FAILED found by polling. */}
@@ -206,6 +257,9 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
         {announcement}
       </p>
 
+      {quizForm.Form && !noQuiz && (
+        <quizForm.Form {...quizForm.start} target={{ kind: 'lecture', courseId, lecture: { id: lectureId, name } }} onClose={quizForm.close} />
+      )}
       {confirmingDelete && (
         <ConfirmDeleteDialog
           name={name}
@@ -222,14 +276,15 @@ function LecturePageContent({ courseId, lectureId }: { courseId: string; lecture
         <UploadLectureDialog
           courseId={courseId}
           existingNames={otherNames}
+          request={replacing}
           replacing={name}
-          onClose={() => setReplacing(false)}
+          onClose={() => setReplacing(null)}
           onUploaded={(newName, newId) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name: newName }) });
             // The new file is saved: now this lecture goes, and the page moves to the new one.
             replaceLecture({ courseId, lectureId, name });
             // Closed first: while open, the dialog's "leave during an upload?" guard would block this.
-            flushSync(() => setReplacing(false));
+            flushSync(() => setReplacing(null));
             void navigate(newId ? `${courseUrl}/lectures/${newId}` : courseUrl, { replace: true });
           }}
           onCancelledAfterSend={(sentName) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name: sentName }) })}

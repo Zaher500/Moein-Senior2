@@ -47,12 +47,17 @@ describe('adding files', () => {
     const { user } = await open();
     await user.upload(picker(), [pdf('notes.pdf'), png('photo.png')]);
     expect(within((await screen.findByRole('list', { name: t('assistant.files.label') }))).getAllByRole('listitem')).toHaveLength(2);
-    expect(sendButton()).toHaveAccessibleDescription(t('assistant.composer.needQuestion'));
+    // The limit is said from the start and stays. The box asks for the question, and Send says it is missing.
+    expect(screen.getByText(t('assistant.files.hint'))).toBeInTheDocument();
+    expect(box()).toHaveAttribute('placeholder', t('assistant.composer.askFiles'));
+    expect(sendButton()).toHaveAccessibleDescription(`${t('assistant.composer.needQuestion')} ${t('assistant.files.hint')}`);
     await user.click(screen.getByRole('button', { name: t('assistant.files.remove', { name: 'photo.png' }) }));
     expect(within(tray()!).getAllByRole('listitem')).toHaveLength(1);
     expect(box()).toHaveFocus();
+    expect(box()).toHaveAttribute('placeholder', t('assistant.composer.askFile'));
     await user.type(box(), 'Explain');
     expect(screen.getByText(t('assistant.files.hint'))).toBeInTheDocument();
+    expect(sendButton()).toHaveAccessibleDescription(t('assistant.files.hint'));
     expect(db.uploads).toEqual([]);
     await user.keyboard('{Enter}');
     expect(await screen.findByText('Answer to Explain')).toBeInTheDocument();
@@ -88,7 +93,7 @@ describe('adding files', () => {
     await open();
     const dataTransfer = { types: ['Files'], files: [pdf('dropped.pdf')] };
     fireEvent.dragOver(document.body, { dataTransfer });
-    expect(screen.getByText(t('assistant.files.drop'))).toBeInTheDocument();
+    expect(await screen.findByText(t('assistant.files.drop'))).toBeInTheDocument();
     fireEvent.drop(document.body, { dataTransfer });
     expect(await screen.findByText('dropped.pdf')).toBeInTheDocument();
     expect(screen.queryByText(t('assistant.files.drop'))).toBeNull();

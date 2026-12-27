@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { signOut } from '../../features/auth/session';
+import { logOut } from '../../features/auth/logOut';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Logo } from '../../shared/ui/Logo';
@@ -20,7 +20,7 @@ export function ServiceUnavailable({ onRetry, retrying }: { onRetry: () => void;
           <Button icon="refresh" loading={retrying} onClick={onRetry}>
             {t('common.retry')}
           </Button>
-          <Button variant="ghost" icon="logout" onClick={() => signOut('manual')}>
+          <Button variant="ghost" icon="logout" onClick={() => void logOut()}>
             {t('auth.logout')}
           </Button>
         </div>

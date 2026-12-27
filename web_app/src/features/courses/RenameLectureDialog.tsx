@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError, describeFieldMessage, type ErrorText } from '../../shared/api/messages';
+import { forgetKept, useKept } from '../../shared/lib/kept';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../shared/ui/Dialog';
@@ -29,7 +30,8 @@ export function RenameLectureDialog({ courseId, lecture, otherNames, onClose, on
   const { t } = useTranslation();
   const errorText = useErrorText();
   const rename = useRenameLecture(courseId);
-  const [name, setName] = useState(lecture.lecture_name);
+  const kept = `rename:${lecture.lecture_id}`;
+  const [name, setName] = useKept(kept, lecture.lecture_name);
   const [fieldError, setFieldError] = useState<ErrorText | null>(null);
   const [formError, setFormError] = useState<ErrorText | null>(null);
 
@@ -48,7 +50,10 @@ export function RenameLectureDialog({ courseId, lecture, otherNames, onClose, on
     rename.mutate(
       { lectureId: lecture.lecture_id, name: value },
       {
-        onSuccess: () => onRenamed(value),
+        onSuccess: () => {
+          forgetKept(kept);
+          onRenamed(value);
+        },
         onError: (failure) => {
           // Name errors (same name, taken: e.g. renamed in another tab) belong under the field.
           if (isApiError(failure) && failure.status === 400) setFieldError(describeFieldMessage(failure.message));
@@ -78,7 +83,14 @@ export function RenameLectureDialog({ courseId, lecture, otherNames, onClose, on
           data-autofocus
         />
         <DialogActions>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              forgetKept(kept);
+              onClose();
+            }}
+            disabled={busy}
+          >
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={busy}>

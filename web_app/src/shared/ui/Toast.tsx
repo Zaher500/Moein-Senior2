@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import { cn } from '../lib/cn';
-import { playExitGhost } from '../lib/exitGhost';
+import { animateGhostOut, createExitGhost, playExitGhost } from '../lib/exitGhost';
+import { canAnimate, EASE_ENTER, MOTION_ENTER_MS } from '../lib/motion';
 import { useReducedMotion } from '../../theme/useReducedMotion';
 import { buttonClass } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -45,8 +46,12 @@ export interface ToastOptions {
   countdown?: boolean;
   /** Something is running: a spinner in place of the icon. */
   busy?: boolean;
-  /** When the time runs out, call this instead of closing (the owner then updates the toast). */
+  /** Along the lower edge: how far the running thing is. Its text says the same, so it is not read out. */
+  bar?: ReactNode;
+  /** When the time runs out, or X is pressed before, call this instead of closing (the owner then updates the toast). */
   onExpire?: () => void;
+  /** False: no X, because what is running ends soon and the toast then says how. Default true. */
+  closable?: boolean;
   /** Called once when the toast closes, with the reason. */
   onClose?: (reason: ToastCloseReason) => void;
 }
@@ -59,6 +64,8 @@ interface ToastItem {
   durationMs: number | null;
   countdown: boolean;
   busy: boolean;
+  bar?: ReactNode;
+  closable: boolean;
   onExpire?: () => void;
   onClose?: ToastOptions['onClose'];
   /** Changes when a new countdown starts (show, or update with a durationMs). */
@@ -68,8 +75,7 @@ interface ToastItem {
 interface ToastApi {
   show: (options: ToastOptions) => number;
   /**
-   * Changes an open toast in place (same position, same live region unless the tone changes to or
-   * from error). A `durationMs` in the changes starts a new countdown. False if it is gone.
+   * Changes an open toast in place: the old content fades into the new one. A `durationMs` in the changes starts a new countdown. False if it is gone.
    */
   update: (id: number, changes: Partial<ToastOptions>) => boolean;
   /** Closes a toast; does nothing if it is already gone. */
@@ -162,6 +168,8 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       durationMs: options.durationMs === undefined ? defaultDuration(tone, options.action) : options.durationMs,
       countdown: options.countdown ?? false,
       busy: options.busy ?? false,
+      bar: options.bar,
+      closable: options.closable ?? true,
       onExpire: options.onExpire,
       onClose: options.onClose,
       run: nextRun.current++,
@@ -188,11 +196,17 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       action,
       countdown: changes.countdown ?? old.countdown,
       busy: changes.busy ?? old.busy,
+      bar: has('bar') ? changes.bar : old.bar,
+      closable: changes.closable ?? old.closable,
       onExpire: has('onExpire') ? changes.onExpire : old.onExpire,
       onClose: has('onClose') ? changes.onClose : old.onClose,
       durationMs: has('durationMs') ? (changes.durationMs === undefined ? defaultDuration(tone, action) : changes.durationMs) : old.durationMs,
       run: has('durationMs') ? nextRun.current++ : old.run,
     };
+    // A copy of what it said fades away on top of what it says now: same place, same size.
+    const node = nodes.current.get(id) ?? null;
+    const ghost = createExitGhost(node, node?.getBoundingClientRect() ?? null);
+    if (ghost) animateGhostOut(ghost, ghost, [{ opacity: 1 }, { opacity: 0 }], MOTION_ENTER_MS);
     setList(list.current.map((t) => (t === old ? item : t)));
     return true;
   }, []);
@@ -221,29 +235,17 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   }, []);
 
   const api = useMemo(() => ({ show, update, dismiss }), [show, update, dismiss]);
-  const render = (list: ToastItem[]) =>
-    list.map((t) => (
-      <ToastView
-        key={t.id}
-        toast={t}
-        onDismiss={dismiss}
-        onExpire={expire}
-        register={register}
-        dismissLabel={dismissLabel}
-        secondsLabel={secondsLabel}
-      />
-    ));
+  const shown = toasts.map((t) => (
+    <ToastView key={t.id} toast={t} onDismiss={dismiss} onExpire={expire} register={register} dismissLabel={dismissLabel} secondsLabel={secondsLabel} />
+  ));
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      {/* Live regions exist from the start so screen readers notice new toasts. */}
+      {/* The live region exists from the start, so screen readers notice new toasts. Errors are alerts inside it. */}
       <div ref={region} className="toast-region pointer-events-none fixed inset-x-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] bottom-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:w-96">
         <div aria-live="polite" className="flex flex-col gap-2">
-          {render(toasts.filter((t) => t.tone !== 'error'))}
-        </div>
-        <div aria-live="assertive" className="flex flex-col gap-2">
-          {render(toasts.filter((t) => t.tone === 'error'))}
+          {shown}
         </div>
       </div>
     </ToastContext.Provider>
@@ -348,11 +350,23 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
   }, [paused, toast.run, toast.durationMs, toast.countdown, reducedMotion]);
 
   // The focused button can disappear while focused (Undo gives way to the spinner, Retry to the
-  // next state). Keep keyboard focus in the toast, on its close button, instead of losing it.
+  // next state, X to nothing while it runs). Keep keyboard focus in the toast instead of losing it.
   useLayoutEffect(() => {
     const node = root.current;
-    if (keyboardInside && node && !node.contains(document.activeElement)) closeButton.current?.focus();
-  }, [keyboardInside, toast.action, toast.busy]);
+    if (keyboardInside && node && !node.contains(document.activeElement)) (closeButton.current?.disabled ? node : closeButton.current)?.focus();
+  }, [keyboardInside, toast.action, toast.busy, toast.closable]);
+
+  // It never gets smaller while it is open, and a longer text lets it rise instead of jump.
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const now = node.offsetHeight;
+    const grown = now - height.current;
+    if (height.current && grown > 1 && canAnimate(node)) node.animate([{ transform: `translateY(${grown}px)` }, { transform: 'none' }], { duration: MOTION_ENTER_MS, easing: EASE_ENTER });
+    height.current = Math.max(now, height.current);
+    node.style.minHeight = `${height.current}px`;
+  }, [toast.message, toast.action, toast.busy]);
 
   const seconds = shown?.run === toast.run ? shown.seconds : Math.ceil((toast.durationMs ?? 0) / 1000);
   const showCountdown = toast.countdown && toast.durationMs !== null;
@@ -366,6 +380,7 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
         register(toast.id, node);
       }}
       data-toast=""
+      tabIndex={-1}
       data-paused={paused ? '' : undefined}
       onPointerMove={(e) => {
         if (pointerOver || e.pointerType === 'touch') return;
@@ -387,8 +402,10 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
         style.border,
       )}
     >
-      {toast.busy ? <Spinner className="shrink-0 text-primary" /> : <Icon name={style.icon} size={20} className={style.iconColor} />}
-      <p className="flex-1 [overflow-wrap:anywhere] max-[22.5rem]:col-start-2 max-[22.5rem]:row-start-1">{toast.message}</p>
+      <span className="flex size-5 shrink-0 items-center justify-center">{toast.busy ? <Spinner className="text-primary" /> : <Icon name={style.icon} size={20} className={style.iconColor} />}</span>
+      <p key={toast.tone === 'error' ? 'error' : 'text'} role={toast.tone === 'error' ? 'alert' : undefined} className="flex-1 [overflow-wrap:anywhere] max-[22.5rem]:col-start-2 max-[22.5rem]:row-start-1">
+        {toast.message}
+      </p>
       {showCountdown && reducedMotion && (
         // The time left as text; not announced every second (the message says what is happening).
         <span
@@ -422,12 +439,19 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
       <button
         ref={closeButton}
         type="button"
-        onClick={() => onDismiss(toast.id, 'dismissed')}
+        // Before its time ran out: go ahead now, and the toast stays to say how it ends.
+        onClick={() => (toast.onExpire ? onExpire(toast.id) : onDismiss(toast.id, 'dismissed'))}
+        disabled={!toast.closable}
         aria-label={dismissLabel}
-        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-1"
+        className="shrink-0 rounded-sm p-1 text-on-surface-variant hover:text-on-surface disabled:invisible max-[22.5rem]:col-start-3 max-[22.5rem]:row-start-1"
       >
         <Icon name="close" size={18} />
       </button>
+      {toast.bar && (
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0">
+          {toast.bar}
+        </div>
+      )}
       {showCountdown && !reducedMotion && (
         <span
           key={toast.run}

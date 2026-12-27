@@ -62,4 +62,24 @@ export const queryKeys = {
     /** One conversation and its messages. */
     detail: (conversationId: string) => ['assistant', 'detail', conversationId] as const,
   },
+  quizzes: {
+    /** One quiz and its questions. */
+    detail: (quizId: string) => ['quizzes', 'detail', quizId] as const,
+    /** The attempts that are not submitted yet. */
+    inProgress: () => ['quizzes', 'inProgress'] as const,
+    result: (attemptId: string) => ['quizzes', 'result', attemptId] as const,
+    /** Names of lectures, by their ids. */
+    names: (ids: string) => ['quizzes', 'names', ids] as const,
+    /** Prefix of the lists of quizzes. */
+    lists: () => ['quizzes', 'lists'] as const,
+    /** Every quiz as a row, for lecture and course pages. */
+    rows: () => ['quizzes', 'lists', 'rows'] as const,
+    /** The quizzes page, page by page. */
+    pages: () => ['quizzes', 'lists', 'pages'] as const,
+    /** Is there any quiz? */
+    any: () => ['quizzes', 'lists', 'any'] as const,
+    /** The two parts of the progress page. Under the lists: a submit and a delete make them old too. */
+    progress: () => ['quizzes', 'lists', 'progress'] as const,
+    reviewTopics: () => ['quizzes', 'lists', 'reviewTopics'] as const,
+  },
 };

@@ -14,8 +14,8 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/', titleKey: 'nav.home', icon: 'home' },
   { to: '/courses', titleKey: 'nav.courses', icon: 'libraryBooks' },
   { to: '/assistant', titleKey: 'nav.assistant', icon: 'forum' },
-  { to: '/quizzes', titleKey: 'nav.quizzes', icon: 'quiz', comingSoon: true },
-  { to: '/progress', titleKey: 'nav.progress', icon: 'monitoring', comingSoon: true },
+  { to: '/quizzes', titleKey: 'nav.quizzes', icon: 'quiz' },
+  { to: '/progress', titleKey: 'nav.progress', icon: 'monitoring' },
   { to: '/study-plans', titleKey: 'nav.studyPlans', icon: 'calendarToday', comingSoon: true },
   { to: '/transcription', titleKey: 'nav.transcription', icon: 'graphicEq', comingSoon: true },
 ];

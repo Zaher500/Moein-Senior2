@@ -1,0 +1,72 @@
+{
+  "quiz": {
+    "create": {
+      "examTitle": "Quiz from several lectures",
+      "about": "What should the quiz cover?",
+      "whole": "The whole lecture",
+      "topic": "One topic",
+      "wholeHint": "Questions from every part of the lecture.",
+      "aboutTopic": "Quiz about",
+      "editTopic": "Edit",
+      "editTopicLabel": "Edit the topic",
+      "fromLecture": "From the lecture:",
+      "otherLecture": "Change",
+      "otherLectureLabel": "Change the lecture",
+      "topicLabel": "Topic",
+      "topicHint": "A few words, as they are in the lecture.",
+      "topicMissing": "Write the topic first.",
+      "lectures": "Lectures",
+      "all": "Select all",
+      "none": "Clear",
+      "chosen": "{{chosen}} of {{total}} selected",
+      "full": "{{max}} selected, the most possible.",
+      "lecturesMissing": "Select at least one lecture.",
+      "reasons": {
+        "fileType": "Only for {{types}} files.",
+        "oldWord": "Its file is an old .doc. Save it as .docx, then upload it again.",
+        "oldSlides": "Its file is an old .ppt. Save it as .pptx, then upload it again.",
+        "noFile": "The lecture's file is missing."
+      },
+      "count": "Number of questions",
+      "mode": "Type of questions",
+      "modes": {
+        "mixed": "Mixed",
+        "mcq": "Multiple choice",
+        "true_false": "True or false"
+      },
+      "submit": "Create quiz",
+      "slow": "This can take a minute. You can close this window.",
+      "started": "Your quiz is being prepared.",
+      "file": "File",
+      "fileHint": "A {{types}} file, up to {{max}} MB.",
+      "fileMissing": "Choose a file first.",
+      "anotherFile": "Choose another one.",
+      "oneFile": "Choose only one file.",
+      "checking": "Checking the file…",
+      "sendingToast": "Sending the file for your quiz…",
+      "checkingToast": "Checking the file for your quiz…",
+      "slowFile": "This can take a few minutes. You can close this window, but keep the site open."
+    },
+    "new": {
+      "back": "Back",
+      "lectureSource": "From a lecture",
+      "lectureHint": "The whole lecture, or one topic in it.",
+      "examSource": "From several lectures",
+      "examHint": "Questions from every lecture you choose in one course.",
+      "fileSource": "From a file",
+      "fileHint": "A {{types}} file from your device.",
+      "fileTitle": "Quiz from a file",
+      "course": "Choose the course",
+      "lecture": "Choose the lecture",
+      "topicFrom": "Choose the lecture we write the questions from.",
+      "loading": "One moment…",
+      "loadError": "This could not be loaded. Check your connection and try again.",
+      "noCourses": "Add a course and upload its lectures first.",
+      "toCourses": "Open my courses",
+      "noLectures": "This course has no lectures yet.",
+      "noUsable": "This course has no lecture with a {{types}} file.",
+      "fewLectures": "This quiz needs at least two lectures with {{types}} files.",
+      "toCourse": "Open the course"
+    }
+  }
+}

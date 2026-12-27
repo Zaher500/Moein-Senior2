@@ -96,6 +96,24 @@ for (const lang of ['ar', 'en'] as const) {
   });
 }
 
+for (const lang of ['ar', 'en'] as const) {
+  test(`${lang}: a file whose name ends wrong is sent with the right ending; what is neither picture nor PDF is refused before it is sent`, async ({ page }) => {
+    const { state } = await setup(page, lang);
+    await page.goto('/assistant');
+    await add(page, { ...PNG, name: 'لوح v1.2.jpg', mimeType: 'image/jpeg' }, { ...PNG, name: 'scan', mimeType: '' });
+    await expect(tray(page)).toHaveCount(2);
+    await expect(tray(page).getByText('لوح v1.2.png')).toBeVisible();
+    await add(page, { ...PDF, name: 'محاضرة 3.txt', mimeType: 'text/plain' });
+    await expect(tray(page).getByText('محاضرة 3.pdf')).toBeVisible();
+    await add(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('GIF89a, not a PNG') });
+    await expect(page.getByText(/fake\.png/).first()).toBeVisible();
+    await expect(tray(page)).toHaveCount(3);
+    await send(page, 'Explain');
+    await expect(page.getByText('Answer to: Explain')).toBeVisible({ timeout: 10_000 });
+    expect(state.uploads).toEqual(['لوح v1.2.png', 'scan.png', 'محاضرة 3.pdf']);
+  });
+}
+
 test('a lost connection: before the file has left it says so, after that it says we do not know', async ({ page }) => {
   const { state, t } = await setup(page, 'en');
   await page.goto(urlOf(1));
@@ -250,10 +268,12 @@ for (const lang of ['ar', 'en'] as const) {
   });
 }
 
-test('adding files on a phone: the greeting and the box glide to their new places', async ({ page }) => {
+test('adding files on a phone: the greeting glides to its new place, and the box stays', async ({ page }) => {
   await setup(page, 'ar');
   await page.setViewportSize(PHONE);
+  const motionCode = page.waitForResponse(/\/later-[^/]+\.js$/); // it comes after the page; without it nothing glides
   await page.goto('/assistant');
+  await (await motionCode).finished();
   await page.waitForTimeout(500);
   await page.evaluate(() => {
     const w = window as unknown as { steps: number[][] };
@@ -268,15 +288,15 @@ test('adding files on a phone: the greeting and the box glide to their new place
   await expect(tray(page)).toHaveCount(2);
   await page.waitForTimeout(500);
   const steps = await page.evaluate(() => (window as unknown as { steps: number[][] }).steps);
-  for (const i of [0, 1]) {
-    const tops = steps.map((s) => s[i]);
-    const total = Math.abs(tops.at(-1)! - tops[0]);
-    expect(total).toBeGreaterThan(10);
-    // It starts where it was (no jump), and never goes the wrong way.
-    const between = tops.filter((y) => Math.abs(y - tops[0]) > 1 && Math.abs(y - tops.at(-1)!) > 1);
-    expect(between.length).toBeGreaterThan(2);
-    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(total + 2);
-  }
+  const tops = steps.map(([greeting]) => greeting);
+  const total = Math.abs(tops.at(-1)! - tops[0]);
+  expect(total).toBeGreaterThan(10);
+  // It starts where it was (no jump), and never goes the wrong way.
+  const between = tops.filter((y) => Math.abs(y - tops[0]) > 1 && Math.abs(y - tops.at(-1)!) > 1);
+  expect(between.length).toBeGreaterThan(2);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(total + 2);
+  const box = steps.map(([, form]) => form);
+  expect(Math.max(...box) - Math.min(...box)).toBeLessThan(0.6);
 });
 
 test('the message box grows with the files without covering the latest message', async ({ page }) => {
@@ -332,6 +352,8 @@ test('the place to drop files: solid, and it fades out after the drop', async ({
 for (const how of ['edit', 'refusal'] as const) {
   test(`phone, ${how}: a question that was not asked moves back to the message box, and the messages glide`, async ({ page }) => {
     const { state, t } = await setup(page, 'ar');
+    let refuse = () => {};
+    const watched = new Promise<void>((resolve) => (refuse = resolve)); // the refusal comes only once every frame is watched
     await page.setViewportSize(PHONE);
     await page.goto(urlOf(1));
     await expect(page.locator('[data-answer]')).toBeVisible();
@@ -343,7 +365,7 @@ for (const how of ['edit', 'refusal'] as const) {
       await page.waitForTimeout(600);
     } else {
       await page.route('**/messages/send/', async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 900));
+        await watched;
         await route.fulfill({ status: 503, json: { error: 'x', code: 'llm_busy', retry_after_seconds: 20 } });
       });
       await send(page, 'سؤال');
@@ -364,6 +386,7 @@ for (const how of ['edit', 'refusal'] as const) {
       look();
     });
     if (how === 'edit') await page.getByRole('button', { name: t.problem.edit }).click();
+    else refuse();
     await expect(box(page)).toHaveValue('سؤال', { timeout: 5000 });
     await page.waitForTimeout(600);
     const { ends, copies, overlaps } = await page.evaluate(() => { const w = window as unknown as { ends: number[]; copies: number[]; overlaps?: boolean }; return { ends: w.ends, copies: w.copies, overlaps: w.overlaps }; });

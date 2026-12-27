@@ -43,6 +43,9 @@ export function inlineSign(element: Element): 1 | -1 {
  * (index.css). Here and not in a file of its own: the build made that a chunk, one more round trip.
  */
 export function keepScrollbarGap() {
+  // Already stopped (another dialog, or one that is still fading): its scrollbar is gone, the kept width counts.
+  if (document.querySelector('dialog:modal, [data-scrim]')) return;
   const root = document.documentElement;
-  root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - root.clientWidth)}px`);
+  // Not clientWidth, a whole number: at a Windows scale of 125% the scrollbar is 10.4 px wide.
+  root.style.setProperty('--scrollbar-gap', `${Math.max(0, window.innerWidth - (root.getBoundingClientRect().width || root.clientWidth))}px`);
 }

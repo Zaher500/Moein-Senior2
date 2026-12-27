@@ -103,3 +103,67 @@ test('keyboard focus inside pauses it, and leaving with Tab resumes it', async (
   await expect(toast).not.toHaveAttribute('data-paused');
   await expect.poll(() => state.deletes, { timeout: 12_000 }).toEqual([target.lecture_id]);
 });
+
+/** Every frame: where the row after the deleted one is, and what the toast says and how high it is. */
+async function watchFrames(page: Page) {
+  await page.evaluate(() => {
+    const frames: Array<{ at: number; top: number | null; text: string; height: number; busy: boolean }> = [];
+    Object.assign(window, { frames });
+    const follow = () => {
+      const row = document.querySelectorAll('[data-lecture-link]');
+      const toast = document.querySelector<HTMLElement>('[data-toast]');
+      const last = row[row.length - 1]?.closest('li');
+      frames.push({ at: performance.now(), top: last ? last.getBoundingClientRect().top : null, text: toast?.querySelector('p')?.textContent ?? '', height: toast?.offsetHeight ?? 0, busy: !!toast?.querySelector('.animate-spin') });
+      requestAnimationFrame(follow);
+    };
+    follow();
+  });
+  return () => page.evaluate(() => (window as unknown as { frames: Array<{ at: number; top: number | null; text: string; height: number; busy: boolean }> }).frames);
+}
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`${reducedMotion}: X sends it now: "deleting…" can be read, then the same toast says "deleted", at the same height`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    const { toast, target } = await deleteSecondLecture(page);
+    const node = await toast.elementHandle();
+    const frames = await watchFrames(page);
+    await toast.getByRole('button', { name: en.common.dismiss }).click();
+    await expect(page.locator('[data-toast]')).toContainText(en.lectures.delete.done.replace('{{name}}', target.lecture_name));
+    expect(await page.locator('[data-toast]').evaluate((now, before) => now === before, node)).toBe(true);
+    const seen = await frames();
+    const busy = seen.filter((frame) => frame.busy);
+    expect(busy.at(-1)!.at - busy[0].at).toBeGreaterThan(600);
+    expect(busy.at(-1)!.at - busy[0].at).toBeLessThan(1500);
+    expect(new Set(seen.map((frame) => frame.height)).size).toBe(1);
+  });
+}
+
+test('the deleted row fades out in its place, and the row below glides up; Undo makes room for it again', async ({ page }) => {
+  const api = await mockApi(page);
+  const courses = mockCourses(api, sampleCourses('en'));
+  const course = courses.courses[0];
+  mockLectures(api, courses, sampleLectures('en', course.course_id).slice(0, 3));
+  await prepare(page, { lang: 'en', theme: 'light', token: makeToken('sara') });
+  await page.goto(`/courses/${course.course_id}`);
+  const target = sampleLectures('en', course.course_id)[1];
+  await page.getByRole('button', { name: en.common.optionsFor.replace('{{name}}', target.lecture_name) }).click();
+  await page.getByRole('menuitem', { name: en.courses.card.delete }).click();
+  await page.waitForTimeout(400);
+  const frames = await watchFrames(page);
+  const tops = async (from: number) => (await frames()).slice(from).map((frame) => Math.round(frame.top!));
+  /** It goes from one place to the other in small steps and never back. */
+  const glides = (all: number[]) => {
+    const steps = all.slice(1).map((top, i) => top - all[i]).filter(Boolean);
+    const way = all.at(-1)! - all[0];
+    expect(Math.abs(way)).toBeGreaterThan(40);
+    expect(steps.length).toBeGreaterThan(4);
+    expect(steps.every((step) => Math.sign(step) === Math.sign(way))).toBe(true);
+  };
+  await page.getByRole('alertdialog').getByRole('button', { name: en.common.delete }).click();
+  await page.waitForTimeout(600);
+  glides(await tops(0));
+  const count = (await frames()).length;
+  await page.locator('[data-toast]').getByRole('button', { name: en.lectures.delete.undo }).click();
+  await page.waitForTimeout(600);
+  glides(await tops(count));
+});

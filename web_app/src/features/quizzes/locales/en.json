@@ -1,0 +1,235 @@
+{
+  "quiz": {
+    "loading": "Loading the quiz",
+    "loadError": "The quiz could not be loaded.",
+    "backToLecture": "Back to the lecture",
+    "backToCourse": "Back to the course",
+    "questions_zero": "No questions",
+    "questions_one": "1 question",
+    "questions_two": "2 questions",
+    "questions_few": "{{count}} questions",
+    "questions_many": "{{count}} questions",
+    "questions_other": "{{count}} questions",
+    "types": {
+      "mcq": "Multiple choice",
+      "trueFalse": "True or false",
+      "mixed": "Multiple choice, and true or false"
+    },
+    "answers": {
+      "true": "True",
+      "false": "False",
+      "dontKnow": "I don't know"
+    },
+    "notFound": {
+      "title": "We couldn't find this quiz",
+      "body": "It may have been deleted, or the link is wrong."
+    },
+    "create": {
+      "title": "New quiz",
+      "sending": "Sending the file…",
+      "sendingLabel": "Sending the file",
+      "stopSending": "Stop sending"
+    },
+    "preparing": {
+      "title": "Preparing your quiz",
+      "queued": "Waiting for its turn.",
+      "writing": "Writing the questions now.",
+      "long": "This is taking longer than usual.",
+      "late": "This is very late. You can create it again.",
+      "leave": "No need to wait here. We'll tell you when it's ready.",
+      "leaveLater": "No need to wait here. You can come back later.",
+      "again": "Create it again",
+      "ready": "Your quiz is ready."
+    },
+    "failed": {
+      "title": "We couldn't prepare this quiz",
+      "topicTitle": "We couldn't make a quiz on this topic",
+      "topic": "It may not be in the lecture. Try words from the lecture itself.",
+      "change": "Change the choices",
+      "changeTopic": "Change the topic",
+      "changeFile": "Choose another file"
+    },
+    "watch": {
+      "ready": "The quiz “{{title}}” is ready.",
+      "failed": "We couldn't prepare the quiz “{{title}}”.",
+      "open": "Open it",
+      "show": "Show"
+    },
+    "start": {
+      "fewer": "You asked for {{asked}}. This is how many good questions we found without repeating any.",
+      "saved": "Your answers are saved as you go. You can leave and come back any time.",
+      "start": "Start the quiz",
+      "continue": "Continue the quiz",
+      "progress": "{{answered}} of {{total}} answered",
+      "error": "The quiz could not be opened."
+    },
+    "take": {
+      "position": "Question {{number}} of {{total}}",
+      "progress": "Questions answered",
+      "previous": "Previous",
+      "next": "Next",
+      "nextOpen": "Next unanswered",
+      "submit": "Submit the quiz"
+    },
+    "save": {
+      "saved": "Saved",
+      "saving": "Saving…",
+      "waiting": "Not saved yet.",
+      "retrying": "We'll keep trying.",
+      "savedAgain": "Your answers are saved."
+    },
+    "list": {
+      "title": "Questions",
+      "open": "All questions, question {{number}} of {{total}}",
+      "item": "Question {{number}}: {{state}}",
+      "answered": "Answered",
+      "dontKnow": "I don't know",
+      "unanswered": "Not answered",
+      "mark": "?",
+      "current": "Current"
+    },
+    "left_zero": "Every question is answered.",
+    "left_one": "1 question is not answered.",
+    "left_two": "2 questions are not answered.",
+    "left_few": "{{count}} questions are not answered.",
+    "left_many": "{{count}} questions are not answered.",
+    "left_other": "{{count}} questions are not answered.",
+    "submit": {
+      "title": "Submit the quiz?",
+      "body": "You can't change your answers after that.",
+      "confirm": "Submit",
+      "unsavedTitle": "Some answers are not saved yet",
+      "unsavedBody": "Check your connection and try again. Your answers are safe on this device.",
+      "failed": "We couldn't confirm that your quiz was submitted. Your answers are saved, and it's safe to try again."
+    },
+    "leave": {
+      "title": "Your last answers are not saved yet",
+      "body": "They stay on this device, and we send them when the connection is back.",
+      "stay": "Stay here",
+      "leave": "Leave"
+    },
+    "logout": {
+      "sending": "Saving your answers",
+      "wait": "One moment, then we log you out.",
+      "title": "Some answers are not saved",
+      "text": "You have a quiz with answers that were not sent yet. If you log out now, you lose them.",
+      "anyway": "Log out and lose them"
+    },
+    "result": {
+      "loading": "Loading the result",
+      "loadError": "The result could not be loaded.",
+      "score": "Your score: {{percentage}}%",
+      "correct": "{{score}} of {{total}} answers are right",
+      "all": "You know everything in this quiz.",
+      "high": "You know most of what is in this quiz.",
+      "good": "A good result, with a little left to review.",
+      "middle": "You know part of it. The rest is worth another look.",
+      "low": "There is more to learn here, and you can take it again any time.",
+      "submittedOn": "Submitted on {{date}}",
+      "again": "Take it again",
+      "againHint": "You get the same questions.",
+      "againError": "A new attempt could not be started.",
+      "deleted": "This quiz was deleted, so it can't be taken again.",
+      "elsewhere": "You submitted this quiz in another window or on another device.",
+      "progress": "See all your scores in My progress",
+      "review": "Review the questions",
+      "filter": "Questions shown",
+      "filterAll": "All ({{count}})",
+      "filterWrong": "Wrong ({{count}})",
+      "filterDontKnow": "I don't know ({{count}})",
+      "question": "Question {{number}}",
+      "right": "Right",
+      "wrong": "Wrong",
+      "dontKnow": "I don't know",
+      "yourAnswer": "Your answer",
+      "correctAnswer": "Right answer",
+      "explanation": "Why",
+      "unanswered": "Not answered",
+      "filterUnanswered": "Not answered ({{count}})"
+    },
+    "resultNotFound": {
+      "title": "We couldn't find this result",
+      "body": "The quiz may have been deleted, or the link is wrong."
+    },
+    "backToQuizzes": "Back to quizzes",
+    "gone": {
+      "title": "This quiz was deleted",
+      "body": "You may have deleted it on another device."
+    },
+    "problems": {
+      "generation": "Something went wrong while writing the questions. Try again.",
+      "timedOut": "Preparing it took too long, so it stopped. Try again.",
+      "noText": "We found no text in the file to write questions from.",
+      "noTextExam": "One of the selected lectures has no text to write questions from.",
+      "unreadable": "We couldn't read the file. It may be damaged or locked with a password.",
+      "fileType": "Quizzes only work with {{types}} files.",
+      "fileSize": "The file is larger than {{max}} MB.",
+      "emptyFile": "This file is empty.",
+      "broken": "The file didn't arrive properly. Choose it again.",
+      "content": "The content doesn't match the file type. Save it again on your device, or choose another file.",
+      "refused": "We couldn't accept this file.",
+      "lectureFile": "We couldn't open the lecture's file. Try again in a moment.",
+      "busy": "Quizzes can't be created right now. Try again in a moment.",
+      "unsafe": "We didn't accept this file because it may be harmful.",
+      "scanSlow": "Checking the file took too long. Try again.",
+      "scanOff": "Files can't be checked right now, so we didn't take yours. Try again later.",
+      "failed": "We couldn't create the quiz. Try again.",
+      "notSent": "There is no connection, and no quiz was created. Try again.",
+      "notReceived": "The connection was lost, and no quiz was created. Try again.",
+      "unknown": "The connection was lost, and we don't know if the quiz was created. Try again: we check first.",
+      "notReplaced": "We couldn't delete the old quiz, so we didn't create a new one. Try again."
+    },
+    "delete": {
+      "title": "Delete the quiz “{{name}}”?",
+      "body": "Its questions and all its results are deleted. The results also leave the “My progress” page.",
+      "pending": "Deleting the quiz “{{name}}”…",
+      "done": "The quiz “{{name}}” was deleted",
+      "failed": "We couldn't delete the quiz “{{name}}”. Try again in a moment."
+    },
+    "page": {
+      "loading": "Loading your quizzes",
+      "loadError": "Your quizzes could not be loaded.",
+      "moreError": "More could not be loaded. Try again.",
+      "empty": "Test yourself on a lecture, or on a file of your own.",
+      "first": "Create your first quiz",
+      "start": "Start",
+      "continue": "Continue",
+      "result": "Result",
+      "actionLabel": "{{action}}: {{name}}",
+      "source": {
+        "EXISTING": "Whole lecture",
+        "SCOPE": "One topic",
+        "EXAM": "Several lectures",
+        "FILE": "From a file"
+      },
+      "count_zero": "No quizzes",
+      "count_one": "1 quiz",
+      "count_two": "2 quizzes",
+      "count_few": "{{count}} quizzes",
+      "count_many": "{{count}} quizzes",
+      "count_other": "{{count}} quizzes",
+      "sections": {
+        "now": "Waiting for you",
+        "new": "Ready to start",
+        "done": "Finished",
+        "failed": "Couldn't be prepared"
+      },
+      "why": "Why",
+      "all": "Show all",
+      "limit": "These are your latest {{count}} quizzes.",
+      "older": "Show older ones"
+    },
+    "filter": {
+      "search": "Search your quizzes",
+      "placeholder": "Search by name",
+      "clearSearch": "Clear the search",
+      "course": "Course",
+      "all": "All courses",
+      "files": "From my files",
+      "deleted": "Deleted course",
+      "looking": "Searching…",
+      "nothing": "No quiz matches this.",
+      "clear": "Show all quizzes"
+    }
+  }
+}

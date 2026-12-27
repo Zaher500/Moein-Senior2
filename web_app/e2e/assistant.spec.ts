@@ -445,7 +445,7 @@ test('resting on a conversation loads it, so the click does not', async ({ page 
 
 test('the first question moves from the box to its place, as one piece', async ({ page }) => {
   const { state, t } = await setup(page, 'en');
-  state.delayMs = 900;
+  state.delayMs = 3000; // its answer, which takes the row's place, comes after the count
   await page.goto('/assistant');
   await expect(page.getByRole('button', { name: t.welcome.compare })).toBeVisible();
   const stop = await everyFrame(page, () => {
@@ -488,6 +488,22 @@ test('coming back to a conversation started here opens it at its end, with its t
   await page.locator('aside').getByRole('link', { name: 'Started here' }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { level: 2, name: 'Started here' })).toBeFocused();
+  await expect.poll(() => toEnd(page)).toBeLessThanOrEqual(1);
+});
+
+test('back from a conversation that had not loaded yet: this one opens at its end again', async ({ page }) => {
+  const { state } = await setup(page, 'en');
+  await page.setViewportSize({ width: 1440, height: 500 });
+  state.reply = () => sampleAnswer('en');
+  await page.goto('/assistant');
+  await ask(page, 'en', 'Started here');
+  await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
+  await expect.poll(() => toEnd(page)).toBeGreaterThan(100); // the answer is shown from its question on
+  await page.route(`**/api/chat/sessions/${conversationId(2)}/`, () => {}); // never answers
+  await row(page, 2).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'TCP or UDP' })).toBeFocused();
+  await page.locator('aside').getByRole('link', { name: 'Started here' }).click();
+  await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
   await expect.poll(() => toEnd(page)).toBeLessThanOrEqual(1);
 });
 
@@ -642,6 +658,7 @@ for (const lang of ['ar', 'en'] as const) {
       api.on('POST /api/chat/sessions/:id/messages/send/', () => new Promise(() => {}));
       await page.clock.install();
       await page.goto('/assistant');
+      const sent = page.waitForRequest('**/messages/send/');
       await ask(page, lang, 'SQL');
       const dots = page.locator('.waiting-dots');
       const besideLastWord = () =>
@@ -654,6 +671,7 @@ for (const lang of ['ar', 'en'] as const) {
         });
       await expect(dots).toBeVisible();
       expect(await besideLastWord()).toBe(true);
+      await sent; // the time counts from here, not from creating the conversation
       await page.clock.runFor(12_000);
       await expect(page.getByTestId('elapsed')).toBeVisible();
       await expect(page.getByText(t.waiting.long)).toBeVisible();

@@ -63,6 +63,7 @@ export function NavDrawer({ open, onClose, children }: NavDrawerProps) {
         ghostPanel?.classList.remove('drawer-panel'); // no enter animation on the copy
         ghostScrim?.classList.remove('drawer-scrim');
         if (ghostPanel) animateGhostOut(ghost, ghostPanel, [{ transform: 'none' }, { transform: `translateX(${-100 * inlineSign(ghost)}%)` }]);
+        if (ghostScrim) ghostScrim.dataset.scrim = '';
         if (ghostScrim) animateGhostOut(ghost, ghostScrim, [{ opacity: 1 }, { opacity: 0 }]);
       });
     };

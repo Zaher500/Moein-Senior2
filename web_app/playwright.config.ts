@@ -1,7 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4174;
+const DEV_PORT = 4175;
 const SPEED = /@speed/;
+const DEV_MODE = /devMode\.spec\.ts/;
 const desktop = { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1440, height: 900 } };
 
 // End-to-end and accessibility tests against the production build (vite preview).
@@ -26,6 +28,13 @@ export default defineConfig({
       // "chromium" channel = the full browser in new headless mode (no separate headless shell).
       use: desktop,
       grepInvert: SPEED,
+      testIgnore: DEV_MODE,
+    },
+    {
+      // Against the development server: there StrictMode runs every effect twice, which the build does not.
+      name: 'dev',
+      use: { ...desktop, baseURL: `http://localhost:${DEV_PORT}` },
+      testMatch: DEV_MODE,
     },
     {
       // Tests that measure time or frames: after all the others and one at a time. Beside five other
@@ -37,11 +46,20 @@ export default defineConfig({
       workers: 1,
     },
   ],
-  webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/login`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-    env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9' },
-  },
+  webServer: [
+    {
+      command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}/login`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9' },
+    },
+    {
+      command: `npx vite --config e2e/devServer.config.ts --port ${DEV_PORT} --strictPort`,
+      url: `http://localhost:${DEV_PORT}/login`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9' },
+    },
+  ],
 });

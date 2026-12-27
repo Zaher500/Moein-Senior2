@@ -10,9 +10,10 @@ import { answerFailure, failureText } from './failureTexts';
 import { FileCard } from './FileCard';
 import { canRetry, type ChatFile } from './files';
 import { isTouch, nameOf } from './Composer';
+import { later } from './loadLater';
 import { avatarOnPhones, MoeinAvatar } from './MoeinAvatar';
 import { isActive, sendStore, type PendingSend } from './sendStore';
-import { backToComposer, flyFromComposer, useStageMotion } from './stageMotion';
+import { flyFromComposer, useStageMotion } from './stageMotion';
 import { WaitingAnswer } from './WaitingAnswer';
 
 interface ThreadProps {
@@ -235,7 +236,7 @@ function PendingQuestion({ conversationId, pending }: { conversationId: string; 
     const node = row.current;
     void move();
     return () => {
-      if (node && isBack()) backToComposer(node);
+      if (node && isBack()) later()?.backToComposer(node);
     };
   }, []);
   return (
@@ -381,7 +382,7 @@ function FileTrouble({ id, pending, onEdit, onOtherFile, onStartOver }: { id: st
   const failed = files?.find((f) => f.why);
   const why = failed?.why ?? 'unreadable';
   return (
-    <div role="status">
+    <div role="status" className="content-enter">
       <Problem
         actions={
           <>

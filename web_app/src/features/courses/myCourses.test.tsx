@@ -354,7 +354,7 @@ describe('My courses: delete (confirm, then undo, then what the server says)', (
     await user.click(screen.getByRole('button', { name: t('common.dismiss') })); // "delete now"
     const failed = t('courses.delete.failed', { name: 'Maths' });
     expect(await screen.findByText(failed)).toBeInTheDocument();
-    expect(screen.getByText(failed).closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.getByText(failed)).toHaveAttribute('role', 'alert');
     expect(await screen.findByRole('link', { name: 'Maths' })).toBeInTheDocument();
     expect(storedCourses()).toHaveLength(1);
 

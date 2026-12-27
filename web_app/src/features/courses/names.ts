@@ -12,6 +12,12 @@ export function splitFileName(fileName: string): { base: string; ext: string } {
   return { base: fileName.slice(0, dot), ext: fileName.slice(dot).toLowerCase() };
 }
 
+/** Word and PowerPoint files from before 2007: nothing here can read them. */
+export function oldOfficeFile(fileName: string): 'oldWord' | 'oldSlides' | undefined {
+  const { ext } = splitFileName(fileName);
+  return ext === '.doc' ? 'oldWord' : ext === '.ppt' ? 'oldSlides' : undefined;
+}
+
 export function isAllowedLectureFile(fileName: string): boolean {
   return (LECTURE_FILE_EXTENSIONS as readonly string[]).includes(splitFileName(fileName).ext);
 }

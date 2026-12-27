@@ -117,7 +117,8 @@ test('a short and a long page have the same width; the header still sticks; a di
   expect(await mainBox()).toEqual(long.box);
 });
 
-/** The scrollbar of everything on the page that scrolls or can scroll, and the colour it should have. */
+/** The scrollbar of everything on the page that scrolls or can scroll, and the colour it should have.
+ * Chromium draws it from the ::-webkit-scrollbar parts, and only while both standard properties are `auto`. */
 const bars = (page: Page) =>
   page.evaluate(() => {
     const line = document.createElement('i');
@@ -132,7 +133,19 @@ const bars = (page: Page) =>
     return {
       colour,
       page: innerWidth - document.documentElement.clientWidth,
-      boxes: boxes.map((node) => ({ what: node.tagName.toLowerCase(), width: getComputedStyle(node).scrollbarWidth, colour: getComputedStyle(node).scrollbarColor })),
+      boxes: boxes.map((node) => {
+        const own = getComputedStyle(node);
+        const part = (name: string) => getComputedStyle(node, `::-webkit-scrollbar${name}`);
+        return {
+          what: node.tagName.toLowerCase(),
+          width: own.scrollbarWidth,
+          colour: own.scrollbarColor,
+          size: `${part('').width} ${part('').height}`,
+          buttons: part('-button').display,
+          behind: ['', '-track', '-corner'].map((name) => part(name).backgroundColor),
+          thumb: part('-thumb').backgroundColor,
+        };
+      }),
     };
   });
 
@@ -147,13 +160,13 @@ for (const [lang, theme] of [['ar', 'dark'], ['ar', 'light'], ['en', 'dark'], ['
     const check = async (expected: string[]) => {
       const { colour, page: width, boxes } = await bars(page);
       expect(boxes.map((box) => box.what)).toEqual(expect.arrayContaining(expected));
-      expect(boxes.filter((box) => box.width !== 'thin' || box.colour !== `${colour} rgba(0, 0, 0, 0)`)).toEqual([]);
+      const clear = 'rgba(0, 0, 0, 0)';
+      for (const bar of boxes) expect(bar).toEqual({ what: bar.what, width: 'auto', colour: 'auto', size: '11px 11px', buttons: 'none', behind: [clear, clear, clear], thumb: colour });
       return { colour, width };
     };
     // The page, the sidebar and the list of conversations, the message box, the table.
     const first = await check(['html', 'div', 'textarea']);
-    expect(first.width).toBeGreaterThan(0);
-    expect(first.width).toBeLessThan(15); // the browser's own is 15
+    expect(first.width).toBe(11); // as wide as `thin`; the browser's own is 15
     await page.setViewportSize({ width: 900, height: 500 });
     await page.getByRole('button', { name: { ar, en }[lang].assistant.conversations }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -161,6 +174,110 @@ for (const [lang, theme] of [['ar', 'dark'], ['ar', 'light'], ['en', 'dark'], ['
     // The other theme, on the page as it is.
     await page.evaluate((other) => { document.documentElement.dataset.theme = other; }, theme === 'dark' ? 'light' : 'dark');
     expect((await check(['html', 'dialog'])).colour).not.toBe(first.colour);
+  });
+}
+
+/** The colours in a part of the window, as they are drawn. */
+async function colours(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data: bytes } = context.getImageData(0, 0, image.width, image.height);
+    const seen = new Set<string>();
+    for (let i = 0; i < bytes.length; i += 4) seen.add(bytes.slice(i, i + 3).join());
+    return [...seen];
+  }, png);
+}
+
+for (const [lang, theme] of [['ar', 'light'], ['en', 'dark']] as const) {
+  test(`with nothing to scroll, the strip looks like the page: ${lang} ${theme}`, async ({ page }) => {
+    mockCourses(await mockApi(page), sampleCourses(lang));
+    await prepare(page, { lang, theme, token: makeToken('sara') });
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    await page.goto('/courses');
+    await expect(page.getByRole('link', { name: sampleCourses(lang)[0].course_name, exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    expect(await page.evaluate(() => [innerWidth - document.documentElement.clientWidth, document.documentElement.scrollHeight > innerHeight])).toEqual([11, false]);
+    // It continues what is beside it all the way down: no arrows, no track, no thumb. In Arabic the sidebar,
+    // in English the header with its line and then the page, also behind an open dialog.
+    const continues = async () => {
+      for (const [y, height] of [[0, 67], [68, 1], [70, 1130]]) expect(await colours(page, { x: 1429, y, width: 11, height }), `from ${y}`).toEqual(await colours(page, { x: 1424, y, width: 5, height }));
+      expect(await colours(page, { x: 1429, y: 70, width: 11, height: 1130 })).toHaveLength(1);
+    };
+    await continues();
+    await page.getByRole('button', { name: locales[lang].courses.add }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await continues();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    // Something to scroll: the thumb shows, once the page is bright again (the scrollbar waits for that).
+    await expect(page.locator('[data-scrim]')).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 300 });
+    expect((await colours(page, { x: 1429, y: 0, width: 11, height: 300 })).length).toBeGreaterThan(1);
+  });
+}
+
+for (const [what, width] of [['dialog', 1440], ['menu', 800]] as const) {
+  test(`closing a ${what}: the scrollbar comes back only when the page is bright again, and nothing moves`, async ({ page }) => {
+    mockCourses(await mockApi(page), sampleCourses('ar'));
+    await prepare(page, { lang: 'ar', theme: 'light', token: makeToken('sara') });
+    await page.setViewportSize({ width, height: 500 });
+    await page.goto('/courses');
+    await expect(page.getByRole('link', { name: sampleCourses('ar')[0].course_name, exact: true })).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    const opener = page.getByRole('button', { name: what === 'dialog' ? locales.ar.courses.add : locales.ar.shell.openMenu }).first();
+    await opener.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.waitForTimeout(300);
+    const frames = await page.evaluate(async () => {
+      const seen: { dark: boolean; bar: number; width: number }[] = [];
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+      for (const end = performance.now() + 500; performance.now() < end; ) {
+        await new Promise((next) => requestAnimationFrame(() => setTimeout(next)));
+        const dark = [...document.querySelectorAll('.bg-scrim')].some((node) => Number(getComputedStyle(node).opacity) > 0.05) || !!document.querySelector('dialog[open]');
+        seen.push({ dark, bar: innerWidth - document.documentElement.clientWidth, width: document.querySelector('main')!.getBoundingClientRect().width });
+      }
+      return seen;
+    });
+    expect(frames.filter((f) => f.dark).length).toBeGreaterThan(2);
+    expect(frames.filter((f) => f.dark && f.bar > 0)).toEqual([]);
+    expect(frames.at(-1)).toMatchObject({ dark: false, bar: 11 });
+    expect(new Set(frames.map((f) => f.width)).size).toBe(1);
+    // Opened again while the last one is still fading: the kept width is still right.
+    if (what === 'dialog') {
+      const before = await page.locator('main').evaluate((m) => m.getBoundingClientRect().width);
+      await opener.click();
+      await page.keyboard.press('Escape');
+      await opener.evaluate((button: HTMLElement) => button.click());
+      await expect(page.getByRole('dialog')).toBeVisible();
+      expect(await page.locator('main').evaluate((m) => m.getBoundingClientRect().width)).toBe(before);
+    }
+  });
+}
+
+for (const lang of ['ar', 'en'] as const) {
+  test(`${lang}: nothing covers the scrollbar of the conversations list`, async ({ page }) => {
+    mockAssistant(await mockApi(page), sampleConversations(lang));
+    await prepare(page, { lang, theme: 'light', token: makeToken('sara') });
+    await page.setViewportSize({ width: 1440, height: 560 });
+    await page.goto(`/assistant/${conversationId(1)}`);
+    await expect(page.locator('[data-answer]').first()).toBeVisible();
+    // Every pixel across the scrollbar, beside the message box.
+    const on = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('.assistant-panel *')].find((node) => node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY === 'auto')!;
+      const { left, right, bottom } = list.getBoundingClientRect();
+      const from = document.dir === 'rtl' ? left : right - 11;
+      return Array.from({ length: 11 }, (_, i) => document.elementFromPoint(from + i + 0.5, bottom - 20) === list);
+    });
+    expect(on).toEqual(Array(11).fill(true));
   });
 }
 

@@ -29,9 +29,10 @@ export const DEFAULT_TIMEOUT_MS = 20_000;
 export const DEFAULT_BLOB_TIMEOUT_MS = 60_000;
 /** Upload: no progress for this long means the connection is stuck. */
 export const UPLOAD_STALL_TIMEOUT_MS = 60_000;
-/** Upload: wait this long for the answer once the whole body is sent. Longer than the gateway's own
- *  60 s, so its answer (a 500 "Gateway error") arrives first when the service is slow. */
-export const UPLOAD_RESPONSE_TIMEOUT_MS = 75_000;
+/** Upload: wait this long for the answer once the whole body is sent. Longer than the gateway can take, so its answer
+ *  arrives first: about 135 s for the virus scan (when it is on: sending the file on, then the verdict), then 60 s for
+ *  the service. */
+export const UPLOAD_RESPONSE_TIMEOUT_MS = 240_000;
 
 interface ClientHooks {
   getToken: () => string | null;

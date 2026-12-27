@@ -91,8 +91,12 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('POST /api/resend-otp/', (route, body) => json(route, 200, { message: 'OTP resent successfully', email: body.email }));
   handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
   handlers.set('GET /api/chat/sessions/', (route) => json(route, 200, []));
+  // No quizzes yet (lecture and course pages ask); quizSupport.ts has a whole Quiz service.
+  handlers.set('GET /api/quiz/mine/', (route) => json(route, 200, { success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } }));
+  handlers.set('GET /api/quiz/attempts/in-progress/', (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
-  await page.route('**/api/**', async (route) => {
+  // Only the start of the path: a dev server also has files such as /src/shared/api/request.ts.
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const request = route.request();
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
     api.calls.push(key);
@@ -215,7 +219,7 @@ export function mockCourses(api: MockApi, initial: MockCourse[] = []) {
 export type LectureStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
 
 export interface MockFile {
-  ext: 'pdf' | 'docx' | 'pptx';
+  ext: 'pdf' | 'docx' | 'pptx' | 'doc';
   body: Buffer;
 }
 
@@ -235,6 +239,7 @@ const MEDIA_TYPES: Record<MockFile['ext'], string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  doc: 'application/msword',
 };
 const STUDENT_ID = '20000000-0000-4000-8000-000000000001';
 const DEFAULT_FILE: MockFile = { ext: 'pdf', body: Buffer.from('%PDF-1.7 e2e') };
@@ -430,6 +435,10 @@ export function mockLectures(api: MockApi, courses: { courses: MockCourse[] }, i
     state.lectures = state.lectures.filter((l) => l.lecture_id !== id);
     if (state.lectures.length === before) return json(route, 404, { error: 'Lecture not found or access denied' });
     return json(route, 200, { message: 'Lecture deleted successfully', deleted_lecture: '' });
+  });
+  api.on('GET /api/lectures/names/', (route) => {
+    const ids = new URL(route.request().url()).searchParams.get('ids')?.split(',') ?? [];
+    return json(route, 200, { lectures: state.lectures.filter((l) => ids.includes(l.lecture_id)).map((l) => ({ lecture_id: l.lecture_id, lecture_name: l.lecture_name, course_id: l.course_id, course_name: full(l).course_name })) });
   });
   api.on('GET /api/lectures/:lid/', (route) => {
     const lecture = state.lectures.find((l) => l.lecture_id === parts(route)[3]);

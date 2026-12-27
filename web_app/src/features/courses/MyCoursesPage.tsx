@@ -67,7 +67,7 @@ export function MyCoursesPage() {
     content = (
       <ul className={cn('grid grid-cols-1 gap-6 md:grid-cols-2', contentEnter)}>
         {shown.map((course) => (
-          <li key={course.course_id} className={cn('flex', addedCards.has(course.course_id) && 'item-enter')}>
+          <li key={course.course_id} data-glide={course.course_id} className={cn('flex', addedCards.has(course.course_id) && 'item-enter')}>
             <CourseCard
               course={course}
               onEdit={() => setDialog({ kind: 'edit', course })}

@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
+import { listenForBack } from '../shared/lib/backCloses';
 import { trackInAppNavigation } from '../shared/lib/usePageEnter';
 import { ADMIN_ROLES, RequireAuth, RequireGuest, RequireRole } from '../features/auth/guards';
 import { PageChunkLoader } from './boot/FullPageLoader';
@@ -13,12 +14,16 @@ const authChunk = () => import('../features/auth/pages');
 const shellChunk = () => import('./shell');
 const coursesChunk = () => import('../features/courses/coursesChunk');
 const assistantChunk = () => import('../features/assistant/assistantChunk');
+const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
+const progressChunk = () => import('../features/progress/progressChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
 const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
   '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
+  '/quizzes': async () => ({ Component: (await quizzesChunk()).QuizzesPage }),
+  '/progress': async () => ({ Component: (await progressChunk()).ProgressPage }),
 };
 
 // One route with and without a conversation: the page stays mounted when moving between them.
@@ -82,6 +87,12 @@ export const routes: RouteObject[] = [
                 handle: handle('nav.courses'),
                 lazy: async () => ({ Component: (await coursesChunk()).LecturePage }),
               },
+              { path: '/quizzes/:quizId', handle: handle('nav.quizzes'), lazy: async () => ({ Component: (await quizzesChunk()).QuizPage }) },
+              {
+                path: '/quizzes/:quizId/results/:attemptId',
+                handle: handle('nav.quizzes'),
+                lazy: async () => ({ Component: (await quizzesChunk()).ResultPage }),
+              },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),
@@ -116,6 +127,7 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
+  listenForBack();
   const router = createBrowserRouter(routes);
   trackInAppNavigation(router);
   return router;

@@ -12,7 +12,7 @@ export const SKELETON_AFTER_MS = 400;
 /** The dimmed copy never outlives the wait for the skeleton. */
 const HOLD_MS = SKELETON_AFTER_MS + 200;
 const DIMMED = 0.35;
-const RISE_PX = 8;
+export const RISE_PX = 8;
 /** The old messages are mostly gone when the new ones show: neither two texts at once nor an empty page. */
 const AFTER_MS = 30;
 const STEP_MS = 20;
@@ -29,7 +29,7 @@ let coveredTo = 0;
 export const setCoveredTo = (px: number) => void (coveredTo = px);
 
 /** A still copy of what is on screen, under the header and the composer (they are above z-index 1). */
-function copyOf(stage: HTMLElement): HTMLElement | null {
+export function copyOf(stage: HTMLElement): HTMLElement | null {
   if (!canAnimate(stage)) return null;
   const copy = document.createElement('div');
   copy.className = 'leaving';
@@ -144,37 +144,6 @@ export function useTitleMotion(ref: RefObject<HTMLElement | null>, shown: boolea
       });
     };
   }, [ref]);
-}
-
-/**
- * A question that was not asked goes back to the message box: a copy of it moves there, what was said
- * about it fades, and the messages glide when the shorter page scrolls. Call it before the row goes.
- */
-export function backToComposer(row: HTMLElement) {
-  const list = row.parentElement;
-  const [question, outcome] = [copyOf(row), row.nextElementSibling instanceof HTMLElement ? copyOf(row.nextElementSibling) : null];
-  const top = list?.getBoundingClientRect().top ?? 0;
-  const from = row.getBoundingClientRect().top;
-  queueMicrotask(() => {
-    // Not when the whole conversation went: then its messages leave together.
-    if (row.isConnected || !list?.isConnected) return;
-    const box = document.querySelector('[data-composer] form');
-    if (!box) return;
-    const distance = Math.max(RISE_PX, box.getBoundingClientRect().top - from);
-    const timing = { duration: MOTION_ENTER_MS + (distance > 100 ? 60 : 0), easing: EASE_ENTER };
-    const go = (copy: HTMLElement | null, frames: Keyframe[], ms: number) => {
-      if (!copy) return;
-      document.body.append(copy);
-      animateGhostOut(copy, copy, frames, ms);
-    };
-    go(outcome, [{ opacity: 1 }, { opacity: 0 }], MOTION_STATE_MS);
-    // In step with the messages that glide after it: never over them.
-    question?.firstElementChild?.animate([{ transform: 'none' }, { transform: `translateY(${distance}px)` }], { ...timing, fill: 'forwards' });
-    go(question, [{ opacity: 1 }, { opacity: 0.8, offset: 0.4 }, { opacity: 0 }], timing.duration);
-    const moved = top - list.getBoundingClientRect().top;
-    // The bar shows the title only while the first question is out of sight: it looks again at the end.
-    if (Math.abs(moved) > 1 && canAnimate(list)) list.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], timing).onfinish = () => window.dispatchEvent(new Event('scroll'));
-  });
 }
 
 /** A question that was sent moves from the message box to its place in the conversation. */

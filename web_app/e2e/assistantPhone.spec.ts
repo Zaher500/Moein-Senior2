@@ -34,6 +34,22 @@ const SCREENS = [
   ['1440 px at 200% zoom', 720, 450],
 ] as const;
 
+for (const width of [375, 900, 1440]) {
+  test(`${width}px: the greeting fits a window of 600 to 800 px without scrolling`, async ({ page }) => {
+    await setup(page, 'ar');
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/assistant');
+    await expect(page.locator('[data-room] ul')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (let height = 800; height >= 600; height -= 25) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), { message: `${height}px` }).toBeLessThanOrEqual(0);
+    }
+    // Nothing had to go for it.
+    await expect(page.locator('[data-room]')).toHaveAttribute('data-room', 'all');
+  });
+}
+
 for (const [name, width, height] of SCREENS) {
   for (const lang of ['ar', 'en'] as const) {
     test(`${lang}, ${name}: the empty page starts at its greeting, and files with a warning never cut it`, async ({ page }) => {
@@ -243,6 +259,7 @@ test('the focus is never lost when the button that had it goes away', async ({ p
   state.onLook = (f) => void Object.assign(f, { status: 'failed', processing_step: 'encrypted' });
   state.delayMs = 500;
   await page.goto(urlOf(2));
+  await expect(page.locator('[data-answer]')).toBeVisible(); // Enter sends nothing while the conversation loads
   await add(page, file('a.pdf'));
   await box(page).fill('Question');
   await page.keyboard.press('Enter');

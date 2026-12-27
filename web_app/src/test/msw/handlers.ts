@@ -10,6 +10,9 @@ export const ADMIN_LOGIN = { username: 'admin', password: 'admin-pass' };
 export const STUDENT_LOGIN = { username: 'sara', password: 'secret1' };
 
 export const handlers = [
+  // No quizzes yet (lecture and course pages ask); quizzes.ts has a whole Quiz service.
+  http.get('*/api/quiz/mine/', () => HttpResponse.json({ success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } })),
+  http.get('*/api/quiz/attempts/in-progress/', () => HttpResponse.json({ success: true, message: 'ok', data: [] })),
   http.post('*/api/login/', async ({ request }) => {
     const body = (await request.json()) as { username?: string; password?: string };
     if (body.username === ADMIN_LOGIN.username && body.password === ADMIN_LOGIN.password) {

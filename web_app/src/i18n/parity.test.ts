@@ -3,6 +3,12 @@ import ar from './locales/ar.json';
 import en from './locales/en.json';
 import assistantAr from '../features/assistant/locales/ar.json';
 import assistantEn from '../features/assistant/locales/en.json';
+import quizzesAr from '../features/quizzes/locales/ar.json';
+import quizzesEn from '../features/quizzes/locales/en.json';
+import quizFormsAr from '../features/quizzes/locales/forms.ar.json';
+import quizFormsEn from '../features/quizzes/locales/forms.en.json';
+import progressAr from '../features/progress/locales/ar.json';
+import progressEn from '../features/progress/locales/en.json';
 import devAr from '../features/dev/locales/ar.json';
 import devEn from '../features/dev/locales/en.json';
 
@@ -16,9 +22,9 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
   return out;
 }
 
-// Main strings plus the assistant's and the dev-only styleguide's (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(devEn) };
+// Main strings plus the assistant's, the quiz pages', progress and the dev-only styleguide's (merged into the same namespace at runtime).
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
@@ -41,9 +47,14 @@ describe('translations', () => {
     }
   });
 
-  it('the assistant strings (in its lazy chunk) never collide with the main bundle', () => {
+  it('Arabic: a percentage has its sign on the same side everywhere (isolated, so the words around it do not turn it)', () => {
+    for (const [key, value] of Object.entries(flatAr)) expect(String(value).replace(/\u2066\{\{\w+\}\}%\u2069/g, ''), key).not.toContain('%');
+  });
+
+  it('the strings of the lazy chunks (assistant, quizzes, progress) never collide with the main bundle or each other', () => {
     const main = Object.keys(flatten(ar));
-    expect(Object.keys(flatten(assistantAr)).filter((key) => main.includes(key))).toEqual([]);
+    const lazy = [assistantAr, quizzesAr, quizFormsAr, progressAr].flatMap((texts) => Object.keys(flatten(texts)));
+    expect(lazy.filter((key, i) => main.includes(key) || lazy.indexOf(key) !== i)).toEqual([]);
   });
 
   it('dev-only strings never collide with (or leak into) the main bundle', () => {

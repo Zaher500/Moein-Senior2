@@ -15,7 +15,7 @@ Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, 
 
 Card 3 (in progress) adds the AI assistant: conversations, asking, recovering a question whose answer got lost, files, sources and the daily limit. See [Assistant](#assistant-card-3).
 
-The other feature pages (quizzes, progress, study plans, transcription) are placeholders for now.
+The other feature pages (study plans, transcription) are placeholders for now.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -85,6 +85,8 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
+│  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
@@ -149,7 +151,17 @@ web_app/
 
 ### Deleting
 - **Every delete asks first, with `ConfirmDeleteDialog`** (`shared/ui/ConfirmDeleteDialog.tsx`), on every page, now and in future cards: the item's name, one short sentence about what will be lost, and "Delete" / "Cancel" with Cancel focused. Say only what the backend really deletes (it keeps summaries).
-- A delete that offers Undo (lectures, conversations) shows its undo toast after the confirmation. Both use `shared/undo/`: `createDeleteQueue()` (what is waiting, sending or done) and `useUndoDelete()` (the toast).
+- A delete that offers Undo (courses, lectures, conversations, quizzes) shows its undo toast after the confirmation. All use `shared/undo/`: `createDeleteQueue()` (what is waiting, sending or done) and `useUndoDelete()` (the toast).
+- **X during the ten seconds means "go ahead now"** (`onExpire` in `Toast.tsx`): the same toast says "deleting…", then "deleted", or the error with Retry. While it is sent there is no X (`closable: false`). Only a newer toast can push it out (one toast at a time on phones, three otherwise): the delete then goes on, and only a failure is shown.
+- **"Deleting…" stays for at least 0.7 s** (`DELETING_AT_LEAST_MS`), also when the server answers at once, and then the same toast changes calmly: the new icon and text fade in over the old ones, and the toast never gets smaller. It is a minimum, not a promise: "deleted" still waits for the server.
+- **Rows close smoothly** (`rowMotion.ts`): the queue tells its listeners inside `glideRows()`. The removed row fades out and the ones below glide up. Put `data-glide="<id>"` on a row, and an empty `data-glide` on a block below a list that has to move with it.
+
+### Dialogs and sheets
+- Every `Dialog` is a sheet from the bottom on phones. It closes by X, Escape, a tap or click outside, the Back button, and by pulling it down (`useSheetDrag.ts`: it follows the finger, a short pull goes back, and scrolled content scrolls first). All of them call `onClose` and nothing else, so a confirmation closed this way means "no".
+- **Back** (`shared/lib/backCloses.ts`): the step back is taken forward again before the router sees it, so the page does not change. On the first page of a visit there is nothing to go back to, so opening a dialog there adds one history entry, which is skipped later.
+- **What was chosen or typed is kept** while the student stays on the page (`useKept` in `shared/lib/kept.ts`); Cancel or a finished send forgets it.
+- `busy` keeps a dialog open for a short send. A long one (an upload, creating a quiz) goes on when its window is closed, and is never sent twice.
+- A chosen file takes the place of the drop zone (`FileDrop.tsx`), with "change" and "remove". A refused file is cleared at once, and the other choices stay.
 
 ### Messages
 - **No message announces success before the server confirms it.** Show "Deleting…", "Uploading…" or a busy button while a request runs, and "deleted", "saved" or "uploaded" only in the success handler. When the outcome is unknown, say so (see `lectures.upload.unknown`).
@@ -161,11 +173,15 @@ web_app/
 
 ### Scrollbars
 
-One slim style for the page and every box in it, defined once in `styles/index.css` (standard `scrollbar-width` and `scrollbar-color`, the `outline` token, no track). A new scrolling box needs nothing. High contrast keeps the system’s colours. When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`keepScrollbarGap` in `shared/lib/motion.ts`), so nothing moves.
+One slim style for the page and every box in it, defined once in `styles/index.css`: a rounded thumb in the `outline` token, no arrows, no visible track. A new scrolling box needs nothing.
+- Chrome, Edge and Safari with a mouse use the `::-webkit-scrollbar` parts, because only there can the arrows be removed. They ignore those parts while `scrollbar-width` or `scrollbar-color` is set, so both are `auto` there. Firefox and touch screens use the standard properties. High contrast keeps the system’s colours.
+- The page always keeps the width of its scrollbar, so a short and a long page are equally wide. With nothing to scroll, that strip looks like what is beside it (`--strip`): the header and the page, or the sidebar in Arabic.
+
+When a dialog or the menu stops the page from scrolling, the width of its scrollbar is kept (`keepScrollbarGap` in `shared/lib/motion.ts`), so nothing moves. The scrollbar comes back once the dimming has faded, because the browser draws it above everything.
 
 ### Motion
 - One small system, in the design tokens (120 ms state changes, 220 ms surfaces in, 150 ms out). Only opacity and transform.
-- Enter: CSS in `styles/index.css` (dialogs, toasts, the drawer, `item-enter` for list items added while the list is on screen, `content-enter` for content replacing a skeleton). Exit: a still copy of the removed element fades out (`shared/lib/exitGhost.ts`); the element itself is gone at once. Page changes: `usePageEnter` (deeper pages come from the inline end, going back from the inline start, mirrored in RTL; not on the first load).
+- Enter: CSS in `styles/index.css` (dialogs, toasts, the drawer, `item-enter` for list items added while the list is on screen, `content-enter` for content replacing a skeleton). Exit: a still copy of the removed element fades out (`shared/lib/exitGhost.ts`; rows of a list: `shared/undo/rowMotion.ts`); the element itself is gone at once. Page changes: `usePageEnter` (deeper pages come from the inline end, going back from the inline start, mirrored in RTL; not on the first load).
 - Nothing waits for an animation: no click, no focus move and no content is delayed. With "reduce motion" in the OS every animation is off (the undo toast then shows the seconds left instead of a bar).
 - Preview every part on the dev styleguide page (`/dev/styleguide`, "Motion").
 
@@ -183,6 +199,7 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - Tests live next to the code (`*.test.ts(x)`).
 - **End-to-end** (`npm run e2e`): Playwright on the production build (`vite preview`, port 4174).
   - Tests tagged `@speed` measure time or frames, so they run after all the others, one at a time (the `speed` project). To run only them: `npx playwright test --project=speed --no-deps`.
+  - `devMode.spec.ts` runs against the development server (the `dev` project, port 4175, its own Vite cache). There StrictMode runs every effect twice, which the build does not: every dialog must still open, stay open and close once. To run only it: `npx playwright test --project=dev`.
   - The API is mocked inside the browser (`e2e/support.ts`), and any call without a mock fails the test.
   - The preview proxy points at a closed port, so nothing reaches a real backend.
   - Courses (`courses.spec.ts`, `lecture.spec.ts`, `journey.spec.ts`): one full journey in Arabic and English (create a course, upload, Processing → Ready, open the lecture, read the summary, rename, delete with undo, delete for real); real pdf.js on a real Arabic PDF (thumbnail, viewer, fit modes, keyboard, download); the same page drawn in Arabic and English must give identical canvas pixels; list bullets, padding and quote borders on their own start side; truncated text tall enough for Arabic dots; which lazy chunks load where; rows at 320 px.
@@ -192,9 +209,15 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - Assistant files and sources (`assistantFiles.spec.ts`): add, paste, drop, remove and send; a connection lost before and after the file has left (a small local server that hangs up); reload, logout and another conversation during an upload; source chips, card, sheet and Copy; the daily limit; axe.
   - Assistant on phones, by keyboard and with a screen reader (`assistantPhone.spec.ts`): the screen keyboard, notches, landscape, 320 px, 200% zoom, 44 px touch areas; the whole way with the keyboard only; what is announced, and that it is said once; what loads when; axe on the states the other specs don't open.
   - Answers after the live check (`assistantAnswers.spec.ts`): a crash of the server against a gateway timeout, with the real responses (`src/test/chatErrors.ts`); the search notice; the phone panel; file labels; numbers beside their word at every width.
+  - Questions about lectures (`lectureQuestions.spec.ts`): from a lecture to the box, long and English names, the starters’ names arriving, typing anywhere (with "لا" as Windows sends it), axe.
+  - The message box (`boxGrowth.spec.ts`): its lower edge stays in every frame while lines and files come and go, and the sidebar changes in the same frame as the header.
   - A conversation of 200 messages (`assistantLong.spec.ts`): the latest are there at once, the older come without moving the page, and typing is as quick as in a short one, on a slowed CPU. Without a trace, which would be measured too.
+  - Creating quizzes (`quizCreating.spec.ts`): from a lecture, a topic and several lectures, at 1530×650, 375 and 320 px; one press, a double click, a lost answer or a closed form never make two; late, failed, ready while elsewhere or after logging in again; the lecture page never waits for its quizzes.
+  - The quizzes page (`quizzesPage.spec.ts`): the list by state, more pages, a new quiz from a lecture or a file, a refused file, deleting with Undo, a failed delete, a quiz deleted on another device.
+  - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
+  - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant` and a conversation with a Markdown answer, on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen) and a result with its questions, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
   - **The lecture page asserts performance ≥ 85 and CLS 0** (at most 0.0009, which Lighthouse shows as 0.000). Its largest element is now the summary text itself instead of the title, so LCP measures the real content, which needs its own request, the Markdown code and the Arabic fonts. Bringing it back to 90 is listed under known limitations.
   - **An open conversation asserts performance ≥ 85** (it measures 85, LCP about 4.3 s). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). The same page with a plain-text answer measures 88. `/assistant` itself stays at 90 (it measures 93). Bringing both pages back to 90 is for card 7.
@@ -202,18 +225,20 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
-- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 and 3 where noted):
+- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 4 where noted):
 
-  | Budget | Measured (assistant, after the live check) | Limit |
+  | Budget | Measured (card 4, the progress page) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 153.8 kB | 160 kB |
-  | App JS (every chunk except the three lazy ones below; it adds all pages, so it grows with every feature) | 218.5 kB | 223 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 18.1 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.4 kB | 29 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 156.7 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 275.7 kB | 285 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.5 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 26.6 kB | 29 kB |
+  | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 25.4 kB | 28 kB |
+  | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 13.7 kB | 14 kB |
+  | CSS | 16.2 kB | 17 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -268,7 +293,14 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - The list's `file_url` is absolute and points at the backend's own gateway URL (an ngrok host). The app keeps only its `/api/media/<student>/<course>/<file>/` path and calls it on its own API base, with the token.
   - Status polling (`lecturePolling.ts`): one request at a time; young lectures are checked every 5 s, then 15 s, then 30 s; from 10 minutes a lecture still processing shows as late ("Delayed", with "The summary is taking longer than usual. Wait a little, or upload the lecture again.") and offers "Check again" and "Upload again" (the same replacement as for a failed lecture: the old one is deleted only after the new file is saved); it is still checked every 30 s, so a summary ready later updates the page and shows the ready toast; the automatic checks stop at 30 minutes; three failed checks in a row stop the checks ("Couldn't check the status"). Nothing runs while the tab is hidden.
   - A summary that answers 409 although the lecture said READY sends it back to Processing once per visit; a second 409 shows "The summary isn't available right now" with Retry, so the page can't loop.
-- **Uploads.** PDF, DOCX and PPTX up to 50 MB (checked in the browser; the backend has no size limit). Duplicate names in a course are refused in the browser (the backend allows them on upload). Progress comes from the XHR upload events; after the last byte the row says "File sent, waiting for the server".
+- **Uploads.** PDF, DOCX and PPTX up to 50 MB (checked in the browser; the gateway has the same limits). Duplicate names in a course are refused in the browser (the backend allows them on upload). Progress comes from the XHR upload events; after the last byte the dialog says that the file is being checked and saved, and after 4 s that it can take a minute or more.
+- **The bar of an upload** (`shared/lib/uploadProgress.ts`, `shared/ui/UploadStatus.tsx`; lectures and quiz from a file):
+  - it follows the real bytes, but moves to them smoothly: a tiny file is sent at once, and the bar still goes from empty to full in about half a second. It is never ahead of the file;
+  - while the server checks, something travels along the bar, without a number and without `aria-valuenow`. With reduced motion nothing travels: the bar slowly grows darker and paler;
+  - saved: a check mark for 0.5 s, then the window closes and the toast comes. The answer is already in, so nothing waits for it but the window;
+  - not saved: the bar fades, then the message comes in the same place. That room is kept, so the window keeps its height; `FileDrop` also keeps the height the file needed;
+  - window closed: the toast shows the same bar, and "Show" brings the window back.
+- **Refused files** (lectures, chat, quiz from a file). The gateway checks every file and can scan it for viruses (off by default). `uploadRefusal` in `shared/api/errors.ts` turns its `reason` into one of our kinds, and each page has its own texts for them; a reason we don't know gets a general text. A refused file is taken out, so it is not sent twice. When only the check failed (503, 504), nothing was saved: the file stays and "Try again" is offered. Uploads wait 240 s for the answer after the last byte (`shared/api/client.ts`), longer than the gateway can take (a scan and then the service: about 200 s).
 - **Delete: confirm, then undo.** After the confirmation the lecture hides at once and one toast follows the real state: "Deleting “X”…" with Undo and a 10 s countdown bar (hovering or focusing the toast pauses it; the time left then continues), then "Deleting “X”…" with a spinner while the DELETE runs, then "“X” deleted" only when the server confirms, or "We couldn't delete “X”" with Retry. Closing the toast during the countdown sends the DELETE at once. Leaving the page keeps the queue; closing or reloading the tab drops it (nothing is sent); ending the session cancels what isn't in flight. A 503 (RAG or Milvus down: nothing was deleted on the server) shows the lecture again with the error.
 - **Summary.** Markdown from the Summarizer, rendered by react-markdown + remark-gfm in a lazy chunk. Raw HTML is dropped, `javascript:`/`data:` links become plain text, other links open in a new tab with `noopener`, images show only their alt text, headings start at h4. Paragraphs, headings and cells use `dir="auto"`; lists, quotes and tables take the direction of their first strong letter (see `shared/ui/Markdown.tsx`), so Arabic and English blocks each read their own way. Exports (PDF, Word) are named after the lecture.
 - **PDF preview.** pdf.js 6.5 in a lazy chunk with its worker. PDFs up to 20 MB load a thumbnail automatically, but only once the summary has rendered (or after 3 s, or at once when there is no summary to wait for), the card is near the viewport, fonts are ready and the browser is idle, so the PDF never competes with the title and the summary. "Open" and "Download" start at once. Bigger PDFs load on request. The viewer shows one page: on desktop the whole page fits in 85% of the window height, with a "Fit width" toggle; on smaller screens it fits the width. Keys: arrows (reading direction), Page Up/Down, Home/End. The canvas is always `dir="ltr"`: pdf.js draws text with `fillText`, and an inherited RTL direction garbled every line in the Arabic UI. DOCX and PPTX show an icon and the download only.
@@ -276,6 +308,7 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - serve `*.mjs` as `text/javascript` (the worker is `assets/pdf.worker.min-<hash>.mjs`; browsers refuse a module worker served as `application/octet-stream`),
   - serve `*.wasm` as `application/wasm`, `*.ttf` as `font/ttf`, `*.js` (the wasm fallbacks) as `text/javascript`, and `*.bcmap`, `*.pfb`, `*.icc` as binary (`application/octet-stream`),
   - allow the worker from the same origin (with a CSP: `worker-src 'self'`).
+- **"Ask Moein about this lecture"**, on a READY lecture only, opens a new conversation with the lecture's name ready in the message box (see Assistant). Until then one line keeps the button's place, so nothing below it moves when the lecture turns ready or fails.
 - **Known limitations.**
   - The PDF viewer has no text layer: page text can't be selected, searched or read by a screen reader (each page has a label; the original can be downloaded).
   - No preview for DOCX and PPTX.
@@ -304,6 +337,10 @@ One slim style for the page and every box in it, defined once in `styles/index.c
 - **Fixed failure sentences** come from the backend as normal answers. `failureTexts.ts` lists them with their backend source and matches them exactly. A changed sentence there must be changed here. An answer that was cut (`answer_truncated`) and one whose lecture search failed (`course_search_unavailable`) are known only from the send response, so these notices are remembered in this tab only: they survive a reload, not a new tab or a logout. The search notice is an amber box above the answer; red is for real failures.
   - `course_search_unavailable` means that **at least one** search failed, not all of them: another one may have found passages, and earlier answers are given to the model too. So "this answer isn’t based on them" is said only for a first answer without lecture sources; otherwise the notice says that something may be missing.
 - **Per student.** Drafts, the question being sent and the notices are in `sessionStorage` under the user id, and are cleared on logout and when the session ends.
+- **From a lecture** (`lecturePrompts.ts`): the router state `askAbout` holds its name; it is written in the box once and cleared, so a reload or Back does not repeat it. What the student had typed always stays; only our own untouched words are replaced. No text promises answers from that lecture only: the backend searches all of them. A name of the other language gets a direction mark at an end that is a sign or a digit ("01 - Intro to C++").
+- **Starters** (`useStarters.ts`) name the student's newest lectures and one course with lectures, from the courses list. Without names (loading, an error, no lectures) they are general. The names come in under the same words, in room that is always there. What is being deleted (undo still runs) is left out, and READY lectures come first when another page has already loaded their status; nothing extra is requested.
+- **The message box grows upward** (`boxMotion.ts`): its lower edge and buttons never move; its text, the files, the hint and the messages move with its upper edge. So everything that comes and goes, the hint too, is above the box.
+- **Typing anywhere** (`typeAnywhere.ts`) goes to the message box, from its first character. Chrome on Windows reports the Arabic keys that type two letters ("لا") as `Unidentified`, with the key's `code`. Off on touch screens, in other fields, behind dialogs and open menus, and while a control has the keyboard focus.
 - **Title.** It is usually the first question, so the bar shows it only once that question has scrolled away. The h2 is always there for screen readers. From 1200 px the bar takes no room in the page and lies over the thread.
 - **Moving between conversations** (`stageMotion.ts`, `useListMotion.ts`). Everything is at its final place at once; only the drawing moves, so nothing waits and a second click starts from where things are:
   - the old messages leave as a still copy under the header and the composer; the new ones in view rise in, 20 ms apart. While the new ones load, the copy stays, dimmed; the skeleton comes after 400 ms and then stays at least 350 ms (`useLateSkeleton.ts`). The composer never leaves;
@@ -318,7 +355,9 @@ One slim style for the page and every box in it, defined once in `styles/index.c
 - **Direction.** Arabic text that starts with an English word ("TCP ينشئ…") is laid out right to left everywhere (answers, summaries, questions, names): `shared/lib/textDirection.ts`. Any other text keeps the browser's rule, its first letter.
 - **Files** (`files.ts`, `uploads.ts`, `sendStore.ts`). PDF, PNG and JPEG, 15 MB, 3 in a conversation:
   - they are checked in the browser first, by content: the backend counts refused uploads toward its 10 an hour;
+  - a good PDF, PNG or JPEG whose name ends wrong (a PNG called `.jpg`, a PDF called `.txt`, `.jfif`, no ending) gets the right ending before it is sent (`withRightEnding`): the gateway would refuse it for its name. ChatBot only shows the name, so nothing else changes;
   - they wait beside the message box until Send, because an uploaded file cannot be taken back. Send creates the conversation if needed, uploads one after another, waits until all are ready, then asks;
+  - after the last byte the waiting line says the file is being checked, without "100%";
   - when one fails, the question is not sent without it. "Taking longer" after 2 minutes; "Check again" and "Start a new conversation" after 15. "Edit question" brings back the files that did not fail; one that was already uploaded is marked "In this conversation" and has no remove button;
   - the backend cannot list a conversation's files, so an upload that lost its answer is never repeated without telling the student. If it did arrive, the send answers 409 with its id, and the app waits for it;
   - the ids of uploaded files survive a reload, the files themselves do not: the text comes back and the student chooses them again;
@@ -336,5 +375,32 @@ One slim style for the page and every box in it, defined once in `styles/index.c
   - The empty page never shows a cut greeting: when files, a warning or the keyboard take its room, the starters go first, then the mark, then the greeting (`useWelcomeRoom.ts`).
 - **Screen readers.** One polite line says what arrived, another what happened to the files; refusals are alerts. The clock and the moving dots of the waiting line are silent. When a button that had the focus goes away, the focus moves to what took its place.
 - **Long conversations.** The last 20 messages are drawn first and the older ones after them, without moving the page. Rows are memoized, and the browser sizes the message box itself (`field-sizing`; by script in browsers without it), so a letter does not lay out the whole conversation again. With 200 messages on a 4× slowed CPU a letter takes about 45 ms.
-- **What loads when.** A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text.
+- **What loads when.** The assistant chunk is just under the size where an open conversation takes one more simulated network round trip (150 ms, Lighthouse 85 → 84; about 27.0 kB by `gzip -9`, measured by padding it), so what nothing on screen needs at first is in `later.ts` (the box and list motion, the drop overlay, typing anywhere). A conversation asks for the code that draws answers together with its messages. The greeting does not need it and asks for it 1.5 s later. If it can't be loaded, answers are shown as plain text. The number of files counts too: when the quiz pages came, the bundler split the small parts that several pages share into two files, and that one more request cost the same round trip. `quizzesChunk.ts` keeps them in one.
 - **Limits.** 2,000 characters a question; longer text is kept and the composer says why it can't be sent.
+
+## Quizzes (card 4)
+
+All quizzes, creating one from lectures or a file, waiting for it, taking it, its result, deleting it, and the progress page.
+
+- **Routes.** `/quizzes` lists all quizzes; `/quizzes/:quizId` is the start screen and then the questions; `/quizzes/:quizId/results/:attemptId` is the result. An attempt starts only when the student presses a button. A reload shows the start screen again, with "Continue".
+- **The list** (`QuizzesPage.tsx`, `quizLists.ts`). Four sections: waiting for the student (to continue, being prepared), ready to start, finished (latest submitted first), could not be prepared. Each shows five and "Show all (N)", and is hidden when empty. The newest 20 quizzes are shown at once; then all of them load by themselves behind that, 50 at a time and up to 500 (`MAX_PAGES`), and above that a button loads 50 more at a time. A number is shown only once it is certain. A quiz whose state changes glides to its new section (`sectionMotion.ts`). One main action by state; Delete is in the ⋯ menu. The whole row opens the quiz, also in a course's and a lecture's list: the title is the one link, stretched over the row, and the main button is a copy of it for the mouse, hidden from screen readers and the keyboard. Lecture and course names come from Course.
+- **Search and course** (`QuizFilters.tsx`, `quizFilter.ts`), with more than 8 quizzes. They work on the loaded quizzes and are kept in the address (`?course=…&q=…`). The search ignores Arabic diacritics, the forms of alef, ة/ه, ي/ى and letter case. "Nothing found" is said only when all pages have loaded.
+- **Every question needs an answer before submitting.** "I don't know" is an answer: it is saved as the fixed text `I don't know` in both languages, and counts as wrong. A question that really has that option doesn't get it twice (`choices.ts`). The submit is therefore always sent without answers.
+- **Saving** (`attemptStore.ts`). One request at a time per attempt, and the latest choice wins. An answer is written to this browser before it is sent, and removed when the server confirms it. When it can't be sent it is tried again after 3, 6, 12 and then every 30 seconds, and as soon as the browser is online. At the next start of the app, answers left over are sent only if their attempt is still open. Tabs tell each other (`BroadcastChannel`), and `navigator.locks` keeps two of them from saving at once.
+- **Two devices at once:** the last choice wins, and the other device shows its older choice until the quiz is opened again there.
+- **A submit always names its attempt**, so it can be repeated: after a lost answer it is sent again (after 1 and 3 seconds), and the server gives the saved result.
+- **Results** (`attemptResult.ts`) are read from the server, on any device. The sentence under the score goes by the percentage: 100, from 90, from 75, from 40, and below (`sentenceOf`). A question without a saved answer says "not answered", not "wrong".
+- **What stays in the browser** (`deviceStorage.ts`): unsent answers, per student. They survive an expired session. Logging out first tries to send the answers, and asks if it can't; then it removes them (`features/auth/logOut.ts`). That dialog is part of the quiz pages' code, so it is there without a connection.
+- **Creating** (`create.ts`). It costs money, so one press sends one request and nothing repeats it. One creation at a time per lecture or course; a window opened again joins the one that is running. When the answer is lost, the student's quizzes are compared with those from before (`/mine/`, four times in 14 seconds, and again before the next try), so a quiz that was made after all is opened, not made twice. It always sends the chosen lectures (`selection_mode: "selected"`), at least one question for each. The file types are in one place (`fileTypes.ts`): PDF, Word and PowerPoint, for lectures and for an uploaded file. The gateway's `UPLOAD_RULES["QUIZ"]` must allow the same.
+- **From a file.** Its type and size are checked before it is sent. The button's place shows the real upload progress, then "checking the file": with the virus scan on, the gateway can take more than a minute. It goes on when the window is closed. Every reason the servers give becomes one of our texts in `problems.ts`; an unknown one gets a general text.
+- **Deleting** (`quizDeletes.ts`) asks first, then waits 10 seconds for Undo, like lectures. Leaving or logging out in that time keeps the quiz.
+- **Waiting.** `/quizzes/:quizId` says what the server says (waiting, writing), "longer than usual" after 3 minutes for each lecture. A quiz that is still waiting for its turn after 10 minutes for each lecture can be created again: the status is checked once more, the old quiz deleted, then the new one made. One that is being written is never offered again and never deleted for it (it is paid for, and the server ends it by itself when it gets stuck); if its writing began just before the press, the page simply goes on waiting. An exam made in another tab does not say its number of lectures: then it counts as 10, or as its number of questions when that is smaller. `QuizWatch` (loaded only when something is being prepared) looks every 8, 20, then 60 seconds, and after two hours only when the app is opened or looked at again. It shows one message when a quiz is ready elsewhere in the app.
+- **A lecture's quizzes** are asked for by the lecture page itself (`courses/quizParts.ts`, `QuizSection.tsx`), once it has been drawn; the 20 kB of quiz code load only when the form is about to be opened. (Loading them for the list cost the lecture page 4 Lighthouse points.) If the list fails, the section is just not there. The course page shows quizzes from several lectures while they are prepared or unfinished.
+- **Quizzes to say "ready" about** stay in the browser after logging out (only id, kind and time, per student). What they were made from is kept for the tab only (`sessionStorage`, removed at logout); without it, "Create it again" opens the form.
+- **Progress** (`features/progress/`, its own chunk). Every number is the server's, of all submitted attempts; "I don't know" counts as wrong. `progress.ts` decides the rest:
+  - *Worth reviewing*: the server's HIGH and MEDIUM topics with at least two wrong answers. The others are never called weak.
+  - *"Quiz me on it"* opens the form with the topic. The form shows the topic as what the quiz is about, with "Edit", and does not ask "whole lecture or one topic". The topic's `lectures` decide where its questions come from, always one lecture: of those that still exist and can be used, the one with the most wrong answers is filled in, and "Change" offers the others. When none is left, or an older server does not send the field, the lecture is filled in only when all results of the course are from one; otherwise the student chooses it first. A topic from exactly one lecture shows its name. No button when no quiz can be made (a file, a deleted course, an old `.doc`).
+  - What is under the numbers appears at once, when each part has its answer or failed once, so nothing is pushed down. Each part has its own error and Retry.
+  - Its two queries are under the key of the lists of quizzes: a submit and a delete refresh them.
+  - `progressChunk.ts` re-exports small shared parts it does not use. Without them the bundler splits those into more files, and the course page and a conversation wait for more requests.
+- **Server texts are never shown.** Not found, being prepared, failed and "could not be loaded" have their own texts.

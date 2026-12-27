@@ -3,3 +3,6 @@
 export { CoursePage } from './CoursePage';
 export { MyCoursesPage } from './MyCoursesPage';
 export { LecturePage } from './LecturePage';
+
+// Not used by these pages: like this it stays in the file of small parts all areas share (see quizzesChunk.ts).
+export { useNow } from '../../shared/lib/useNow';

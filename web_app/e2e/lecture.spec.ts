@@ -288,6 +288,7 @@ const canvasPixels = (page: Page, name: string) =>
   });
 
 test('pdf.js draws the same pixels in Arabic and English (the page direction must not reach the canvas)', async ({ browser }) => {
+  test.slow(); // copies every pixel out of the browser: over 30 s on a busy machine
   const pdf = await makeLecturePdf(browser);
   const shots: Record<Lang, { thumb: Awaited<ReturnType<typeof canvasPixels>>; page2: Awaited<ReturnType<typeof canvasPixels>> }> = {} as never;
   for (const lang of ['ar', 'en'] as const) {
@@ -382,7 +383,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
       }).observe({ type: 'layout-shift', buffered: true });
     });
     const { course } = await setup(page, 'ar', (courseId) => [lecture(courseId, 1, { lecture_name: name, file: { ext: 'pdf', body: pdf }, summary: sampleSummary('ar') })]);
+    // The file comes only once the page and its fonts are there: a late font moves all the text by itself.
+    let release = () => {};
+    const settled = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/media/**', async (route) => {
+      await settled;
+      await route.fallback();
+    });
     await page.goto(urlOf(lecture(course.course_id, 1, {})));
+    await expect(page.locator('section[aria-labelledby="lecture-summary-title"] h4').first()).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100)));
+      (window as unknown as { __shifts: unknown[] }).__shifts = [];
+    });
+    release();
     await expect.poll(() => inkedPixels(page, fill(locales.ar.lecture.file.thumbnail, { name }))).toBeGreaterThan(500);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const shifts = await page.evaluate(() => (window as unknown as { __shifts: Array<{ value: number; nodes: string[] }> }).__shifts);

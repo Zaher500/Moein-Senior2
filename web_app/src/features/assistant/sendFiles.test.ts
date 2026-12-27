@@ -8,7 +8,7 @@ import { pdf, png } from '../../test/files';
 import { fileId, useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
 import * as api from './api';
 import type { ConversationDetail } from './api';
-import { fileSize, filesInHistory, inspect } from './files';
+import { fileSize, filesInHistory, inspect, withRightEnding } from './files';
 import { fileTiming, NEW, sendStore } from './sendStore';
 import { storageKey } from './storage';
 
@@ -347,6 +347,46 @@ describe('a file that stays in preparation', () => {
   });
 });
 
+describe("the gateway's check of a file", () => {
+  const refuse = (status: number, reason: string) => () => Promise.resolve(HttpResponse.json({ error: 'The server says', reason }, { status }));
+  it.each([
+    [400, 'FILE_REQUIRED', 'broken'],
+    [400, 'EMPTY_FILE', 'empty'],
+    [413, 'FILE_TOO_LARGE', 'size'],
+    [415, 'INVALID_FILE_TYPE', 'content'],
+    [422, 'SUSPICIOUS_FILE', 'unsafe'],
+    [422, 'SOMETHING_NEW', 'refused'],
+  ])('refused (%i %s): it does not come back with the question', async (status, reason, why) => {
+    const id = openConversation();
+    db.onUpload = refuse(status, reason);
+    await ask(id, 'Mine', pdf('a.pdf'));
+    await problem(id);
+    expect(failure(id)).toBe(why);
+    sendStore.edit(id);
+    expect(sendStore.draft(id)).toBe('Mine');
+    expect(names(id)).toEqual([]);
+  });
+
+  it.each([
+    [504, 'ANTIVIRUS_TIMEOUT', 'scanSlow'],
+    [503, 'ANTIVIRUS_UNAVAILABLE', 'scanOff'],
+    [503, 'SOMETHING_NEW', 'notTaken'],
+  ])('not checked (%i %s): it never arrived, and the same file can be sent again', async (status, reason, why) => {
+    const id = openConversation();
+    const { onUpload } = db;
+    db.onUpload = refuse(status, reason);
+    await ask(id, 'Mine', pdf('a.pdf'));
+    await problem(id);
+    expect(failure(id)).toBe(why);
+    expect(sendStore.pending(id)?.files?.[0].maybe).toBeUndefined();
+    db.onUpload = onUpload;
+    sendStore.retryFile(id);
+    await done(id);
+    expect(db.uploads).toEqual(['a.pdf', 'a.pdf']);
+    expect(db.sent).toEqual(['Mine']);
+  });
+});
+
 describe('another conversation meanwhile', () => {
   it('the upload goes on, each has its own files, and a toast tells how it ended', async () => {
     const first = openConversation();
@@ -458,5 +498,42 @@ describe('the daily limit', () => {
     sendStore.send(id, 'Q', messagesOf(id));
     await done(id);
     expect(sendStore.quota(id)).toBeNull();
+  });
+});
+
+describe('the ending of a file', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]);
+  it.each([
+    [PNG, 'board.jpg', 'board.png'],
+    [PNG, 'a.b.JPEG', 'a.b.png'],
+    [PNG, 'لوح الدرس', 'لوح الدرس.png'],
+    [PNG, 'Notes 12.5', 'Notes 12.5.png'],
+    [PNG, 'board.', 'board.png'],
+    [PNG, '.jpg', 'image.png'],
+    [JPEG, 'photo.jfif', 'photo.jpg'],
+    [JPEG, 'photo.PNG', 'photo.jpg'],
+    [JPEG, 'photo.webp', 'photo.jpg'],
+    [PNG, 'scan.pdf', 'scan.png'],
+    ['%PDF-1.7', 'notes.txt', 'notes.pdf'],
+    ['%PDF-1.7', 'notes.docx', 'notes.pdf'],
+    ['%PDF-1.7', 'scan.JPG', 'scan.pdf'],
+    ['%PDF-1.7', 'المحاضرة 3.1', 'المحاضرة 3.1.pdf'],
+    ['%PDF-1.7', 'notes.', 'notes.pdf'],
+    ['%PDF-1.7', '.pdf', 'document.pdf'],
+  ])('is corrected, the rest of the name stays (%#: %s, %s)', async (bytes, name, right) => {
+    const fixed = await withRightEnding(new File([bytes], name, { lastModified: 7 }));
+    expect([fixed.name, fixed.type, fixed.size, fixed.lastModified]).toEqual([right, right.endsWith('pdf') ? 'application/pdf' : right.endsWith('png') ? 'image/png' : 'image/jpeg', bytes.length, 7]);
+  });
+
+  it.each([
+    [PNG, 'board.PNG'],
+    [JPEG, 'photo.jpeg'],
+    ['%PDF-1.7', 'notes.PDF'],
+    ['text', 'notes.pdf'],
+    ['GIF89a', 'photo.jpg'],
+  ])('everything else stays as it is (%#: %s, %s)', async (bytes, name) => {
+    const file = new File([bytes], name);
+    expect(await withRightEnding(file)).toBe(file);
   });
 });

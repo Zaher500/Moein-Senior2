@@ -17,6 +17,7 @@ import { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 import { NameText } from '../../shared/ui/NameText';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
+import { lectureReason } from '../quizzes/fileTypes';
 import type { CourseLecture, LectureStatus } from './api';
 import { OPEN_UPLOAD } from './CourseCard';
 import { CourseFormDialog } from './CourseFormDialog';
@@ -26,8 +27,10 @@ import { LectureRow } from './LectureRow';
 import { rowStatusOf } from './LectureStatusChip';
 import { deleteKey, pendingDeletes, type PendingDelete } from './pendingDeletes';
 import { useCourseLectures } from './queries';
+import { QuizSection } from './QuizSection';
+import { preloadQuizzes, useQuizForm, useQuizRows, useQuizStart } from './quizParts';
 import { RenameLectureDialog } from './RenameLectureDialog';
-import { UploadLectureDialog } from './UploadLectureDialog';
+import { UploadLectureDialog, type UploadRequest } from './UploadLectureDialog';
 import { useReplaceLecture } from './useReplaceLecture';
 import { useUndoableDelete } from './useUndoableDelete';
 import { useLecturePolling } from './useLecturePolling';
@@ -35,7 +38,6 @@ import { useLecturePolling } from './useLecturePolling';
 type OpenDialog =
   | { kind: 'editCourse' }
   | { kind: 'deleteCourse' }
-  | { kind: 'upload'; dropped?: File[]; replacing?: CourseLecture }
   | { kind: 'rename'; lecture: CourseLecture }
   | { kind: 'deleteLecture'; lecture: CourseLecture }
   | null;
@@ -59,11 +61,15 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   const replaceLecture = useReplaceLecture();
   // "Upload lecture" on an empty course card opens the page with the upload dialog.
   const openedForUpload = (location.state as typeof OPEN_UPLOAD | null)?.upload === true;
-  const [dialog, setDialog] = useState<OpenDialog>(openedForUpload ? { kind: 'upload' } : null);
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [upload, setUpload] = useState<(UploadRequest & { replacing?: CourseLecture }) | null>(openedForUpload ? {} : null);
   const [announcement, setAnnouncement] = useState('');
   const [draggingFile, setDraggingFile] = useState(false);
   const lecturesHeading = useRef<HTMLHeadingElement>(null);
   const close = () => setDialog(null);
+  // Still there: closed while it sends. That one is shown again.
+  const openUpload = (next: NonNullable<typeof upload> = {}) => setUpload((now) => (now ? { ...now } : next));
+  const quizForm = useQuizForm(useQuizStart());
 
   // The course waiting for its DELETE (undo window): only that is shown, with Undo.
   const deletingCourse = hidden.get(courseId);
@@ -72,6 +78,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
     () => (deletingCourse ? [] : (query.data?.lectures ?? []).filter((l) => !hidden.has(l.lecture_id))),
     [query.data, hidden, deletingCourse],
   );
+  const quizzes = useQuizRows({ courseId }, !!query.data && !deletingCourse);
   // Rows added while the page is open (upload, undo) fade in; the first list does not.
   const addedRows = useAddedIds(query.data ? lectures.map((l) => l.lecture_id) : undefined);
   // Content that replaces the loading skeleton fades in (content from the cache does not).
@@ -94,7 +101,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
     }
-    if (event.type === 'drop' && allowed) setDialog({ kind: 'upload', dropped: [...event.dataTransfer.files] });
+    if (event.type === 'drop' && allowed) openUpload({ dropped: [...event.dataTransfer.files] });
     setDraggingFile(allowed && event.type === 'dragover');
   });
   useEffect(() => {
@@ -155,11 +162,11 @@ function CoursePageContent({ courseId }: { courseId: string }) {
   }
 
   const course = query.data.course;
-  const replacing = dialog?.kind === 'upload' ? dialog.replacing : undefined;
+  const replacing = upload?.replacing;
   // Names taken in this course; a lecture being replaced gives its name to the new one.
   const names = lectures.filter((l) => l.lecture_id !== replacing?.lecture_id).map((l) => l.lecture_name);
-  const openUpload = () => setDialog({ kind: 'upload' });
-
+  const quizLectures = lectures.map((lecture) => ({ id: lecture.lecture_id, name: lecture.lecture_name, reason: lectureReason(lecture) }));
+  const usable = quizLectures.filter((lecture) => !lecture.reason).length;
 
   return (
     <div className={COURSE_PAGE_CLASS}>
@@ -198,21 +205,24 @@ function CoursePageContent({ courseId }: { courseId: string }) {
             {t('courses.card.delete')}
           </Button>
           {/* The page's one "Upload lecture" (phones: at the bottom of the screen instead, below). */}
-          <Button icon="upload" size="sm" onClick={openUpload} className="max-sm:hidden">
+          <Button icon="upload" size="sm" onClick={() => openUpload()} className="max-sm:hidden">
             {t('lectures.upload.action')}
           </Button>
         </div>
       </section>
 
       <section aria-labelledby="lectures-title" className={cn('rounded-md border border-outline-variant bg-surface', contentEnter)}>
-        <h3
-          id="lectures-title"
-          ref={lecturesHeading}
-          tabIndex={-1}
-          className="border-b border-outline-variant px-4 py-4 font-headline text-headline-sm text-on-surface outline-none sm:px-6"
-        >
-          {t('lectures.title')}
-        </h3>
+        <div className="flex min-h-[3.75rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-outline-variant px-4 py-2 sm:px-6">
+          <h3 id="lectures-title" ref={lecturesHeading} tabIndex={-1} className="py-2 font-headline text-headline-sm text-on-surface outline-none">
+            {t('lectures.title')}
+          </h3>
+          {/* With one usable lecture, its own page has the button. */}
+          {usable > 1 && (
+            <Button variant="secondary" size="sm" icon="quiz" className="min-h-11 sm:min-h-9" loading={quizForm.opening} onPointerEnter={preloadQuizzes} onFocus={preloadQuizzes} onClick={() => void quizForm.open()}>
+              {t('course.quiz')}
+            </Button>
+          )}
+        </div>
 
         {lectures.length === 0 ? (
           <div className="flex flex-col items-center gap-4 p-8 text-center sm:p-12">
@@ -235,12 +245,14 @@ function CoursePageContent({ courseId }: { courseId: string }) {
                 onCheckAgain={() => polling.checkAgain(lecture.lecture_id)}
                 onRename={() => setDialog({ kind: 'rename', lecture })}
                 onDelete={() => setDialog({ kind: 'deleteLecture', lecture })}
-                onReplace={() => setDialog({ kind: 'upload', replacing: lecture })}
+                onReplace={() => openUpload({ replacing: lecture })}
               />
             ))}
           </ul>
         )}
       </section>
+
+      {quizzes.rows.length > 0 && <QuizSection rows={quizzes.rows} className="content-enter" />}
 
       {/* Phones: "Upload lecture" stays at the bottom of the screen, above the safe area. In <body>, so
           the page's slide-in never moves it. The page ends with room for it, and toasts sit above it
@@ -250,7 +262,7 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           data-bottom-bar=""
           className="fixed inset-x-0 bottom-0 z-20 border-t border-outline-variant bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden"
         >
-          <Button icon="upload" fullWidth onClick={openUpload}>
+          <Button icon="upload" fullWidth onClick={() => openUpload()}>
             {t('lectures.upload.action')}
           </Button>
         </div>,
@@ -271,6 +283,9 @@ function CoursePageContent({ courseId }: { courseId: string }) {
         {announcement}
       </p>
 
+      {quizForm.Form && usable > 0 && (
+        <quizForm.Form {...quizForm.start} target={{ kind: 'exam', courseId, courseName: course.course_name, lectures: quizLectures }} onClose={quizForm.close} />
+      )}
       {dialog?.kind === 'editCourse' && (
         <CourseFormDialog
           course={course}
@@ -289,22 +304,22 @@ function CoursePageContent({ courseId }: { courseId: string }) {
           onStarted={() => void navigate('/courses')}
         />
       )}
-      {dialog?.kind === 'upload' && (
+      {upload && (
         <UploadLectureDialog
           courseId={courseId}
           existingNames={names}
-          dropped={dialog.dropped}
+          request={upload}
           replacing={replacing?.lecture_name}
-          onClose={close}
-          onUploaded={(name) => {
+          onClose={() => setUpload(null)}
+          onUploaded={(name, _, wasOpen) => {
             toast.show({ tone: 'success', message: t('lectures.upload.done', { name }) });
-            if (!replacing) return close();
+            if (!replacing) return setUpload(null);
             // The new file is saved: now the failed lecture it replaces goes (never before).
             replaceLecture({ courseId, lectureId: replacing.lecture_id, name: replacing.lecture_name });
             // Its row (and "Upload again", which opened the dialog) is gone: continue from the heading,
             // once the dialog is closed (the page behind it is inert until then).
-            flushSync(close);
-            lecturesHeading.current?.focus();
+            flushSync(() => setUpload(null));
+            if (wasOpen) lecturesHeading.current?.focus();
           }}
           onCancelledAfterSend={(name) => toast.show({ message: t('lectures.upload.cancelledAfterSend', { name }) })}
         />

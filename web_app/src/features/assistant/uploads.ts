@@ -1,4 +1,4 @@
-import { isApiError, type ApiError } from '../../shared/api/errors';
+import { isApiError, uploadRefusal, type ApiError } from '../../shared/api/errors';
 import { getAttachment, uploadAttachment, type Attachment } from './api';
 import type { FileFailure } from './files';
 
@@ -30,6 +30,8 @@ export async function upload(id: string, file: File, options: { signal: AbortSig
     return { end: 'saved', saved };
   } catch (error) {
     if (!isApiError(error)) return { end: 'failed', why: 'unreadable' };
+    const refusal = uploadRefusal(error);
+    if (refusal) return { end: 'failed', why: refusal };
     if (error.status === 404) return { end: 'gone' };
     if (error.status === 429) return { end: 'wait', error };
     if (error.status >= 400 && error.status < 500) return { end: 'failed', why: error.status === 409 ? 'limit' : 'unreadable' };

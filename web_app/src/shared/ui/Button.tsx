@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, Ref } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, type ButtonHTMLAttributes, type Ref } from 'react';
 import { cn } from '../lib/cn';
 import { Icon, type IconName } from './Icon';
 import { Spinner } from './Spinner';
@@ -61,10 +61,24 @@ export function Button({
   className,
   children,
   type = 'button',
+  ref,
   ...rest
 }: ButtonProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(ref, () => button.current!, []);
+  // The browser takes the focus away from a disabled button. It is given back when the button can be pressed
+  // again, before a dialog that opens then looks where to return the focus to.
+  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (loading) hadFocus.current = document.activeElement === button.current;
+    else if (hadFocus.current) {
+      hadFocus.current = false;
+      if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
+    }
+  }, [loading]);
   return (
     <button
+      ref={button}
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
