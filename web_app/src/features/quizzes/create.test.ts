@@ -203,15 +203,21 @@ describe('a file on its way', () => {
   it('says how much is sent, then that it is checked, and allows minutes for that', async () => {
     const { outcome, xhr } = await sending();
     xhr.upload.onprogress?.({ loaded: 1, total: 4, lengthComputable: true });
-    expect(fileProgress.get()).toEqual({ sent: false, percent: 25 });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(fileProgress.get()?.get()).toEqual({ stage: 'sending', percent: 25 });
     expect(leaving()).toBe(true);
     xhr.upload.onload?.();
-    expect(fileProgress.get()).toEqual({ sent: true, percent: 100 });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(fileProgress.get()?.get()).toEqual({ stage: 'checking', percent: 100 });
     fileProgress.cancel(); // too late: the quiz may be made
     await vi.advanceTimersByTimeAsync(170_000);
     expect(xhr.abort).not.toHaveBeenCalled();
     Object.assign(xhr, { status: 202, responseText: JSON.stringify({ data: { quiz_id: quizId(9), status: 'PENDING' } }) });
     xhr.onload?.();
+    await vi.advanceTimersByTimeAsync(20);
+    // Kept at once; the check mark is only to look at, and leaving asks nothing any more.
+    expect([fileProgress.get()?.get().stage, leaving(), fileOf(quizId(9))]).toEqual(['done', false, file]);
+    await vi.advanceTimersByTimeAsync(500);
     expect(await outcome).toEqual({ quizId: quizId(9) });
     expect([fileProgress.get(), leaving(), fileOf(quizId(9))]).toEqual([null, false, file]);
   });

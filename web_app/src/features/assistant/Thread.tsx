@@ -382,7 +382,7 @@ function FileTrouble({ id, pending, onEdit, onOtherFile, onStartOver }: { id: st
   const failed = files?.find((f) => f.why);
   const why = failed?.why ?? 'unreadable';
   return (
-    <div role="status">
+    <div role="status" className="content-enter">
       <Problem
         actions={
           <>

@@ -8,6 +8,7 @@ export function useProblemText() {
   const { t, i18n } = useTranslation();
   return (problem: Exclude<CreateProblem, 'cancelled'>, kind: QuizChoices['kind']): string => {
     if (kind === 'exam' && problem === 'noText') return t('quiz.problems.noTextExam');
+    if (problem === 'oldWord' || problem === 'oldSlides') return t(`errors.${problem}`);
     return t(`quiz.problems.${problem}`, { types: typeNames(i18n.language), max: MAX_FILE_MB });
   };
 }

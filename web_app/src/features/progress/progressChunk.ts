@@ -9,6 +9,7 @@ export { createDeleteQueue } from '../../shared/undo/deleteQueue';
 export { useUndoDelete } from '../../shared/undo/useUndoDelete';
 export { useMutation } from '@tanstack/react-query';
 export { FileDrop } from '../../shared/ui/FileDrop';
+export { UploadLine } from '../../shared/ui/UploadStatus';
 export { TextField } from '../../shared/ui/TextField';
 export { Menu } from '../../shared/ui/Menu';
 export { useNow } from '../../shared/lib/useNow';

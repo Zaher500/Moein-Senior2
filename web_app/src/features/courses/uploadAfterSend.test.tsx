@@ -51,7 +51,7 @@ async function startUpload() {
     upload.options!.onProgress?.(4, 4);
     upload.options!.onBodySent?.();
   });
-  expect(within(dialog).getByText(t('lectures.upload.saving'))).toBeInTheDocument();
+  expect(await within(dialog).findByText(t('lectures.upload.saving'))).toBeInTheDocument();
   return { ...app, user, dialog, lectureListCalls };
 }
 

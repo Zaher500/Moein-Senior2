@@ -5,7 +5,7 @@ import { describeError, type ErrorText } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
 import { createConversation, getConversation, sendMessage, type ChatMessage, type Conversation, type ConversationDetail, type Quota } from './api';
 import { answerFailure } from './failureTexts';
-import { canRetry, filesInHistory, inspect, MAX_FILES, type ChatFile, type FileFailure, type NotAdded } from './files';
+import { canRetry, filesInHistory, inspect, withRightEnding, MAX_FILES, type ChatFile, type FileFailure, type NotAdded } from './files';
 import { clearAssistantStorage, storageKey } from './storage';
 import { collapse, titleFrom } from './text';
 import { readState, upload } from './uploads';
@@ -709,18 +709,18 @@ export const sendStore = {
   async addFiles(key: string, files: readonly File[]): Promise<string[]> {
     ensureOwner();
     const student = owner;
-    const checked = await Promise.all(files.map(async (file) => ({ file, result: await inspect(file) })));
+    const checked = await Promise.all(files.map(async (given) => ({ given, file: await withRightEnding(given), result: await inspect(given) })));
     const names: string[] = [];
     if (owner !== student) return names;
     const problems: FileNote[] = [];
-    for (const { file, result } of checked) {
+    for (const { given, file, result } of checked) {
       const tray = trays.get(key) ?? [];
       const twice = tray.some((f) => {
         const other = blobs.get(f.key);
         return other?.name === file.name && other.size === file.size && other.lastModified === file.lastModified;
       });
       if (twice) continue;
-      if (typeof result === 'string') problems.push({ name: file.name, why: result });
+      if (typeof result === 'string') problems.push({ name: given.name, why: result });
       else if (placesTaken(key) >= MAX_FILES) problems.push({ name: file.name, why: 'count' });
       else {
         const added: ChatFile = { key: `${Date.now()}-${nextFile++}`, name: file.name, size: file.size, ...result };

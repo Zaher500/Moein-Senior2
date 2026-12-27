@@ -46,6 +46,8 @@ export interface ToastOptions {
   countdown?: boolean;
   /** Something is running: a spinner in place of the icon. */
   busy?: boolean;
+  /** Along the lower edge: how far the running thing is. Its text says the same, so it is not read out. */
+  bar?: ReactNode;
   /** When the time runs out, or X is pressed before, call this instead of closing (the owner then updates the toast). */
   onExpire?: () => void;
   /** False: no X, because what is running ends soon and the toast then says how. Default true. */
@@ -62,6 +64,7 @@ interface ToastItem {
   durationMs: number | null;
   countdown: boolean;
   busy: boolean;
+  bar?: ReactNode;
   closable: boolean;
   onExpire?: () => void;
   onClose?: ToastOptions['onClose'];
@@ -165,6 +168,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       durationMs: options.durationMs === undefined ? defaultDuration(tone, options.action) : options.durationMs,
       countdown: options.countdown ?? false,
       busy: options.busy ?? false,
+      bar: options.bar,
       closable: options.closable ?? true,
       onExpire: options.onExpire,
       onClose: options.onClose,
@@ -192,6 +196,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
       action,
       countdown: changes.countdown ?? old.countdown,
       busy: changes.busy ?? old.busy,
+      bar: has('bar') ? changes.bar : old.bar,
       closable: changes.closable ?? old.closable,
       onExpire: has('onExpire') ? changes.onExpire : old.onExpire,
       onClose: has('onClose') ? changes.onClose : old.onClose,
@@ -442,6 +447,11 @@ function ToastView({ toast, onDismiss, onExpire, register, dismissLabel, seconds
       >
         <Icon name="close" size={18} />
       </button>
+      {toast.bar && (
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0">
+          {toast.bar}
+        </div>
+      )}
       {showCountdown && !reducedMotion && (
         <span
           key={toast.run}

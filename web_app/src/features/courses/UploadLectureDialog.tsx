@@ -7,17 +7,19 @@ import { getSession } from '../auth/session';
 import { canSendAgain, isApiError, uploadRefusal, type ApiError, type UploadRefusal } from '../../shared/api/errors';
 import { describeError, describeFieldMessage, type ErrorText } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
+import { cn } from '../../shared/lib/cn';
 import { forgetKept, useKept } from '../../shared/lib/kept';
+import { createUploadProgress, useUpload, type UploadProgress } from '../../shared/lib/uploadProgress';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../shared/ui/Dialog';
 import { FileDrop } from '../../shared/ui/FileDrop';
-import { ProgressBar } from '../../shared/ui/ProgressBar';
 import { TextField } from '../../shared/ui/TextField';
 import { useToast } from '../../shared/ui/Toast';
+import { Leaving, showUploadToast, UploadLine, useLeaving } from '../../shared/ui/UploadStatus';
 import { uploadLecture } from './api';
 import { LECTURE_FILE_EXTENSIONS, LECTURE_NAME_MAX, MAX_LECTURE_FILE_BYTES } from './limits';
-import { isAllowedLectureFile, sameName, splitFileName } from './names';
+import { isAllowedLectureFile, oldOfficeFile, sameName, splitFileName } from './names';
 
 const MAX_MB = MAX_LECTURE_FILE_BYTES / (1024 * 1024);
 const ONE_FILE: ErrorText = { key: 'errors.lectureOneFile' };
@@ -39,7 +41,7 @@ const reasonOf = (error: ApiError, refusal: UploadRefusal | null) => (refusal &&
 /** The check of the file can take more than a minute: said after this long. */
 const SLOW_AFTER_MS = 4_000;
 function checkFile(file: File): ErrorText | null {
-  if (!isAllowedLectureFile(file.name)) return { key: 'errors.lectureFileType' };
+  if (!isAllowedLectureFile(file.name)) return { key: `errors.${oldOfficeFile(file.name) ?? 'lectureFileType'}` };
   if (file.size === 0) return { key: 'errors.lectureFileEmpty' };
   return file.size > MAX_LECTURE_FILE_BYTES ? { key: 'errors.lectureFileTooLarge', params: { max: MAX_MB } } : null;
 }
@@ -47,11 +49,12 @@ const nameFromFile = (file: File) => splitFileName(file.name).base.slice(0, LECT
 
 /**
  * idle      choosing the file and name
- * sending   the file is being sent (progress in %)
- * saving    the whole file was sent; the server checks it (for viruses too, when that is on) and saves it
+ * sending   on its way: the file is sent, then the server checks it (for viruses too, when that is on) and
+ *           saves it (`UploadProgress` knows how far it is)
+ * done      saved: a check mark, for a moment
  * unknown   no answer after the file was sent: it may or may not be saved
  */
-type Phase = 'idle' | 'sending' | 'saving' | 'unknown';
+type Phase = 'idle' | 'sending' | 'done' | 'unknown';
 
 /** What the upload dialog was opened for. */
 export interface UploadRequest {
@@ -108,24 +111,17 @@ export function UploadLectureDialog({
   const [nameError, setNameError] = useState<ErrorText | null>(null);
   const [formError, setFormError] = useState<ErrorText | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [percent, setPercent] = useState(0);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   /** The same file can be sent again. */
   const [again, setAgain] = useState(false);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (phase !== 'saving') return;
-    const timer = setTimeout(setSlow, SLOW_AFTER_MS, true);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [phase]);
   const upload = useRef<{ controller: AbortController; bodySent: boolean; name: string } | null>(null);
 
-  const active = phase === 'sending' || phase === 'saving';
+  const active = phase === 'sending';
+  /** Ends the moment of the check mark. */
+  const goOn = useRef(() => {});
   /** Closed while it sends. */
   const [closedFor, setClosedFor] = useState<UploadRequest | null>(null);
-  const progressToast = useRef(0);
+  const hideToast = useRef(() => {});
 
   // Leaving during an upload: the browser asks on reload/close; in-app navigation asks here.
   // Not when the session ended (the redirect to /login must go through).
@@ -140,16 +136,16 @@ export function UploadLectureDialog({
   useEffect(
     () => () => {
       upload.current?.controller.abort();
-      toast.dismiss(progressToast.current, 'cleared');
+      hideToast.current();
     },
-    [toast],
+    [],
   );
   const open = closedFor !== request || blocker.state === 'blocked';
   const isOpen = useRef(true);
   useEffect(() => {
     isOpen.current = open;
-    if (open) toast.dismiss(progressToast.current, 'cleared');
-  }, [open, toast]);
+    if (open) hideToast.current();
+  }, [open]);
   const show = () => setClosedFor(null);
 
   const chooseFile = (chosen: File | null) => {
@@ -187,7 +183,8 @@ export function UploadLectureDialog({
 
     const current = { controller: new AbortController(), bodySent: false, name: value };
     upload.current = current;
-    setPercent(0);
+    const shown = createUploadProgress();
+    setProgress(shown);
     setPhase('sending');
     try {
       const saved = await uploadLecture(
@@ -195,27 +192,30 @@ export function UploadLectureDialog({
         { lectureName: value, file },
         {
           signal: current.controller.signal,
-          onProgress: (loaded, total) => setPercent(total > 0 ? (loaded / total) * 100 : 0),
+          onProgress: shown.onProgress,
           onBodySent: () => {
             current.bodySent = true;
-            setPhase('saving');
-            toast.update(progressToast.current, { message: t('lectures.upload.checking', { name: value }) });
+            shown.onBodySent();
           },
         },
       );
       upload.current = null;
-      // Stay open until the list shows the new lecture.
-      await queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+      setPhase('done');
       forgetKept(kept);
-      toast.dismiss(progressToast.current, 'cleared');
+      const listed = queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+      if (isOpen.current) await Promise.race([shown.finish(), new Promise<void>((resolve) => (goOn.current = resolve))]);
+      // Stay open until the list shows the new lecture.
+      await listed;
+      hideToast.current();
       onUploaded(value, saved.lecture?.lecture_id, isOpen.current);
     } catch (error) {
+      if (isOpen.current) await shown.settled();
       if (upload.current !== current) return; // stopped: handled by stop()
       upload.current = null;
       const refusal = isApiError(error) ? uploadRefusal(error) : null;
       const unknown = !refusal && current.bodySent && isApiError(error) && (error.status === 0 || error.status >= 500);
       if (!isOpen.current) {
-        toast.dismiss(progressToast.current, 'cleared');
+        hideToast.current();
         toast.show({ tone: 'error', message: `${t(unknown ? 'lectures.upload.unknown' : 'lectures.upload.failed', { name: value })}${refusal && isApiError(error) ? ` ${errorText(reasonOf(error, refusal))}` : ''}`, action: { label: t('lectures.upload.show'), onClick: show } });
       }
       if (unknown) {
@@ -224,11 +224,12 @@ export function UploadLectureDialog({
         return;
       }
       setPhase('idle');
+      setProgress(null);
       const nameMessage = isApiError(error) ? error.fieldErrors.lecture_name?.[0] : undefined;
       if (nameMessage) setNameError(describeFieldMessage(nameMessage));
       else if (isApiError(error) && (refusal ? !canSendAgain(refusal) : FILE_REFUSED.includes(error.status))) {
         chooseFile(null);
-        setFileError(reasonOf(error, refusal));
+        setFormError(reasonOf(error, refusal));
       } else {
         setFormError(isApiError(error) ? reasonOf(error, refusal) : describeError(error));
         setAgain(!!refusal);
@@ -251,9 +252,11 @@ export function UploadLectureDialog({
   /** ×, Escape, outside, Back or pulled down: what runs goes on. */
   const closeOnly = () => {
     if (blocker.state === 'blocked') blocker.reset();
-    if (!active) return onClose();
+    if (phase === 'done') return goOn.current();
+    if (!active || !progress) return onClose();
     setClosedFor(request);
-    progressToast.current = toast.show({ message: t(phase === 'saving' ? 'lectures.upload.checking' : 'lectures.upload.running', { name: name.trim() }), busy: true, durationMs: null, action: { label: t('lectures.upload.show'), onClick: show } });
+    const named = { name: name.trim() };
+    hideToast.current = showUploadToast(toast, progress, { sending: t('lectures.upload.running', named), checking: t('lectures.upload.checking', named) }, { label: t('lectures.upload.show'), onClick: show });
   };
 
   /** The button: "Cancel", or "Stop" while it sends. */
@@ -271,6 +274,7 @@ export function UploadLectureDialog({
   };
 
   // Upload again (a failed or late lecture) has its own title.
+  const busy = active || phase === 'done';
   const title = t(replacing === undefined ? 'lectures.upload.title' : 'lectures.replace.action');
 
   if (!open) return null;
@@ -310,7 +314,6 @@ export function UploadLectureDialog({
             {t('lectures.upload.leaveWarning')}
           </Banner>
         )}
-        {formError && <Banner tone="error">{errorText(formError)}</Banner>}
         {replacing !== undefined && (
           <p id={replaceId} className="text-body-md text-on-surface">
             {t('lectures.replace.body')}
@@ -325,7 +328,7 @@ export function UploadLectureDialog({
           onChoose={chooseFile}
           onSeveral={() => setFileError(ONE_FILE)}
           error={fileError && errorText(fileError)}
-          disabled={active}
+          disabled={busy}
         />
 
         <TextField
@@ -339,37 +342,82 @@ export function UploadLectureDialog({
           maxLength={LECTURE_NAME_MAX}
           required
           autoComplete="off"
-          readOnly={active}
+          readOnly={busy}
           error={nameError ? errorText(nameError) : undefined}
         />
 
-        {active && (
-          <div className="flex flex-col gap-2">
-            <ProgressBar value={phase === 'sending' ? percent : undefined} label={t('lectures.upload.progressLabel', { name: name.trim() })} />
-            {/* Only the phase is announced; the percentage is on the progress bar (not read out on every step). */}
-            <p className="flex justify-between gap-3 text-body-sm text-on-surface-variant">
-              <span aria-live="polite">{t(phase === 'sending' ? 'lectures.upload.sending' : 'lectures.upload.saving')}</span>
-              {phase === 'sending' && (
-                <span aria-hidden="true" className="tabular-nums">
-                  {Math.round(percent)}%
-                </span>
-              )}
-            </p>
-            <p role="status" className="min-h-10 text-body-sm text-on-surface-variant sm:min-h-5">
-              {slow && t('lectures.upload.slow')}
-            </p>
-          </div>
-        )}
+        <Outcome progress={progress} name={name.trim()} problem={formError && errorText(formError)} />
 
         <DialogActions>
-          <Button variant="secondary" onClick={stop}>
-            {t(active ? 'lectures.upload.stop' : 'common.cancel')}
+          <Button variant="secondary" disabled={phase === 'done'} onClick={stop}>
+            {t(busy ? 'lectures.upload.stop' : 'common.cancel')}
           </Button>
-          <Button type="submit" icon="upload" loading={active}>
+          <Button type="submit" icon="upload" loading={busy}>
             {t(again ? 'common.retry' : 'lectures.upload.submit')}
           </Button>
         </DialogActions>
       </form>
     </Dialog>
+  );
+}
+
+/**
+ * How the upload goes and how it ended, in one place above the buttons. It opens once, softly, and then keeps
+ * its height, so the window does not move when the bar makes way for a message.
+ */
+function Outcome({ progress, name, problem }: { progress: UploadProgress | null; name: string; problem: string | null }) {
+  const { t } = useTranslation();
+  const { shown, leaving } = useLeaving(progress);
+  const [used, setUsed] = useState(false);
+  if ((progress || problem) && !used) setUsed(true);
+  const box = useRef<HTMLDivElement>(null);
+  const inSight = () => box.current?.scrollIntoView?.({ block: 'nearest' });
+  useEffect(() => {
+    if (problem) inSight();
+  }, [problem]);
+  return (
+    <div
+      ref={box}
+      onTransitionEnd={(event) => event.target === box.current && inSight()}
+      className={cn('grid scroll-mb-24 transition-[grid-template-rows,margin] duration-(--motion-enter) ease-state', used ? 'grid-rows-[1fr]' : '-mt-4 grid-rows-[0fr]')}
+    >
+      <div className="grid min-h-0 content-start overflow-hidden *:col-start-1 *:row-start-1">
+        {used && <div className="h-24 sm:h-18" />}
+        {shown && (
+          <Leaving leaving={leaving}>
+            <UploadLine
+              progress={shown}
+              label={t('lectures.upload.progressLabel', { name })}
+              texts={{ sending: t('lectures.upload.sending'), checking: t('lectures.upload.saving'), done: t('lectures.upload.saved') }}
+            />
+            <SlowCheck progress={shown} />
+          </Leaving>
+        )}
+        {problem && (
+          <Banner tone="error" className={cn('self-start', leaving ? 'content-enter-after' : 'content-enter')}>
+            {problem}
+          </Banner>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SlowCheck({ progress }: { progress: UploadProgress }) {
+  const { t } = useTranslation();
+  const checking = useUpload(progress).stage === 'checking';
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!checking) return;
+    const timer = setTimeout(setSlow, SLOW_AFTER_MS, true);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [checking]);
+  return (
+    <p role="status" className="mt-2 text-body-sm text-on-surface-variant">
+      {slow && <span className="content-enter">{t('lectures.upload.slow')}</span>}
+    </p>
   );
 }

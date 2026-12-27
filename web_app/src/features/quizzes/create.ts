@@ -3,6 +3,7 @@ import { subscribeSessionEnded } from '../auth/session';
 import { deleteQuiz, getQuizStatus, listMine, postQuiz, type MyQuiz, type QuizChoices } from './api';
 import { forgetWaiting, rememberWaiting, saveChoices } from './deviceStorage';
 import { refusalOf, type ProblemKey } from './problems';
+import { createUploadProgress, type UploadProgress } from '../../shared/lib/uploadProgress';
 
 // Creating a quiz costs money and is never safe to repeat, so one press sends one request:
 // - One creation at a time for a lecture (or a course, or a file). Pressing again, also from a window
@@ -44,17 +45,11 @@ export const fileOf = (quizId: string) => (lastFile?.quizId === quizId ? lastFil
 
 // ---- The file on its way ------------------------------------------------------------------------
 
-export interface FileProgress {
-  /** Sent completely, and being checked by the server. */
-  sent: boolean;
-  percent: number;
-}
-let progress: FileProgress | null = null;
+let progress: UploadProgress | null = null;
 let sending: AbortController | null = null;
 const listeners = new Set<() => void>();
 const askBeforeClosing = (event: BeforeUnloadEvent) => event.preventDefault();
-function setProgress(next: FileProgress | null) {
-  if (!progress !== !next) window[next ? 'addEventListener' : 'removeEventListener']('beforeunload', askBeforeClosing);
+function setProgress(next: UploadProgress | null) {
   progress = next;
   listeners.forEach((listener) => listener());
 }
@@ -86,14 +81,21 @@ export function createQuiz(userId: string, choices: QuizChoices, { replaces, fil
   const already = running.get(target);
   if (already) return already;
   const run = create(userId, target, choices, replaces, file)
-    .then((outcome) => {
-      if ('quizId' in outcome && !outcome.ready) {
+    .then(async (outcome) => {
+      const made = 'quizId' in outcome && !outcome.ready;
+      if (made) {
         // Found on a later try: it was made with the choices of then.
-        const made = (outcome.late && lost.get(target)?.choices) || choices;
+        const asked = (outcome.late && lost.get(target)?.choices) || choices;
         lost.delete(target);
-        saveChoices(userId, outcome.quizId, made);
+        saveChoices(userId, outcome.quizId, asked);
         if (file && !outcome.late) lastFile = { quizId: outcome.quizId, file };
-        rememberWaiting(userId, { id: outcome.quizId, kind: made.kind, at: Date.now() });
+        rememberWaiting(userId, { id: outcome.quizId, kind: asked.kind, at: Date.now() });
+      }
+      // Everything is kept already: this is only for the student to see how it ended.
+      if (file) {
+        window.removeEventListener('beforeunload', askBeforeClosing);
+        await (made ? progress?.finish() : progress?.settled());
+        setProgress(null);
       }
       return outcome;
     })
@@ -122,6 +124,7 @@ async function create(userId: string, target: string, choices: QuizChoices, repl
     if (old === 'ready') return { quizId: replaces, ready: true };
     if (old === 'error') return { problem: 'notReplaced' };
   }
+  const way = file && track();
   let since: number;
   try {
     const before = lost.get(target);
@@ -131,14 +134,13 @@ async function create(userId: string, target: string, choices: QuizChoices, repl
   } catch {
     return { problem: 'notSent' };
   }
-  let sent = !file;
   try {
-    return { quizId: (await postQuiz(choices, file, file && track(() => (sent = true)))).quiz_id };
+    return { quizId: (await postQuiz(choices, file, way)).quiz_id };
   } catch (error) {
     if (!isApiError(error)) throw error;
     const refusal = refusalOf(error);
     if (refusal) return { problem: refusal };
-    if (!sent) return { problem: error.code === 'aborted' ? 'cancelled' : 'notSent' };
+    if (file && !progress?.sent) return { problem: error.code === 'aborted' ? 'cancelled' : 'notSent' };
     const request = { since, choices };
     lost.set(target, request);
     let seen = false;
@@ -155,23 +157,16 @@ async function create(userId: string, target: string, choices: QuizChoices, repl
       }
     }
     return { problem: seen && error.code === 'network' ? 'notReceived' : 'unknown' };
-  } finally {
-    if (file) setProgress(null);
   }
 }
 
 /** Follows the sending of a file, and lets it be stopped. */
-function track(onSent: () => void) {
+function track() {
   sending = new AbortController();
-  setProgress({ sent: false, percent: 0 });
-  return {
-    signal: sending.signal,
-    onProgress: (loaded: number, total: number) => progress?.sent || setProgress({ sent: false, percent: total ? (loaded / total) * 100 : 0 }),
-    onBodySent() {
-      onSent();
-      setProgress({ sent: true, percent: 100 });
-    },
-  };
+  const next = createUploadProgress();
+  setProgress(next);
+  window.addEventListener('beforeunload', askBeforeClosing);
+  return { signal: sending.signal, onProgress: next.onProgress, onBodySent: next.onBodySent };
 }
 
 const isGone = (error: unknown) => isApiError(error) && error.status === 404;

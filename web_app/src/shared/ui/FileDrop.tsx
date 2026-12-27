@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/cn';
 import { buttonClass } from './Button';
@@ -35,13 +35,19 @@ function sizeText(bytes: number, language: string) {
  * Choosing one file, or dropping it. A drop zone around the visually hidden input (the native button
  * would say "Choose File" in the browser's language). Its words are hidden from the input's name, which
  * is the label; the chosen file is its description. Once there is a file it takes the zone's place, as
- * tall as it, and another one can still be dropped on it.
+ * tall as it (it keeps the height the file needed: what is below does not jump when the file is refused), and
+ * another one can still be dropped on it.
  */
 export function FileDrop({ label, hint, accept, file, onChoose, onSeveral, error, disabled }: FileDropProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
+  // Not getBoundingClientRect: a window that opens is still scaled.
+  useLayoutEffect(() => {
+    if (file && zone.current) zone.current.style.minHeight = getComputedStyle(zone.current).height;
+  }, [file]);
   const describedBy = [file && `${id}-chosen`, error && `${id}-error`, `${id}-hint`].filter(Boolean).join(' ');
   return (
     <div className="flex flex-col gap-1.5">
@@ -49,6 +55,7 @@ export function FileDrop({ label, hint, accept, file, onChoose, onSeveral, error
         {label}
       </label>
       <div
+        ref={zone}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(!disabled);
@@ -63,7 +70,7 @@ export function FileDrop({ label, hint, accept, file, onChoose, onSeveral, error
           else if (files[0]) onChoose(files[0]);
         }}
         className={cn(
-          'focus-ring-within relative flex min-h-[6.875rem] rounded-md border border-primary transition-colors duration-(--motion-state) has-[input:disabled]:opacity-60',
+          'focus-ring-within relative flex min-h-[7.6rem] rounded-md border border-primary transition-colors duration-(--motion-state) has-[input:disabled]:opacity-60',
           over ? 'bg-primary-container text-on-primary-container ring-2 ring-primary' : 'bg-surface-container-low text-on-surface',
           !file && !over && 'border-dashed',
         )}

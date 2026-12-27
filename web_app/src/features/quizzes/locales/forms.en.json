@@ -23,7 +23,8 @@
       "lecturesMissing": "Select at least one lecture.",
       "reasons": {
         "fileType": "Only for {{types}} files.",
-        "oldFile": "Its file is in an old format.",
+        "oldWord": "Its file is an old .doc. Save it as .docx, then upload it again.",
+        "oldSlides": "Its file is an old .ppt. Save it as .pptx, then upload it again.",
         "noFile": "The lecture's file is missing."
       },
       "count": "Number of questions",
@@ -42,6 +43,8 @@
       "anotherFile": "Choose another one.",
       "oneFile": "Choose only one file.",
       "checking": "Checking the file…",
+      "sendingToast": "Sending the file for your quiz…",
+      "checkingToast": "Checking the file for your quiz…",
       "slowFile": "This can take a few minutes. You can close this window, but keep the site open."
     },
     "new": {

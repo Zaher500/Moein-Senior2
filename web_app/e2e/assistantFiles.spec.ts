@@ -96,6 +96,22 @@ for (const lang of ['ar', 'en'] as const) {
   });
 }
 
+for (const lang of ['ar', 'en'] as const) {
+  test(`${lang}: a picture whose name ends wrong is sent with the right ending; what is no picture is refused before it is sent`, async ({ page }) => {
+    const { state } = await setup(page, lang);
+    await page.goto('/assistant');
+    await add(page, { ...PNG, name: 'لوح v1.2.jpg', mimeType: 'image/jpeg' }, { ...PNG, name: 'scan', mimeType: '' });
+    await expect(tray(page)).toHaveCount(2);
+    await expect(tray(page).getByText('لوح v1.2.png')).toBeVisible();
+    await add(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('GIF89a, not a PNG') });
+    await expect(page.getByText(/fake\.png/).first()).toBeVisible();
+    await expect(tray(page)).toHaveCount(2);
+    await send(page, 'Explain');
+    await expect(page.getByText('Answer to: Explain')).toBeVisible({ timeout: 10_000 });
+    expect(state.uploads).toEqual(['لوح v1.2.png', 'scan.png']);
+  });
+}
+
 test('a lost connection: before the file has left it says so, after that it says we do not know', async ({ page }) => {
   const { state, t } = await setup(page, 'en');
   await page.goto(urlOf(1));

@@ -341,23 +341,16 @@ describe('Course page: upload', () => {
 
   it('prefills the name from the file, uploads, and the row appears as Processing', async () => {
     const { course } = seed();
-    server.use(
-      http.post('*/api/courses/:courseId/lectures/upload/', async () => {
-        await delay(30);
-        return undefined;
-      }),
-    );
     await openCourse(course.course_id);
     const { user, file, name, submit, dialog } = await openUpload();
     await user.upload(file, pdf());
     expect(name).toHaveValue('Week 3 - Trees');
     await user.click(submit);
-    // The whole file is sent at once in tests: "saving on the server" while waiting for the answer.
-    expect(await within(dialog).findByText(t('lectures.upload.saving'))).toBeInTheDocument();
-    expect(within(dialog).getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
-
-    expect(await screen.findByRole('link', { name: 'Week 3 - Trees' })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // A check mark for a moment, then the window closes.
+    expect(await within(dialog).findByText(t('lectures.upload.saved'))).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: t('lectures.upload.stop') })).toBeDisabled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'Week 3 - Trees' })).toBeInTheDocument();
     expect(within(rowOf('Week 3 - Trees')).getByText(t('lectures.status.processing'))).toBeInTheDocument();
     expect(screen.getByText(t('lectures.upload.done', { name: 'Week 3 - Trees' }))).toBeInTheDocument();
   });
@@ -493,7 +486,7 @@ describe('Course page: upload', () => {
     expect(await screen.findByRole('link', { name: 'Week 3 - Trees' })).toBeInTheDocument();
   });
 
-  it('a 400 from the server shows under the field and the student can fix it', async () => {
+  it('a 400 from the server says why above the buttons and the student can fix it', async () => {
     const { course } = seed();
     server.use(
       http.post('*/api/courses/:courseId/lectures/upload/', () =>
@@ -504,7 +497,7 @@ describe('Course page: upload', () => {
     const { user, file, submit } = await openUpload();
     await user.upload(file, pdf());
     await user.click(submit);
-    await waitFor(() => expect(file).toHaveAccessibleDescription(expect.stringContaining(t('errors.lectureFileType'))));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('errors.lectureFileType'));
     expect(submit).toBeEnabled();
   });
 
@@ -522,7 +515,7 @@ describe('Course page: upload', () => {
     const { user, dialog, file, submit } = await openUpload();
     await user.upload(file, pdf());
     await user.click(submit);
-    await waitFor(() => expect(file).toHaveAccessibleDescription(expect.stringContaining(t(`errors.${key}`, { max: 50 }))));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t(`errors.${key}`, { max: 50 }));
     expect(within(dialog).queryByText(pdf().name)).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/server says/)).not.toBeInTheDocument();
     expect(submit).toHaveTextContent(t('lectures.upload.submit'));

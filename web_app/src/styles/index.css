@@ -341,6 +341,10 @@ dialog[open]::backdrop {
 .content-enter {
   animation: content-in var(--motion-enter) var(--ease-enter);
 }
+/* The same, once what was there has faded: two texts are never read through each other. */
+.content-enter-after {
+  animation: content-in var(--motion-enter) var(--ease-enter) var(--motion-state) backwards;
+}
 @keyframes content-in {
   from {
     opacity: 0;
@@ -708,6 +712,38 @@ button.source-chip {
   }
 }
 
+/* A bar without a value: the full bar grows pale, and a part of it travels along it, in the reading
+   direction, until the answer comes. With reduced motion (the rule at the end) nothing travels. */
+.bar-rest {
+  opacity: 0.25;
+  animation: bar-rest 0.4s var(--ease-state);
+}
+@keyframes bar-rest {
+  from {
+    opacity: 1;
+  }
+}
+.bar-travel {
+  --bar-way: 1;
+  animation: bar-travel 1.8s ease-in-out infinite;
+}
+[dir='rtl'] .bar-travel {
+  --bar-way: -1;
+}
+@keyframes bar-travel {
+  from {
+    transform: translateX(calc(var(--bar-way) * -100%));
+  }
+  to {
+    transform: translateX(calc(var(--bar-way) * 250%));
+  }
+}
+@keyframes bar-breathe {
+  50% {
+    opacity: 0.8;
+  }
+}
+
 /* Thin top bar while a lazy page loads; delayed so fast loads never flash it. */
 .nav-progress {
   opacity: 0;
@@ -738,6 +774,13 @@ button.source-chip {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Still working: the whole bar grows darker and paler, in its place. */
+  .bar-travel {
+    display: none;
+  }
+  .bar-rest {
+    animation: bar-breathe 2.4s ease-in-out infinite !important;
   }
 }
 

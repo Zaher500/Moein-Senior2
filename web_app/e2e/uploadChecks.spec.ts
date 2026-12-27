@@ -135,7 +135,8 @@ for (const lang of ['ar', 'en'] as const) {
       await button(page, locales[lang].common.retry).click();
       answer = await server.next();
       answer(415, refusal('INVALID_FILE_TYPE'));
-      await expect(dialog.getByText(q.problems.content)).toContainText(q.create.anotherFile);
+      // One sentence that says it all, without "choose another one" after it.
+      await expect(dialog.getByText(q.problems.content, { exact: true })).toBeVisible();
       await expect(dialog.getByText(PDF.name)).toHaveCount(0);
       expect(control.quiz.state.created).toEqual([]);
       expect(page.url()).not.toContain(quizId(501));
@@ -163,4 +164,164 @@ test('en: a lecture window closed while its file is checked: the message says so
   await toast.getByRole('button', { name: m.lectures.upload.show }).click();
   await expect(page.getByRole('dialog').getByText(m.errors.fileUnsafe)).toBeVisible();
   server.close();
+});
+
+/** Every number the bar shows, every height the window has, and how long the check mark is there, from now on. */
+const watch = (page: Page) =>
+  page.evaluate(() => {
+    const seen = { percents: [] as number[], heights: [] as number[], marked: [] as number[], toastBeside: false };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const look = () => {
+      const dialog = document.querySelector<HTMLElement>('dialog[open]');
+      const percent = dialog?.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow');
+      if (percent && Number(percent) !== seen.percents.at(-1)) seen.percents.push(Number(percent));
+      if (dialog && dialog.offsetHeight !== seen.heights.at(-1)) seen.heights.push(dialog.offsetHeight);
+      if (dialog?.querySelector('.step-done')) {
+        seen.marked.push(performance.now());
+        seen.toastBeside ||= !!document.querySelector('[data-toast]');
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: { percents: number[]; heights: number[]; marked: number[]; toastBeside: boolean } }).seen);
+const travels = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSAnimation && a.animationName === 'bar-travel' && a.playState === 'running').length);
+const breathes = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSAnimation && a.animationName === 'bar-breathe' && a.playState === 'running').length);
+
+for (const width of [1440, 375]) {
+  for (const what of ['lecture', 'quiz'] as const) {
+    test(`ar, ${width}px, ${what}: the bar moves to the end, travels while it is checked, and makes way for the message without a jump`, async ({ page }) => {
+      const { api, server, m, q } = await setup(page, 'ar', width);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const courses = mockCourses(api, sampleCourses('ar'));
+      const course = courses.courses[0];
+      const state = mockLectures(api, courses, sampleLectures('ar', course.course_id));
+      const lecture = what === 'lecture';
+      if (!lecture) mockQuizzes(api, []);
+      await page.route(lecture ? '**/lectures/upload/' : '**/generate/file/', server.to);
+      await page.goto(lecture ? `/courses/${course.course_id}` : '/quizzes');
+      if (lecture) await button(page, m.lectures.upload.action).filter({ visible: true }).first().click();
+      else {
+        await button(page, q.page.first).click();
+        await page.getByRole('button', { name: new RegExp(`^${q.new.fileSource}`) }).click();
+      }
+      const dialog = page.getByRole('dialog');
+      const bar = dialog.getByRole('progressbar');
+      const texts = lecture ? { send: m.lectures.upload.submit, checking: m.lectures.upload.saving, off: m.errors.fileScanOff, no: m.errors.fileUnsafe } : { send: q.create.submit, checking: q.create.checking, off: q.problems.scanOff, no: q.problems.unsafe };
+      // A long name: the place for a file is higher with it than without.
+      await dialog.locator('input[type=file]').setInputFiles({ ...PDF, name: `${'ملخص الأسبوع الثالث '.repeat(4)}.pdf` });
+      await watch(page);
+      await button(page, texts.send).click();
+      let answer = await server.next();
+      await expect(dialog.getByText(texts.checking)).toBeVisible();
+      const { percents } = await seen(page);
+      expect(percents.filter((percent) => percent > 0 && percent < 100).length).toBeGreaterThan(4);
+      expect(percents).toEqual([...percents].sort((a, b) => a - b));
+      for (const attribute of ['aria-valuenow', 'aria-valuemin', 'aria-valuemax']) await expect(bar).not.toHaveAttribute(attribute, /.*/);
+      expect(await travels(page)).toBe(1);
+      await expect.poll(() => page.evaluate(() => document.querySelector('dialog[open]')!.getAnimations({ subtree: true }).some((a) => a instanceof CSSTransition))).toBe(false);
+      await watch(page); // the room above the buttons is open: from here on nothing moves
+      answer(503, refusal('ANTIVIRUS_UNAVAILABLE'));
+      await expect(dialog.getByText(texts.off)).toBeInViewport({ ratio: 1 });
+      await expect(bar).toHaveCount(0);
+      await button(page, m.common.retry).click();
+      answer = await server.next();
+      await expect(dialog.getByText(texts.checking)).toBeVisible();
+      answer(422, refusal('MALICIOUS_FILE'));
+      await expect(dialog.getByText(texts.no)).toBeInViewport({ ratio: 1 });
+      await expect(bar).toHaveCount(0);
+      expect((await seen(page)).heights).toHaveLength(1);
+      if (lecture) {
+        await dialog.locator('input[type=file]').setInputFiles({ ...PDF, name: 'جديد.pdf' });
+        await button(page, texts.send).click();
+        answer = await server.next();
+        const saved: MockLecture = { lecture_id: '30000000-0000-4000-8000-000000000950', course_id: course.course_id, lecture_name: 'جديد', summary_status: 'PROCESSING', created_at: new Date().toISOString() };
+        state.lectures.push(saved);
+        answer(201, { message: 'ok', lecture: saved });
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator('[data-toast]')).toContainText('جديد');
+        const { marked, toastBeside } = await seen(page);
+        expect(marked.at(-1)! - marked[0]).toBeGreaterThan(350);
+        expect(marked.at(-1)! - marked[0]).toBeLessThan(1500);
+        expect(toastBeside).toBe(false); // the message comes when the window goes
+      }
+      server.close();
+    });
+  }
+}
+
+test('reduced motion: nothing travels, and the bar still shows that it works', async ({ page }) => {
+  const { api, server, m } = await setup(page, 'ar', 1440); // reduced motion is on in every test here
+  const courses = mockCourses(api, sampleCourses('ar'));
+  mockLectures(api, courses, []);
+  await page.route('**/lectures/upload/', server.to);
+  await page.goto(`/courses/${courses.courses[0].course_id}`);
+  await button(page, m.lectures.upload.action).filter({ visible: true }).first().click();
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles(PDF);
+  await button(page, m.lectures.upload.submit).click();
+  const answer = await server.next();
+  await expect(page.getByText(m.lectures.upload.saving)).toBeVisible();
+  expect([await travels(page), await breathes(page)]).toEqual([0, 1]);
+  await expect(page.locator('.bar-travel')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-toast] .bar-rest')).toBeVisible();
+  expect([await travels(page), await breathes(page)]).toEqual([0, 1]);
+  answer(422, refusal('MALICIOUS_FILE'));
+  await expect(page.locator('[data-toast]')).toContainText(m.errors.fileUnsafe);
+  await expect(page.locator('[data-toast] [role=progressbar]')).toHaveCount(0);
+  server.close();
+});
+
+test('a quiz window closed while its file is checked: a message shows the same bar and brings the window back', async ({ page }) => {
+  const { api, server, q } = await setup(page, 'ar', 375);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  mockCourses(api, sampleCourses('ar'));
+  mockQuizzes(api, []);
+  await page.route('**/generate/file/', server.to);
+  await page.goto('/quizzes');
+  await button(page, q.page.first).click();
+  await page.getByRole('button', { name: new RegExp(`^${q.new.fileSource}`) }).click();
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles(PDF);
+  await button(page, q.create.submit).click();
+  const answer = await server.next();
+  await expect(page.getByText(q.create.checking)).toBeVisible();
+  await page.keyboard.press('Escape');
+  const toast = page.locator('[data-toast]');
+  await expect(toast).toContainText(q.create.checkingToast);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await travels(page)).toBe(1);
+  await toast.getByRole('button', { name: q.watch.show }).click();
+  await expect(page.getByRole('dialog').getByText(q.create.checking)).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  answer(422, refusal('MALICIOUS_FILE'));
+  await expect(page.getByRole('dialog').getByText(q.problems.unsafe)).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  server.close();
+});
+
+test('a quiz from a file, made: a check mark until the window has gone, never the button again', async ({ page }) => {
+  const { api, q } = await setup(page, 'ar', 1440);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  mockCourses(api, sampleCourses('ar'));
+  mockQuizzes(api, []);
+  await page.goto('/quizzes');
+  await button(page, q.page.first).click();
+  await page.getByRole('button', { name: new RegExp(`^${q.new.fileSource}`) }).click();
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles(PDF);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { steps: string[] }).steps = seen;
+    const look = () => {
+      const dialog = document.querySelector('dialog');
+      const has = (what: string) => !!dialog?.querySelector(what);
+      const now = !dialog ? 'gone' : has('.step-done') ? (has('[type=submit]') ? 'done and button' : 'done') : has('[type=submit]') ? 'button' : 'bar';
+      if (now !== seen.at(-1)) seen.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await button(page, q.create.submit).click();
+  await expect(page).toHaveURL(new RegExp(quizId(501)));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { steps: string[] }).steps)).toEqual(['button', 'bar', 'done', 'gone']);
 });

@@ -12,7 +12,9 @@ import { Button } from '../../shared/ui/Button';
 import { Checkbox } from '../../shared/ui/Checkbox';
 import { FileDrop } from '../../shared/ui/FileDrop';
 import { TextField } from '../../shared/ui/TextField';
+import { Icon } from '../../shared/ui/Icon';
 import { useToast } from '../../shared/ui/Toast';
+import { Leaving, showUploadToast, useLeaving } from '../../shared/ui/UploadStatus';
 import { useCurrentUser } from '../auth/guards';
 import type { QuizChoices, QuizMode } from './api';
 import { createQuiz, fileProgress, runningCreation, type CreateOutcome, type CreateProblem } from './create';
@@ -20,7 +22,7 @@ import { showPreparing } from './preparing';
 import type { FromState } from './QuizFrame';
 import { ACCEPT, MAX_FILE_MB, refusedType, typeNames, type lectureReason } from './fileTypes';
 import { SendingFile } from './SendingFile';
-import { isFinal, type ProblemKey } from './problems';
+import { isFinal, saysWayOn, type ProblemKey } from './problems';
 import { useProblemText } from './useProblemText';
 
 export interface QuizLecture {
@@ -62,6 +64,8 @@ const MODES: QuizMode[] = ['mixed', 'mcq', 'true_false'];
 const openForms = new Set<string>();
 /** Creations whose end was told: every form that was closed meanwhile hears of it, one of them says so. */
 const told = new WeakSet<CreateOutcome>();
+/** The toast that shows the file of a form that was closed. */
+let hideToast = () => {};
 
 type FileError = 'fileMissing' | 'oneFile' | ProblemKey;
 function checkFile(file: File): ProblemKey | null {
@@ -121,12 +125,20 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
   }, [picked, about]);
   const mounted = useRef(false);
 
+  const followInToast = useEffectEvent(() => {
+    const sending = fromFile && fileProgress.get();
+    if (!sending) return;
+    const again: QuizFormStart = { initial: { kind: 'file', count, mode } };
+    hideToast = showUploadToast(toast, sending, { sending: t('quiz.create.sendingToast'), checking: t('quiz.create.checkingToast') }, { label: t('quiz.watch.show'), onClick: () => void navigate('/quizzes', { state: { createQuiz: again } }) });
+  });
   useEffect(() => {
     mounted.current = true;
     openForms.add(targetId);
+    if (targetId === 'file') hideToast();
     return () => {
       mounted.current = false;
       openForms.delete(targetId);
+      followInToast();
     };
   }, [targetId]);
   useEffect(() => {
@@ -145,17 +157,22 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
     setFile(null);
     setFileError(reason);
   };
+  // The check mark stays while the window closes.
+  const [sent, setSent] = useState(upload);
+  if (upload && upload !== sent) setSent(upload);
+  const line = useLeaving(creating && fromFile ? (upload ?? (sent?.get().stage === 'done' ? sent : null)) : null);
   const finish = (outcome: CreateOutcome) => {
+    if (fromFile) hideToast();
     void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.lists() });
     if ('quizId' in outcome) forgetKept(kept);
     if (!mounted.current && openForms.has(targetId)) return; // opened again: that one tells
     if (told.has(outcome)) return;
     told.add(outcome);
     if (mounted.current) {
-      setCreating(false);
       if ('problem' in outcome) {
+        setCreating(false);
         const { problem } = outcome;
-        if (fromFile && isFinal(problem)) return refuseFile(problem as ProblemKey);
+        if (fromFile && isFinal(problem)) setFile(null);
         return setProblem(problem === 'cancelled' ? null : problem);
       }
       onClose();
@@ -163,6 +180,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
       return void navigate(`/quizzes/${outcome.quizId}`, { state: fromList });
     }
     if ('problem' in outcome) {
+      if (isFinal(outcome.problem)) forgetKept(`${kept}file`); // not there when the form is opened again
       if (outcome.problem !== 'cancelled') toast.show({ tone: 'error', message: problemText(outcome.problem, target.kind) });
     } else toast.show({ message: t('quiz.create.started'), action: { label: t('quiz.watch.show'), icon: 'quiz', onClick: () => void navigate(`/quizzes/${outcome.quizId}`) } });
   };
@@ -173,7 +191,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
   const submit = async () => {
     if (creating) return;
     const text = topic.trim().replace(/\s+/g, ' ');
-    if (fromFile && !file) return setFileError(fileError ?? 'fileMissing');
+    if (fromFile && !file) return problem ? undefined : setFileError(fileError ?? 'fileMissing');
     if (exam ? !chosen.size : !fromFile && about === 'topic' && !text) {
       setMissing(true);
       topicField.current?.focus();
@@ -196,6 +214,8 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
     setMissing(false);
     setChosen(new Set(ids));
   };
+  /** Some reasons say themselves what to do. */
+  const withWayOn = (reason: ProblemKey) => `${problemText(reason, 'file')}${saysWayOn(reason) ? '' : ` ${t('quiz.create.anotherFile')}`}`;
   const allChosen = chosen.size === usable.length;
   const topicInput = (
     <TextField
@@ -264,7 +284,7 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
                 setFileError(null);
               }}
               onSeveral={() => setFileError('oneFile')}
-              error={fileError && (fileError === 'fileMissing' || fileError === 'oneFile' ? t(`quiz.create.${fileError}`) : `${problemText(fileError, 'file')} ${t('quiz.create.anotherFile')}`)}
+              error={fileError && (fileError === 'fileMissing' || fileError === 'oneFile' ? t(`quiz.create.${fileError}`) : withWayOn(fileError))}
               disabled={creating}
             />
           ) : given ? (
@@ -348,17 +368,33 @@ export function CreateQuizForm({ target, initial, replaces, topic: given, back, 
         </fieldset>
         {/* Always in sight: a small window scrolls the choices behind it. */}
         <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col gap-2 border-t border-outline-variant bg-surface px-6 pt-4 pb-2">
-          {problem && <Banner tone="error">{problemText(problem, target.kind)}</Banner>}
-          {creating && fromFile && upload ? (
-            <SendingFile progress={upload} />
-          ) : (
-            <Button type="submit" fullWidth loading={creating} className="min-h-12">
-              {t(problem && !isFinal(problem) ? 'common.retry' : 'quiz.create.submit')}
-            </Button>
-          )}
-          <p role="status" className="min-h-5 text-center text-body-sm text-on-surface-variant">
-            {slow ? t(fromFile ? 'quiz.create.slowFile' : 'quiz.create.slow') : ''}
-          </p>
+          {problem && !fromFile && <Banner tone="error">{problemText(problem, target.kind)}</Banner>}
+          {/* The bar fades away where it was, and the button is back in the same place. */}
+          <div className="grid *:col-start-1 *:row-start-1">
+            {line.shown && (
+              <Leaving leaving={line.leaving}>
+                <SendingFile progress={line.shown} />
+              </Leaving>
+            )}
+            {(!line.shown || line.leaving) && (
+              <Button type="submit" fullWidth loading={creating} className={cn('min-h-12', line.leaving && 'content-enter-after')}>
+                {t(problem && !isFinal(problem) ? 'common.retry' : 'quiz.create.submit')}
+              </Button>
+            )}
+          </div>
+          {/* Room for two lines, so a message about the file moves nothing. */}
+          <div className={cn('flex justify-center text-center text-body-sm', fromFile ? 'min-h-10' : 'min-h-5')}>
+            {problem && fromFile ? (
+              <p role="alert" className="content-enter flex items-start gap-1.5 text-start text-error">
+                <Icon name="error" size={18} className="mt-px" />
+                <span>{isFinal(problem) ? withWayOn(problem as ProblemKey) : problemText(problem, 'file')}</span>
+              </p>
+            ) : (
+              <p role="status" className="text-on-surface-variant">
+                {slow ? t(fromFile ? 'quiz.create.slowFile' : 'quiz.create.slow') : ''}
+              </p>
+            )}
+          </div>
         </div>
       </form>
     </>

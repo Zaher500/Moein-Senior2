@@ -4,7 +4,7 @@ import { uploadRefusal, type ApiError, type UploadRefusal } from '../../shared/a
 // uploaded file, for viruses too) with `reason`. Each becomes one of our own short texts (quiz.problems.*);
 // an unknown one gets the general text. What they say themselves is never shown.
 
-export type ProblemKey = 'generation' | 'timedOut' | 'noText' | 'unreadable' | 'fileType' | 'oldFile' | 'fileSize' | 'emptyFile' | 'lectureFile' | 'busy' | 'broken' | 'content' | 'refused' | 'unsafe' | 'scanSlow' | 'scanOff' | 'failed';
+export type ProblemKey = 'generation' | 'timedOut' | 'noText' | 'unreadable' | 'fileType' | 'oldWord' | 'oldSlides' | 'fileSize' | 'emptyFile' | 'lectureFile' | 'busy' | 'broken' | 'content' | 'refused' | 'unsafe' | 'scanSlow' | 'scanOff' | 'failed';
 
 /** Quiz_Generator_service/quiz/services/generation_errors.py */
 const SERVICE: Record<string, ProblemKey> = {
@@ -24,6 +24,8 @@ const known = (table: Record<string, ProblemKey>, code: unknown) => (typeof code
 /** The reason of a FAILED quiz. */
 export const failureOf = (code: string | null | undefined): ProblemKey => known(SERVICE, code) ?? 'generation';
 
+/** Its text says what to do with the file; to the others "choose another one" is added. */
+export const saysWayOn = (problem: ProblemKey) => ['oldWord', 'oldSlides', 'broken', 'content'].includes(problem);
 /** Trying the same again can't help. */
 export const isFinal = (problem: string) => ['noText', 'unreadable', 'fileType', 'fileSize', 'emptyFile', 'broken', 'content', 'refused', 'unsafe'].includes(problem);
 

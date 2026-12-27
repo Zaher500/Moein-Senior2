@@ -1,7 +1,7 @@
 import { cn } from '../lib/cn';
 
 interface ProgressBarProps {
-  /** 0–100. Leave undefined when the amount is unknown (the bar then pulses). */
+  /** 0–100. Leave undefined when the amount is unknown (something then travels along the bar). */
   value?: number;
   /** Accessible name, e.g. "Uploading lecture.pdf". */
   label: string;
@@ -11,23 +11,23 @@ interface ProgressBarProps {
 /** Thin progress bar. It fills from the inline start, so from the right in Arabic. */
 export function ProgressBar({ value, label, className }: ProgressBarProps) {
   const known = value !== undefined && Number.isFinite(value);
-  const percent = known ? Math.min(100, Math.max(0, Math.round(value))) : undefined;
+  const percent = known ? Math.min(100, Math.max(0, value)) : undefined;
   return (
     <div
       role="progressbar"
       aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className={cn('h-2 w-full overflow-hidden rounded-full bg-surface-container-high', className)}
+      // Without a value it has no range either: "busy", not "0 of 100".
+      {...(percent !== undefined && { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(percent) })}
+      className={cn('relative h-2 w-full overflow-hidden rounded-full bg-surface-container-high', className)}
     >
-      <div
-        className={cn(
-          'h-full rounded-full bg-primary',
-          known ? 'transition-[width] duration-(--motion-state) ease-state' : 'w-full animate-pulse opacity-60',
-        )}
-        style={known ? { width: `${percent}%` } : undefined}
-      />
+      {percent !== undefined ? (
+        <div className="h-full rounded-full bg-primary transition-[width] duration-(--motion-state) ease-state" style={{ width: `${percent}%` }} />
+      ) : (
+        <>
+          <div className="bar-rest h-full bg-primary" />
+          <div className="bar-travel absolute inset-y-0 start-0 w-2/5 rounded-full bg-primary" />
+        </>
+      )}
     </div>
   );
 }

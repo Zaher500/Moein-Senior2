@@ -119,7 +119,7 @@ test('several lectures: the chosen ones are sent, and never fewer questions than
   // Seven can be used; the old Word file says why it can't.
   await expect(form(page).getByText('7 of 7 selected')).toBeVisible();
   await expect(form(page).getByRole('checkbox', { name: s.lectures[2].lecture_name, exact: true })).toBeDisabled();
-  await expect(form(page).getByText(s.t.create.reasons.oldFile)).toBeVisible();
+  await expect(form(page).getByText(s.t.create.reasons.oldWord)).toBeVisible();
   await expect(form(page).getByRole('radio', { name: '5', exact: true })).toBeDisabled();
   await button(page, s.t.create.none).click();
   await button(page, s.t.create.submit).click();
@@ -153,7 +153,7 @@ test('more than ten lectures: none is chosen for the student, and the eleventh c
 test('an old Word file: no quiz button, one short reason', async ({ page }) => {
   const s = await setup(page, 'ar', { third: 'doc' });
   await page.goto(lectureUrl(s.lectures[2]));
-  await expect(page.getByText(s.m.lecture.quiz.oldFile)).toBeVisible();
+  await expect(page.getByText(s.m.lecture.quiz.oldWord)).toBeVisible();
   await expect(button(page, s.m.lecture.quiz.action)).toHaveCount(0);
 });
 
@@ -210,7 +210,7 @@ test('the same with several lectures: that quiz is opened too', async ({ page })
 
 test('closed while it is being created, and opened again: the same one goes on', async ({ page }) => {
   const s = await setup(page, 'en');
-  s.control.createDelayMs = 1500;
+  s.control.createDelayMs = 2500;
   await openForm(page, s);
   await button(page, s.t.create.submit).click();
   await page.keyboard.press('Escape');

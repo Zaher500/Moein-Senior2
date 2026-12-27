@@ -139,9 +139,9 @@ for (const lang of ['ar', 'en'] as const) {
       await page.getByRole('button', { name: new RegExp(`^${s.t.new.fileSource}.*PowerPoint`) }).click();
       const input = page.locator('input[type=file]');
       await input.setInputFiles({ ...pdf, name: 'old.ppt' });
-      await expect(page.getByText(s.t.problems.oldFile)).toBeVisible();
+      await expect(page.getByText(s.m.errors.oldSlides)).toBeVisible();
       await input.setInputFiles({ ...pdf, name: 'slides.pptx' });
-      await expect(page.getByText(s.t.problems.oldFile)).toHaveCount(0);
+      await expect(page.getByText(s.m.errors.oldSlides)).toHaveCount(0);
       await button(page, s.t.create.submit).click();
       await expect(page).toHaveURL(new RegExp(quizId(501)));
       expect(s.state.created).toEqual([['file', expect.objectContaining({ title: 'slides' })]]);

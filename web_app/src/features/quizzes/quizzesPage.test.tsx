@@ -136,7 +136,7 @@ describe('a new quiz from here', () => {
     await user.click(await screen.findByRole('button', { name: t('quiz.page.first') }));
     await user.click(await screen.findByRole('button', { name: new RegExp(t('quiz.new.lectureSource')) }));
     expect(await screen.findByRole('button', { name: /Week 4/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Week 4/ })).toHaveTextContent(t('quiz.create.reasons.oldFile'));
+    expect(screen.getByRole('button', { name: /Week 4/ })).toHaveTextContent(t('quiz.create.reasons.oldWord'));
     expect(screen.getByRole('button', { name: /Week 5/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Week 5/ })).toHaveTextContent(t('quiz.create.reasons.fileType', { types: 'PDF, Word, or PowerPoint' }));
     await user.click(screen.getByRole('button', { name: /Week 3/ }));
@@ -179,7 +179,9 @@ describe('a new quiz from here', () => {
       const refused = (reason: string) => expect(screen.getByText(`${reason} ${t('quiz.create.anotherFile')}`)).toBeInTheDocument();
       refused(t('quiz.problems.fileType', { types: 'PDF, Word, or PowerPoint' }));
       await user.upload(input, pdf('Old.doc'));
-      refused(t('quiz.problems.oldFile'));
+      expect(screen.getByText(t('errors.oldWord'))).toBeInTheDocument(); // it says what to do itself
+      await user.upload(input, pdf('Old.PPT'));
+      expect(screen.getByText(t('errors.oldSlides'))).toBeInTheDocument();
       await user.upload(input, pdf('Empty.pdf', ''));
       refused(t('quiz.problems.emptyFile'));
       const large = pdf('Large.pdf');

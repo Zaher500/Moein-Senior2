@@ -151,7 +151,7 @@
         "broken": "“{{name}}” didn’t arrive properly.",
         "empty": "“{{name}}” is empty.",
         "size": "“{{name}}” is larger than 15 MB.",
-        "content": "The content of “{{name}}” doesn’t match its type. Open it on your device and save it again.",
+        "content": "The content of “{{name}}” doesn’t match its type. Save it again on your device, or choose another file.",
         "unsafe": "We didn’t accept “{{name}}” because it may be harmful.",
         "refused": "We couldn’t accept “{{name}}”.",
         "scanSlow": "Checking “{{name}}” took too long.",
