@@ -1,10 +1,18 @@
 import os
-import requests
+from email.message import Message
 from io import BytesIO
+
+import requests
+from django.conf import settings
+
+from .generation_errors import CourseUnavailableError
 
 
 def fetch_lecture_file(request, lecture_id):
-    course_service_url = os.getenv('COURSE_SERVICE_URL', 'http://localhost:8002')
+    course_service_url = os.getenv(
+        'COURSE_SERVICE_URL',
+        'http://localhost:8002'
+    )
     url = f"{course_service_url}/api/lectures/{lecture_id}/file/"
 
     headers = {}
@@ -19,14 +27,38 @@ def fetch_lecture_file(request, lecture_id):
         headers['X-Student-ID'] = student_id
 
     try:
-        response = requests.get(url, headers=headers, stream=True)
+        response = requests.get(
+            url,
+            headers=headers,
+            stream=True,
+            timeout=(
+                settings.QUIZ_COURSE_CONNECT_TIMEOUT,
+                settings.QUIZ_COURSE_READ_TIMEOUT,
+            ),
+        )
         response.raise_for_status()
 
-        content_disposition = response.headers.get('content-disposition', '')
-        filename = f"lecture_{lecture_id}.pdf"
+        disposition = Message()
+        disposition["Content-Disposition"] = (
+            response.headers.get("content-disposition", "")
+        )
 
-        if "filename=" in content_disposition:
-            filename = content_disposition.split("filename=")[1].strip('"\' ')
+        filename = disposition.get_filename()
+
+        if not filename:
+            content_type = response.headers.get(
+                "content-type", ""
+            ).split(";", 1)[0].strip().lower()
+
+            extensions = {
+                "application/pdf": ".pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+                "application/msword": ".doc",
+            }
+
+            extension = extensions.get(content_type, ".pdf")
+            filename = f"lecture_{lecture_id}{extension}"
 
         file_obj = BytesIO(response.content)
         file_obj.name = filename
@@ -34,7 +66,9 @@ def fetch_lecture_file(request, lecture_id):
         return file_obj, filename
 
     except requests.RequestException as e:
-        raise Exception(f"Failed to fetch lecture file from Course Service: {str(e)}")
+        raise CourseUnavailableError(
+            "Failed to fetch lecture file from Course Service"
+        ) from e
 
 
 def fetch_course_lectures(request, course_id):
@@ -69,7 +103,7 @@ def fetch_course_lectures(request, course_id):
         data = response.json()
 
     except requests.RequestException as e:
-        raise RuntimeError(
+        raise CourseUnavailableError(
             "Failed to fetch course lectures from Course Service"
         ) from e
 

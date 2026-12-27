@@ -12,6 +12,8 @@ class GatewaySecretMiddleware:
         if request.path in (
             "/api/internal/admin/authorize/",
             "/api/internal/token/validate/",          #admin
+            "/api/internal/student-upload-audit-logs/",
+
         ):
             return self.get_response(request)
 
