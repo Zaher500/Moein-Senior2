@@ -7,6 +7,10 @@ from .in_memory_store import notifications_store
 from .serializers import SendOTPSerializer
 from .utils import send_email_otp
 
+from .models import FailedOTP
+from .auth_utils import require_main_admin
+from .serializers import FailedOTPSerializer
+
 class SendOTPEmailAPIView(APIView):
     authentication_classes = []
     permission_classes = []
@@ -80,3 +84,23 @@ class MarkNotificationReadAPIView(APIView):
                 break
 
         return Response({"message": "Notification marked as read"})
+
+
+class FailedOTPListAPIView(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        denied_response = require_main_admin(request)
+
+        if denied_response is not None:
+            return denied_response
+
+        records = FailedOTP.objects.all()[:50]
+
+        serializer = FailedOTPSerializer(records, many=True)
+
+        return Response(
+            serializer.data,
+            headers={"Cache-Control": "no-store"},
+        )
