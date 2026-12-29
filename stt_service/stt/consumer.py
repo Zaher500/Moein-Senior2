@@ -5,12 +5,15 @@ import time
 import pika
 from django.conf import settings
 from faster_whisper import WhisperModel
-
+from functools import partial
+from concurrent.futures import ThreadPoolExecutor
 from stt.mongo_store import (
     update_job_status,
     save_job_result,
     mark_job_failed,
     update_summary_status,
+    get_job_by_id,
+   
 )
 
 from stt.summary_producer import send_summary_job_to_queue
@@ -215,6 +218,225 @@ def safe_send_notification(
 
 
 # ==============================
+# Queue summarization
+# ==============================
+
+def queue_summary_if_needed(job_id, student_id):
+    job = get_job_by_id(job_id, student_id)
+
+    if not job or job.get("deletion_pending"):
+        return
+
+    if job.get("status") != "completed":
+        raise RuntimeError(
+            f"Transcript is not completed: {job_id}"
+        )
+
+    summary_status = job.get(
+        "summary_status",
+        "not_started",
+    )
+
+    if summary_status not in ("not_started", "queued"):
+        return
+
+    if not update_summary_status(job_id, "queued"):
+     return
+
+    send_summary_job_to_queue(job_id)
+
+    print(f"Summary job queued for: {job_id}")
+
+
+# ==============================
+# Process STT job
+# ==============================
+
+def process_stt_message(body):
+
+    try:
+        message = json.loads(body)
+
+        job_id = message["job_id"]
+        student_id = message["student_id"]
+
+        if not job_id or not student_id:
+            raise ValueError("Missing job identity")
+
+    except (ValueError, KeyError, TypeError) as e:
+        print(f"Invalid message: {e}")
+        return "reject"
+
+    job = get_job_by_id(job_id, student_id)
+
+    if not job:
+        print(f"Job not found: {job_id}")
+        return "reject"
+    
+    if job.get("deletion_pending"):
+        print(f"Job marked for deletion: {job_id}")
+        return "ack"
+
+    user_id = job.get("user_id")
+
+    # Skip completed transcription
+    if job.get("status") == "completed":
+
+        print(f"Job already completed: {job_id}")
+
+        queue_summary_if_needed(
+            job_id,
+            student_id,
+        )
+
+        return "ack"
+
+    if not update_job_status(job_id, "processing"):
+
+        current_job = get_job_by_id(job_id, student_id)
+
+        if not current_job or current_job.get("deletion_pending"):
+
+            print(f"Job deleted or marked for deletion: {job_id}")
+
+            return "ack"
+
+        if current_job.get("status") == "completed":
+
+            queue_summary_if_needed(job_id, student_id)
+
+            return "ack"
+
+        raise RuntimeError(
+            f"Could not update job status: {job_id}"
+        )
+
+    if user_id:
+        safe_send_notification(
+            user_id,
+            "the audio is processing",
+            "transcribe",
+        )
+
+    # Process audio
+    try:
+        local_file_path = job["local_file_path"]
+
+        if not os.path.exists(local_file_path):
+            raise FileNotFoundError(
+                f"Audio file not found: {local_file_path}"
+            )
+
+        result = process_audio_job(
+            local_file_path
+        )
+
+        raw_transcript = result["raw_transcript"]
+        cleaned_transcript = result["cleaned_transcript"]
+
+    except Exception as e:
+
+        mark_job_failed(
+            job_id,
+            str(e),
+        )
+
+        if user_id:
+            safe_send_notification(
+                user_id,
+                "the audio failed to process",
+                "transcribe",
+            )
+
+        print(f"Processing error: {e}")
+
+        return "reject"
+
+    # Save result
+    save_job_result(
+        job_id=job_id,
+        raw_transcript=raw_transcript,
+        cleaned_transcript=cleaned_transcript,
+    )
+
+    if user_id:
+        safe_send_notification(
+            user_id,
+            "the audio is completed",
+            "transcribe",
+        )
+
+    # Queue summary
+    queue_summary_if_needed(
+        job_id,
+        student_id,
+    )
+
+    print(f"DONE Job: {job_id}")
+
+    return "ack"
+
+
+# ==============================
+# ACK / NACK
+# ==============================
+
+def finish_delivery(channel, delivery_tag, result):
+
+    if not channel.is_open:
+        return
+
+    if result == "ack":
+
+        channel.basic_ack(
+            delivery_tag=delivery_tag
+        )
+
+    else:
+
+        channel.basic_nack(
+            delivery_tag=delivery_tag,
+            requeue=(result == "retry"),
+        )
+
+
+# ==============================
+# Worker thread
+# ==============================
+
+def process_in_worker(
+    connection,
+    channel,
+    delivery_tag,
+    body,
+):
+
+    try:
+        result = process_stt_message(body)
+
+    except Exception as e:
+        print(f"Worker error: {e}")
+        result = "retry"
+        time.sleep(5)
+
+    try:
+        connection.add_callback_threadsafe(
+            partial(
+                finish_delivery,
+                channel,
+                delivery_tag,
+                result,
+            )
+        )
+
+    except pika.exceptions.ConnectionWrongStateError:
+        print(
+            "RabbitMQ connection closed. "
+            "Message may be redelivered."
+        )
+
+
+# ==============================
 # RabbitMQ callback
 # ==============================
 
@@ -223,175 +445,18 @@ def callback(
     method,
     properties,
     body,
+    *,
+    connection,
+    executor,
 ):
 
-    job_id = None
-    user_id = None
-
-    try:
-
-        message = json.loads(body)
-
-        job_id = message["job_id"]
-
-        local_file_path = (
-            message["local_file_path"]
-        )
-
-        original_file_name = message.get(
-            "original_file_name",
-            "unknown",
-        )
-
-        user_id = message.get("user_id")
-
-        # ----------------------------------
-        # Mark processing
-        # ----------------------------------
-
-        update_job_status(
-            job_id,
-            "processing",
-        )
-
-        if user_id:
-
-            safe_send_notification(
-                user_id,
-                "the audio is processing",
-                "transcribe",
-            )
-
-        print("==========================================")
-        print("Received job from RabbitMQ")
-        print(f"Job ID: {job_id}")
-        print(
-            f"Original file name: "
-            f"{original_file_name}"
-        )
-        print(
-            f"Local file path: "
-            f"{local_file_path}"
-        )
-        print("==========================================")
-
-        # ----------------------------------
-        # Check audio
-        # ----------------------------------
-
-        if not os.path.exists(
-            local_file_path
-        ):
-
-            raise FileNotFoundError(
-                f"Audio file not found: "
-                f"{local_file_path}"
-            )
-
-        # ----------------------------------
-        # Process
-        # ----------------------------------
-
-        result = process_audio_job(
-            local_file_path
-        )
-
-        raw_transcript = (
-            result["raw_transcript"]
-        )
-
-        cleaned_transcript = (
-            result["cleaned_transcript"]
-        )
-
-        # ----------------------------------
-        # Save MongoDB
-        # ----------------------------------
-
-        save_job_result(
-            job_id=job_id,
-            raw_transcript=raw_transcript,
-            cleaned_transcript=cleaned_transcript,
-        )
-
-
-        # ----------------------------------
-        # Queue summarization job
-        # ----------------------------------
-
-        try:
-
-            update_summary_status(
-                job_id,
-                "queued",
-            )
-
-            send_summary_job_to_queue(
-                job_id
-            )
-
-            print(
-                f"Summary job queued for: {job_id}"
-            )
-
-        except Exception as summary_error:
-
-            print(
-                f"Failed to queue summary job "
-                f"for {job_id}: {summary_error}"
-            )
-
-            update_summary_status(
-                job_id,
-                "failed",
-                str(summary_error),
-            )
-
-        # ----------------------------------
-        # Notification
-        # ----------------------------------
-
-        if user_id:
-
-            safe_send_notification(
-                user_id,
-                "the audio is completed",
-                "transcribe",
-            )
-
-        print("==========================================")
-        print(f"DONE Job: {job_id}")
-        print("==========================================")
-
-        ch.basic_ack(
-            delivery_tag=method.delivery_tag
-        )
-
-    except Exception as e:
-
-        if job_id:
-
-            mark_job_failed(
-                job_id,
-                str(e),
-            )
-
-        if user_id:
-
-            safe_send_notification(
-                user_id,
-                "the audio failed to process",
-                "transcribe",
-            )
-
-        print("==========================================")
-        print(f"ERROR: {str(e)}")
-        print("==========================================")
-
-        ch.basic_nack(
-            delivery_tag=method.delivery_tag,
-            requeue=False,
-        )
+    executor.submit(
+        process_in_worker,
+        connection,
+        ch,
+        method.delivery_tag,
+        body,
+    )
 
 
 # ==============================
@@ -402,19 +467,13 @@ def start_consumer():
 
     while True:
 
+        connection = None
+
         try:
-
-            rabbitmq_host = (
-                settings.RABBITMQ_HOST
-            )
-
-            rabbitmq_queue = (
-                settings.RABBITMQ_QUEUE
-            )
 
             connection = pika.BlockingConnection(
                 pika.ConnectionParameters(
-                    host=rabbitmq_host,
+                    host=settings.RABBITMQ_HOST,
                     heartbeat=600,
                     blocked_connection_timeout=300,
                 )
@@ -423,44 +482,54 @@ def start_consumer():
             channel = connection.channel()
 
             channel.queue_declare(
-                queue=rabbitmq_queue,
+                queue=settings.RABBITMQ_QUEUE,
                 durable=True,
             )
 
-            # GPU عليه job واحد بنفس الوقت
             channel.basic_qos(
                 prefetch_count=1
             )
 
-            channel.basic_consume(
-                queue=rabbitmq_queue,
-                on_message_callback=callback,
-                auto_ack=False,
-            )
+            with ThreadPoolExecutor(
+                max_workers=1
+            ) as executor:
 
-            print("Waiting for STT jobs...")
+                channel.basic_consume(
+                    queue=settings.RABBITMQ_QUEUE,
+                    on_message_callback=partial(
+                        callback,
+                        connection=connection,
+                        executor=executor,
+                    ),
+                    auto_ack=False,
+                )
 
-            channel.start_consuming()
+                print("Waiting for STT jobs...")
 
-        except AttributeError as e:
+                channel.start_consuming()
 
-            print(
-                f"Settings error: {e}"
-            )
+        except KeyboardInterrupt:
 
-            break
+            print("Consumer stopped")
+            return
 
         except Exception as e:
 
-            print(
-                f"RabbitMQ / runtime error: {e}"
-            )
+            print(f"RabbitMQ / runtime error: {e}")
 
-            print(
-                "Reconnecting in 5 seconds..."
-            )
+        finally:
 
-            time.sleep(5)
+            if connection and connection.is_open:
+
+                try:
+                    connection.close()
+
+                except Exception as e:
+                    print(f"Connection close error: {e}")
+
+        print("Reconnecting in 5 seconds...")
+
+        time.sleep(5)
 
 
 if __name__ == "__main__":
