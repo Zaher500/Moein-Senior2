@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <!-- No-flash: apply saved theme/language before first paint. Keep in sync with src/theme/preferences.ts.
-         Also adds the Arabic font preloads (file names filled in at build time by vite.config.ts). -->
+         Also starts loading the Arabic fonts and the first page's code (file names filled in at build time by vite.config.ts). -->
     <script id="moein-prefs-boot">
       (function () {
         var d = document.documentElement;
@@ -27,6 +27,18 @@
             link.crossOrigin = 'anonymous';
             link.href = fonts[i];
             document.head.appendChild(link);
+          }
+          // Logged in: load the code of the page that opens now, not only after the entry file has asked for it.
+          var pages = /*page-code-preloads*/ [];
+          for (var j = 0; localStorage.getItem('moein.session') && j < pages.length; j++) {
+            if (location.pathname.indexOf(pages[j].path) !== 0) continue;
+            pages[j].files.forEach(function (file) {
+              var code = document.createElement('link');
+              code.rel = 'modulepreload';
+              code.href = file;
+              document.head.appendChild(code);
+            });
+            break;
           }
         } catch (e) {
           /* keep the defaults on <html> */

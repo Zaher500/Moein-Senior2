@@ -84,6 +84,52 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+// The first page's code, for students who are logged in. Without this the browser finds it only after the
+// entry file has loaded and run: one more wait on a slow connection (README, "Page code preload").
+// The first path that matches wins; the shell is the frame of every page.
+const PAGE_CODE = [
+  { path: '/courses', chunks: ['shell', 'coursesChunk'] },
+  { path: '/assistant', chunks: ['shell', 'assistantChunk'] },
+  { path: '/quizzes', chunks: ['shell', 'quizzesChunk'] },
+  { path: '/progress', chunks: ['shell', 'progressChunk'] },
+  { path: '/study-plans/new', chunks: ['shell', 'newPlanChunk'] },
+  { path: '/study-plans', chunks: ['shell', 'plansChunk'] },
+  { path: '/', chunks: ['shell'] },
+];
+const PAGE_CODE_PLACEHOLDER = '/*page-code-preloads*/ []';
+
+function pageCodePreload(): Plugin {
+  let base = '/';
+  return {
+    name: 'moein-page-code-preload',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const built = Object.values(ctx.bundle ?? {}).filter((file) => file.type === 'chunk');
+        /** A chunk's file and the files it imports, without the entry file: the page has that already. */
+        const filesOf = (fileName: string): string[] => {
+          const chunk = built.find((file) => file.fileName === fileName);
+          return !chunk || chunk.isEntry ? [] : [fileName, ...chunk.imports.flatMap(filesOf)];
+        };
+        const pages = PAGE_CODE.map(({ path, chunks }) => {
+          const files = chunks.flatMap((name) => {
+            const chunk = built.find((file) => file.name === name);
+            if (!chunk) throw new Error(`page-code-preload: no built chunk is called ${name}`);
+            return filesOf(chunk.fileName);
+          });
+          return { path, files: [...new Set(files)].map((file) => base + file) };
+        });
+        if (!html.includes(PAGE_CODE_PLACEHOLDER)) throw new Error('page-code-preload: placeholder missing from index.html');
+        return html.replace(PAGE_CODE_PLACEHOLDER, JSON.stringify(pages));
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // '' prefix: also read non-VITE_ vars. GATEWAY_PROXY_TARGET is dev/preview-only and never reaches the bundle.
   const env = loadEnv(mode, process.cwd(), '');
@@ -94,7 +140,7 @@ export default defineConfig(({ mode }) => {
   );
 
   return {
-    plugins: [react(), tailwindcss(), arabicFontPreload(), pdfjsAssets()],
+    plugins: [react(), tailwindcss(), arabicFontPreload(), pageCodePreload(), pdfjsAssets()],
     // Only index.html is an entry: keeps design-reference/*.html out of the dep scan and build.
     // Every browser this app runs in knows <link rel=modulepreload>; without it, code still loads.
     build: { modulePreload: { polyfill: false } },

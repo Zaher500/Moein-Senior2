@@ -229,6 +229,31 @@ test.describe('Arabic font preload', () => {
   }
 });
 
+test.describe('Page code preload', () => {
+  for (const path of ['/', '/courses', '/assistant', '/quizzes', '/progress', '/study-plans', '/study-plans/new']) {
+    test(`${path}: its code is asked for before the entry file runs, all of it, and only once`, async ({ page }) => {
+      await page.route(/\/api\/(?!me\/)/, (route) => route.fulfill({ status: 503, json: {} })); // the data does not matter here
+      await prepare(page, { token: makeToken(STUDENT.username) });
+      // Without the entry file, only the script in index.html has run.
+      const entry = /\/assets\/index-.*\.js$/;
+      await page.route(entry, (route) => route.abort());
+      await page.goto(path);
+      const preloads = await page.locator('link[rel="modulepreload"]').evaluateAll((links) => links.map((link) => new URL((link as HTMLLinkElement).href).pathname));
+      await page.unroute(entry);
+
+      const requests: string[] = [];
+      page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+      await page.reload();
+      await expect(h1(page)).toBeVisible();
+      // Not the entry file, and not the assistant's animations, which it loads after itself.
+      const code = requests.filter((request) => /^\/assets\/(?!index-|later-).*\.js$/.test(request));
+      expect(code.length).toBeGreaterThan(0);
+      expect(preloads.sort()).toEqual(code.sort());
+      expect(requests.filter((request) => request === '/api/me/')).toHaveLength(1);
+    });
+  }
+});
+
 test.describe('at 768 px', () => {
   test.use({ viewport: { width: 768, height: 1024 } });
 

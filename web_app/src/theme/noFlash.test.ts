@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import indexHtml from '../../index.html?raw';
+import { SESSION_KEY } from '../features/auth/session';
 import { PREFS_KEY, parsePreferences, resolveTheme } from './preferences';
 
 // Runs the real inline script from index.html and checks it agrees with preferences.ts.
@@ -14,7 +15,7 @@ function runBootScript(systemDark = false, source = script!) {
 }
 
 afterEach(() => {
-  for (const link of document.head.querySelectorAll('link[rel="preload"]')) link.remove();
+  for (const link of document.head.querySelectorAll('link')) link.remove();
   const html = document.documentElement;
   html.lang = 'ar';
   html.dir = 'rtl';
@@ -67,5 +68,25 @@ describe('no-flash boot script', () => {
     localStorage.setItem(PREFS_KEY, '{"lang":"en"}');
     runBootScript(false, built);
     expect(preloads()).toEqual([]);
+  });
+
+  it("preloads the opened page's code, only with a session", () => {
+    expect(script).toContain('/*page-code-preloads*/ []');
+    const pages = [
+      { path: '/quizzes', files: ['/assets/shell.js', '/assets/quizzes.js'] },
+      { path: '/', files: ['/assets/shell.js'] },
+    ];
+    const built = script!.replace('/*page-code-preloads*/ []', JSON.stringify(pages));
+    const opened = (path: string) => {
+      for (const link of document.head.querySelectorAll('link')) link.remove();
+      window.history.replaceState(null, '', path);
+      runBootScript(false, built);
+      return [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')].map((link) => new URL(link.href).pathname);
+    };
+    expect(opened('/quizzes/1')).toEqual([]);
+    localStorage.setItem(SESSION_KEY, 'a.b.c');
+    expect(opened('/quizzes/1')).toEqual(pages[0].files);
+    expect(opened('/settings')).toEqual(pages[1].files);
+    window.history.replaceState(null, '', '/');
   });
 });

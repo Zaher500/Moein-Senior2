@@ -8,6 +8,10 @@ import { RootLayout } from './RootLayout';
 import type { RouteHandle } from './routeMeta';
 import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 
+// Not used here. The menu and the calendar share it, in two chunks: from here it is in the entry file, and not one
+// more small request for every page (Lighthouse 95 instead of 96 on the home page).
+export { trapTab } from '../shared/lib/focusable';
+
 // Pages load lazily, one chunk per area, so the login page does not download the shell and the
 // shell does not download the auth forms. Guards, session and API code stay in the main chunk.
 const authChunk = () => import('../features/auth/pages');
