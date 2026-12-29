@@ -43,7 +43,7 @@ def test_update_job_status_updates_status_and_error_message(mock_collection):
     filter_arg = mock_collection.update_one.call_args.args[0]
     update_arg = mock_collection.update_one.call_args.args[1]
 
-    assert filter_arg == {"job_id": "job-456", "status": {"$ne": "completed"}}
+    assert filter_arg == {"job_id": "job-456", "status": {"$ne": "completed"}, "deletion_pending": {"$ne": True}}
     assert update_arg["$set"]["status"] == "processing"
     assert update_arg["$set"]["error_message"] == "some warning"
     assert "updated_at" in update_arg["$set"]
@@ -73,7 +73,7 @@ def test_save_job_result_sets_completed_status_and_transcripts(mock_collection):
     filter_arg = mock_collection.update_one.call_args.args[0]
     update_arg = mock_collection.update_one.call_args.args[1]
 
-    assert filter_arg == {"job_id": "job-999", "status": {"$ne": "completed"}}
+    assert filter_arg == {"job_id": "job-999", "status": {"$ne": "completed"}, "deletion_pending": {"$ne": True}}
     assert update_arg["$set"]["status"] == "completed"
     assert update_arg["$set"]["raw_transcript"] == "raw text"
     assert update_arg["$set"]["cleaned_transcript"] == "cleaned text"
@@ -89,7 +89,7 @@ def test_mark_job_failed_sets_failed_status_and_error_message(mock_collection):
     filter_arg = mock_collection.update_one.call_args.args[0]
     update_arg = mock_collection.update_one.call_args.args[1]
 
-    assert filter_arg == {"job_id": "job-500", "status": {"$ne": "completed"}}
+    assert filter_arg == {"job_id": "job-500", "status": {"$ne": "completed"}, "deletion_pending": {"$ne": True}}
     assert update_arg["$set"]["status"] == "failed"
     assert update_arg["$set"]["error_message"] == "Something went wrong"
     assert "updated_at" in update_arg["$set"]
