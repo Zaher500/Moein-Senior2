@@ -1,16 +1,57 @@
 import json
 import time
+from smtplib import (
+    SMTPAuthenticationError,
+    SMTPConnectError,
+    SMTPRecipientsRefused,
+    SMTPServerDisconnected,
+)
 
 import pika
 
+from .models import FailedOTP
 from .utils import send_email_otp
 
 
 MAX_RETRIES = 3
 RECONNECT_DELAY_SECONDS = 5
 
+
+def get_failure_reason(error):
+    if isinstance(error, SMTPAuthenticationError):
+        return "SMTP_AUTHENTICATION_FAILED"
+
+    if isinstance(error, SMTPRecipientsRefused):
+        return "SMTP_RECIPIENT_REFUSED"
+
+    if isinstance(error, TimeoutError):
+        return "EMAIL_SEND_TIMEOUT"
+
+    if isinstance(error, (
+        SMTPConnectError,
+        SMTPServerDisconnected,
+        ConnectionError,
+    )):
+        return "SMTP_CONNECTION_FAILED"
+
+    return "EMAIL_SEND_FAILED"
+
+
+def record_failed_otp(data, error):
+    try:
+        FailedOTP.objects.create(
+            email=data["email"],
+            retry_count=data.get("retry_count", 0),
+            failure_reason=get_failure_reason(error),
+        )
+
+    except Exception:
+        print("Failed to save OTP failure record.")
+
+
 def callback(ch, method, properties, body):
     data = None
+    email_send_error = None
 
     try:
         data = json.loads(body)
@@ -21,15 +62,17 @@ def callback(ch, method, properties, body):
 
         print(f"Received OTP for {email} | Retry: {retry_count}")
 
-        send_email_otp(email, otp)
+        try:
+            send_email_otp(email, otp)
+        except Exception as error:
+            email_send_error = error
+            raise
 
-        # Successfully processed
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
     except Exception as e:
         print("Error:", str(e))
 
-        # If the message itself is invalid JSON, there is nothing useful to retry.
         if not isinstance(data, dict):
             print("Invalid OTP message format. Message discarded.")
             ch.basic_ack(delivery_tag=method.delivery_tag)
@@ -56,6 +99,9 @@ def callback(ch, method, properties, body):
             )
 
             print("Sent to Dead Letter Queue")
+
+            if email_send_error is not None:
+                record_failed_otp(data, email_send_error)
 
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
