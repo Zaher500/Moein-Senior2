@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isApiError } from '../../shared/api/errors';
@@ -18,6 +18,9 @@ import { CARD_CLASS, Notice, PAGE_CLASS, Facts, Progress, Retry } from './PlanFr
 import { addDays, daysBetween, formatDay, useToday } from './planDates';
 import { daysOf, examsOf, minutesOf, partsOf, progressOf, tasksOf, type PlanDay } from './planProgress';
 import { usePlanText } from './planText';
+import { Fold } from './Fold';
+import { LateTasks, useReplan } from './ReplanDialog';
+import type { Replan } from './replan';
 import { failedOnce, useLectureNames, usePlan, type LectureNames } from './queries';
 import { useMarkTask } from './useMarkTask';
 
@@ -47,6 +50,9 @@ function PlanById({ planId }: { planId: string }) {
   const enter = useContentEnter(visible);
   const navigate = useNavigate();
   const text = usePlanText();
+  const today = useToday();
+  const days = useRef<HTMLDivElement>(null);
+  const { found, ask, dialog } = useReplan(plan.data, today, days);
   const deleting = useSyncExternalStore(planDeletes.subscribe, planDeletes.getSnapshot).get(planId);
   const missing = !valid || (isApiError(plan.error) && plan.error.status === 404);
   return (
@@ -56,19 +62,20 @@ function PlanById({ planId }: { planId: string }) {
           <Icon name="arrowBack" size={18} />
           {t('studyPlans.back')}
         </Link>
-        {visible && plan.data && !deleting && <PlanMenu planId={planId} name={text.planName(examsOf(plan.data))} className="-my-1 -me-2" onStarted={() => void navigate('/study-plans')} />}
+        {visible && plan.data && !deleting && <PlanMenu planId={planId} name={text.planName(examsOf(plan.data))} className="-my-1 -me-2" onReplan={ask} onStarted={() => void navigate('/study-plans')} />}
       </div>
       {deleting ? (
         <DeletingPlan plan={deleting} />
       ) : missing ? (
         <Notice icon="searchOff" title={t('studyPlans.notFound.title')} body={t('studyPlans.notFound.body')} />
       ) : visible && plan.data ? (
-        <PlanDays plan={plan.data} names={names.names} place={place} enter={enter} />
+        <PlanDays plan={plan.data} names={names.names} place={place} enter={enter} today={today} main={days} replan={found!} onReplan={ask} />
       ) : !plan.data && failedOnce(plan) ? (
         <Retry text={t('studyPlans.planError')} busy={plan.isFetching} onRetry={() => void plan.refetch()} />
       ) : (
         <Loading />
       )}
+      {!deleting && !missing && dialog}
     </div>
   );
 }
@@ -94,22 +101,36 @@ function Loading() {
   );
 }
 
-function PlanDays({ plan, names, place, enter }: { plan: Plan; names: LectureNames; place: PlaceParts; enter: string | undefined }) {
+interface PlanDaysProps {
+  plan: Plan;
+  names: LectureNames;
+  place: PlaceParts;
+  enter: string | undefined;
+  today: string;
+  main: RefObject<HTMLDivElement | null>;
+  replan: Replan;
+  onReplan: (() => void) | undefined;
+}
+
+function PlanDays({ plan, names, place, enter, today, main, replan, onReplan }: PlanDaysProps) {
   const { t } = useTranslation();
-  const today = useToday();
   const onMark = useMarkTask();
   const parts = partsOf(plan);
-  const view: PlanView = { plan, names, parts, today, onMark };
+  const view: PlanView = { plan, names, parts, today, onMark, late: replan.late, onReplan };
   const days = daysOf(plan, today);
   return (
     <div className={cn(COLUMNS, enter)}>
       <Overview plan={plan} today={today} hasParts={parts.size > 0} open={place.isOpen('overview')} onToggle={() => place.toggle('overview')} />
-      <div className={MAIN}>
+      <div ref={main} className={MAIN}>
+        {/* Folded it takes no room, nor the space after it. */}
+        <div className="-mb-4 sm:-mb-6">
+          <LateTasks key={plan.replan_history?.length} plan={plan} today={today} late={replan.late} area={main} onReplan={() => onReplan?.()} className={cn(CARD_CLASS, 'mb-4 px-4 py-2 sm:mb-6 sm:px-6')} />
+        </div>
         <section className={CARD_CLASS}>
           <Today view={view} day={days.today} coming={days.coming} heading="h2" title={t('studyPlans.today.title')} />
         </section>
         {days.coming.length > 0 && <Coming view={view} days={days.coming} all={place.isOpen('coming')} onAll={() => place.toggle('coming')} />}
-        {days.past.length > 0 && <Past view={view} days={days.past} open={place.isOpen('past')} onToggle={() => place.toggle('past')} />}
+        {days.past.length > 0 && <Past view={view} days={days.past} tooLate={progressOf(replan.tooLate).total_tasks} open={place.isOpen('past')} onToggle={() => place.toggle('past')} />}
       </div>
     </div>
   );
@@ -164,13 +185,7 @@ function Overview({ plan, today, hasParts, open, onToggle }: OverviewProps) {
       <div aria-hidden="true" className={cn('absolute inset-x-4 top-12 transition-opacity duration-(--motion-state) sm:inset-x-6 wide:hidden', open && 'opacity-0')}>
         <ProgressBar label="" value={progress.completion_percentage} className="h-1!" />
       </div>
-      {/* A browser that cannot animate to "auto" (interpolate-size) opens it at once. */}
-      <div
-        className={cn(
-          'overflow-hidden transition-[height,visibility] duration-(--motion-enter) ease-state [interpolate-size:allow-keywords] wide:visible wide:h-auto',
-          open ? 'h-auto' : 'invisible h-0',
-        )}
-      >
+      <Fold open={open} className="wide:visible wide:h-auto">
         <div className="flex flex-col gap-4 px-4 pt-1 pb-4 sm:px-6 sm:pb-6 wide:pt-6">
           <div className="flex flex-col gap-2">
             <h2 className="hidden font-headline text-headline-sm text-on-surface wide:block">{title}</h2>
@@ -198,7 +213,7 @@ function Overview({ plan, today, hasParts, open, onToggle }: OverviewProps) {
             {!next && <p className="mt-3 border-t border-outline-variant pt-3 text-body-md text-on-surface-variant">{t('studyPlans.progress.over')}</p>}
           </div>
         </div>
-      </div>
+      </Fold>
     </section>
   );
 }
@@ -248,27 +263,33 @@ function Day({ view, day, after }: { view: PlanView; day: PlanDay; after?: strin
   );
 }
 
-function Past({ view, days, open, onToggle }: { view: PlanView; days: PlanDay[]; open: boolean; onToggle: () => void }) {
+/** Folded; and the way to rearrange what is left from them, for whoever looks for it here. */
+function Past({ view, days, tooLate, open, onToggle }: { view: PlanView; days: PlanDay[]; tooLate: number; open: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
   const left = days.flatMap((day) => day.tasks).filter((task) => task.completion_status !== 'completed').length;
   return (
     <section className="flex flex-col gap-3">
-      <h2>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className={cn(CARD_CLASS, 'flex min-h-11 w-full items-center gap-4 px-4 py-3 text-start transition-colors duration-(--motion-state) hover:bg-surface-container-low sm:px-6')}
-        >
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+      <div className={cn(CARD_CLASS, 'relative flex min-h-11 flex-wrap items-center gap-x-4 px-4 py-3 transition-colors duration-(--motion-state) hover:bg-surface-container-low sm:px-6')}>
+        <h2 className="min-w-0 flex-1">
+          {/* The whole card is its button (after:); the one to rearrange lies above it. */}
+          <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full flex-wrap items-baseline justify-between gap-x-4 rounded-md text-start outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus">
             <span className="font-headline text-headline-sm text-on-surface">{t('studyPlans.past.title')}</span>
             <span className="text-body-md text-on-surface-variant">{t('studyPlans.past.left', { count: left })}</span>
-          </span>
-          <Icon name="expandMore" size={24} className={cn('text-on-surface-variant transition-transform duration-(--motion-state)', open && 'rotate-180')} />
-        </button>
-      </h2>
+          </button>
+        </h2>
+        {view.onReplan && view.late.length > 0 && (
+          // On phones in a line of its own.
+          <div className="relative z-10 max-sm:order-last max-sm:mt-2 max-sm:mb-1 max-sm:basis-full">
+            <Button variant="secondary" size="sm" className="min-h-11 sm:-my-1" onClick={view.onReplan}>
+              {t('studyPlans.replan.offer')}
+            </Button>
+          </div>
+        )}
+        <Icon name="expandMore" size={24} className={cn('text-on-surface-variant transition-transform duration-(--motion-state)', open && 'rotate-180')} />
+      </div>
       {open && (
         <div className="content-enter flex flex-col gap-3">
+          {tooLate > 0 && <p className="px-4 text-body-md text-on-surface-variant sm:px-6">{t('studyPlans.replan.tooLate', { count: tooLate })}</p>}
           {days.map((day) => (
             <Day key={day.date} view={view} day={day} />
           ))}

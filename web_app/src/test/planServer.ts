@@ -22,6 +22,9 @@ export interface ServerPlan {
   created_at: string;
   courses: Array<{ course_id: string; course_name: string; lecture_ids: string[]; exam_date: string }>;
   schedule: Array<{ date: string; total_minutes: number; tasks: ServerTask[] }>;
+  /** 120 when it is not there. */
+  daily_minutes?: number;
+  replan_history?: Array<{ replan_date: string; remaining_minutes: number; daily_study_minutes: number; saved_at: string }>;
 }
 
 export interface ServerJob {
@@ -60,12 +63,75 @@ function progressOf(plan: ServerPlan) {
   };
 }
 
+/** services/replanner.py, step by step. */
+export function replanSchedule(plan: ServerPlan, replan_date: string, daily: number) {
+  const exam = new Map(plan.courses.map((course) => [course.course_id, course.exam_date]));
+  const kept = new Map<string, ServerTask[]>();
+  const remaining: Array<{ task: ServerTask; deadline: string; day: string; left: number; used: boolean }> = [];
+  const add = (days: Map<string, ServerTask[]>, day: string, task: ServerTask) => days.set(day, [...(days.get(day) ?? []), task]);
+  for (const { date, tasks } of plan.schedule) {
+    for (const task of tasks) {
+      const deadline = exam.get(task.course_id)!;
+      if (task.completion_status === 'completed' || deadline <= replan_date) add(kept, date, task);
+      else remaining.push({ task, deadline, day: date, left: task.duration_minutes, used: false });
+    }
+  }
+  if (!remaining.length) return { schedule: plan.schedule, remaining_minutes: 0 };
+  remaining.sort((a, b) => a.deadline.localeCompare(b.deadline) || Number(a.task.type === 'review') - Number(b.task.type === 'review') || a.day.localeCompare(b.day));
+  const sum = (items: number[]) => items.reduce((all, one) => all + one, 0);
+  const free = (day: string) => Math.max(0, daily - sum((kept.get(day) ?? []).map((task) => task.duration_minutes)));
+  const capacity = (end: string, from: string) => {
+    let total = 0;
+    for (let day = from; day < end; day = shiftDay(day, 1)) total += free(day);
+    return total;
+  };
+  const deadlines = (items: typeof remaining) => [...new Set(items.map((item) => item.deadline))].sort();
+  const deadline_checks = deadlines(remaining).map((exam_date) => {
+    const required_minutes = sum(remaining.filter((item) => item.deadline <= exam_date).map((item) => item.left));
+    const available_minutes = capacity(exam_date, replan_date);
+    return { exam_date, required_minutes, available_minutes, shortage_minutes: Math.max(0, required_minutes - available_minutes) };
+  });
+  if (deadline_checks.some((check) => check.shortage_minutes > 0)) return { deadline_checks };
+  const remaining_minutes = sum(remaining.map((item) => item.left));
+  const planned = new Map<string, ServerTask[]>();
+  const last = deadlines(remaining).at(-1)!;
+  let parts = 0;
+  for (let day = replan_date; day < last && remaining.some((item) => item.left > 0); day = shiftDay(day, 1)) {
+    const room = free(day);
+    if (!room) continue;
+    const active = remaining.filter((item) => item.left > 0);
+    const daysLeft = (Date.parse(last) - Date.parse(day)) / 86_400_000;
+    const average = Math.ceil(sum(active.map((item) => item.left)) / daysLeft / 5) * 5;
+    const urgent = Math.max(0, ...deadlines(active).map((deadline) => sum(active.filter((item) => item.deadline <= deadline).map((item) => item.left)) - capacity(deadline, shiftDay(day, 1))));
+    let target = Math.min(room, Math.max(average, urgent));
+    if (target < active[0].left && active[0].left <= room) target = active[0].left;
+    for (const item of active) {
+      if (!target) break;
+      const amount = Math.min(target, item.left);
+      const task: ServerTask = { ...item.task, duration_minutes: amount, completion_status: 'pending' };
+      if (item.used) task.task_id = `${item.task.task_id.slice(0, 24)}${String(++parts).padStart(4, 'a')}${item.task.task_id.slice(28)}`;
+      item.used = true;
+      add(planned, day, task);
+      item.left -= amount;
+      target -= amount;
+    }
+  }
+  if (remaining.some((item) => item.left > 0)) return { deadline_checks };
+  const schedule = [...new Set([...kept.keys(), ...planned.keys()])].sort().map((date) => {
+    const tasks = [...(kept.get(date) ?? []), ...(planned.get(date) ?? [])];
+    return { date, total_minutes: sum(tasks.map((task) => task.duration_minutes)), tasks };
+  });
+  return { schedule, remaining_minutes };
+}
+
 export function createPlanServer(plans: ServerPlan[] = []) {
   const state = {
     /** In any order: the list answers newest first. */
     plans: [...plans],
     /** Every change that arrived: [task id, status]. */
     marks: [] as Array<[string, string]>,
+    /** Every request to rearrange a plan. */
+    replans: [] as Array<{ replan_date: string; daily_study_minutes: number }>,
     /** Every plan that was asked for, oldest first. A test moves them on: `job.status = ...`, or finish(job). */
     jobs: [] as ServerJob[],
     /** The ids of lectures whose text is not there yet. */
@@ -122,6 +188,28 @@ export function createPlanServer(plans: ServerPlan[] = []) {
     Object.assign(job, { status: 'completed', plan_id: planId(n) });
   }
 
+  const whole = (plan: ServerPlan) => {
+    const generation_parameters = { start_date: plan.start_date, daily_study_minutes: plan.daily_minutes ?? 120, courses: plan.courses.map((course) => ({ ...course, knowledge_level: 'medium' })) };
+    return structuredClone({ ...shared(plan), student_id: 's1', schedule: plan.schedule, generation_parameters, generation_job_id: null, ...(plan.replan_history && { replan_history: plan.replan_history }) });
+  };
+
+  /** replan_saved_study_plan. */
+  function replan(wanted: string, body: Record<string, unknown>): PlanReply {
+    const plan = state.plans.find((other) => other.plan_id === wanted);
+    if (!plan) return missing('Study plan');
+    const { replan_date, daily_study_minutes = plan.daily_minutes ?? 120 } = body as { replan_date: string; daily_study_minutes?: number };
+    state.replans.push({ replan_date, daily_study_minutes });
+    if (!Number.isInteger(daily_study_minutes) || daily_study_minutes < 5 || daily_study_minutes > 1440) return { status: 400, body: { error: 'daily_study_minutes must be between 5 and 1440' } };
+    if (!/^\d{4}-\d\d-\d\d$/.test(replan_date ?? '')) return { status: 400, body: { error: 'Invalid replan_date. Use YYYY-MM-DD' } };
+    if (replan_date < plan.start_date) return { status: 400, body: { error: 'Replan date cannot be before original start date' } };
+    const result = replanSchedule(plan, replan_date, daily_study_minutes);
+    if (!result.schedule) return { status: 409, body: { status: 'insufficient_time', message: 'Not enough time before exams', deadline_checks: result.deadline_checks } };
+    plan.schedule = result.schedule;
+    plan.daily_minutes = daily_study_minutes;
+    plan.replan_history = [...(plan.replan_history ?? []), { replan_date, remaining_minutes: result.remaining_minutes, daily_study_minutes, saved_at: new Date(Date.UTC(2026, 11, 1, state.replans.length)).toISOString() }];
+    return { status: 200, body: { message: 'Study plan replanned successfully', plan: whole(plan) } };
+  }
+
   function handle(method: string, url: string, body: Record<string, unknown> = {}): PlanReply | null {
     if (url === '/api/study-plans/generate/') return method === 'POST' ? generate(body) : null;
     const [, wanted] = url.match(/^\/api\/study-plans\/jobs\/([^/]+)\/$/) ?? [];
@@ -136,6 +224,8 @@ export function createPlanServer(plans: ServerPlan[] = []) {
       state.plans.splice(at, 1);
       return { status: 204, body: null };
     }
+    const [, moved] = url.match(/^\/api\/study-plans\/([^/]+)\/replan\/$/) ?? [];
+    if (moved) return replan(moved, body);
     const [, one, task] = url.match(/^\/api\/study-plans\/(?:([^/]+)\/(?:tasks\/([^/]+)\/)?)?$/) ?? [];
     if (method === 'GET' && !one) {
       const newest = [...state.plans].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
@@ -143,10 +233,7 @@ export function createPlanServer(plans: ServerPlan[] = []) {
     }
     const plan = state.plans.find((other) => other.plan_id === one);
     if (!plan) return missing('Study plan');
-    if (method === 'GET') {
-      const generation_parameters = { start_date: plan.start_date, daily_study_minutes: 120, courses: plan.courses.map((course) => ({ ...course, knowledge_level: 'medium' })) };
-      return { status: 200, body: structuredClone({ ...shared(plan), student_id: 's1', schedule: plan.schedule, generation_parameters, generation_job_id: null }) };
-    }
+    if (method === 'GET') return { status: 200, body: whole(plan) };
     if (method !== 'PATCH' || !task) return null;
     const found = plan.schedule.flatMap((day) => day.tasks).find((other) => other.task_id === task);
     if (!found) return missing('Study task');

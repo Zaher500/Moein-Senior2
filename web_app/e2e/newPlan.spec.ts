@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { jobId, planId, shiftDay } from '../src/test/planServer';
-import { askAgain, createFromReview, keep, KEPT, localToday, newPlanTexts, olderBy, pickDate, readyDraft, setupNewPlan, written, type PlanControl } from './planSupport';
+import { askAgain, createFromReview, keep, KEPT, localToday, newPlanTexts, olderBy, pickDate, planTexts, readyDraft, setupNewPlan, written, type PlanControl } from './planSupport';
 import { expectTruncatedTextFits, locales } from './support';
 
 // A new study plan: the three steps, waiting for it, and everything that can go wrong.
@@ -74,7 +74,7 @@ for (const lang of LANGS) {
       await expect(page.getByLabel(t.time.exam)).toBeInViewport({ ratio: 1 });
       await expectGoodLayout(page);
       await pickDate(page, page.getByLabel(t.time.exam), shiftDay(today, 12));
-      await page.getByText(t.time.own).click();
+      await page.getByText(planTexts[lang].daily.own).click();
       await expectGoodLayout(page);
       await press(page, t.next);
       await expect(page.getByRole('heading', { name: t.review.title })).toBeVisible();
@@ -189,8 +189,8 @@ for (const lang of LANGS) {
       await expect(page.getByLabel(t.time.exam).first()).toContainText(written(lang, shiftDay(today, 12)));
       await page.goBack();
       await ways.first().click(); // 1270 / 7 = 181.4
-      await expect(page.getByLabel(t.time.minutes, { exact: true })).toHaveValue('5');
-      await expect(page.getByLabel(t.time.hours, { exact: true })).toHaveValue('3');
+      await expect(page.getByLabel(planTexts[lang].daily.minutes, { exact: true })).toHaveValue('5');
+      await expect(page.getByLabel(planTexts[lang].daily.hours, { exact: true })).toHaveValue('3');
       await expectGoodLayout(page);
       // A long day: fewer lectures come first. No day is long enough: only those.
       for (const [required, first, count] of [[7 * 400, t.noTime.fewer, 3], [7 * 1441, t.noTime.fewer, 2]] as const) {

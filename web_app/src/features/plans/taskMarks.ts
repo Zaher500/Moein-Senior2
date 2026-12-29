@@ -30,14 +30,27 @@ export const useSaving = (taskId: string) => useSyncExternalStore(subscribe, () 
 /** The sign is shown for at least this long: a quick answer must not make it flash. */
 const MIN_SAVING_MS = 250;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const currentUser = () => getSession()?.claims.userId;
+export const currentUser = () => getSession()?.claims.userId;
+
+const running = new Map<string, Promise<boolean>>();
+/** When every mark that is on its way has an answer. False when one of them could not be saved. */
+export const marksSaved = async () => (await Promise.all(running.values())).every(Boolean);
 
 /** Saves the choice. False when it could not be saved. */
 export async function markTask(client: QueryClient, planId: string, taskId: string, status: TaskStatus): Promise<boolean> {
-  const running = wanted.has(taskId);
+  const before = wanted.has(taskId);
   want(taskId, status);
-  if (running) return true; // the loop that is running sends it next, and answers for it
+  if (before) return true; // the loop that is running sends it next, and answers for it
+  const saving = save(client, planId, taskId);
+  running.set(taskId, saving);
+  try {
+    return await saving;
+  } finally {
+    running.delete(taskId);
+  }
+}
 
+async function save(client: QueryClient, planId: string, taskId: string): Promise<boolean> {
   const user = currentUser();
   let confirmed: TaskStatus | undefined;
   let sent: TaskStatus;
@@ -69,10 +82,15 @@ async function statusNow(planId: string, taskId: string): Promise<TaskStatus | u
 
 /** Into the loaded plan and the list, with the progress that follows from it. */
 async function writeStatus(client: QueryClient, planId: string, taskId: string, status: TaskStatus) {
+  await changePlan(client, planId, (old) => withStatus(old, taskId, status));
+}
+
+/** Changes the loaded plan, and its progress in the list. */
+export async function changePlan(client: QueryClient, planId: string, change: (old: Plan) => Plan) {
   const [plan, list] = [queryKeys.plans.detail(planId), queryKeys.plans.list()];
   // An answer that is on its way may be older than this. (One that is awaited for the first time must still come.)
   await Promise.all([plan, list].map((queryKey) => client.getQueryData(queryKey) && client.cancelQueries({ queryKey, exact: true })));
-  const changed = client.setQueryData<Plan>(plan, (old) => old && withStatus(old, taskId, status));
+  const changed = client.setQueryData<Plan>(plan, (old) => old && change(old));
   if (!changed) return;
   client.setQueryData<PlanSummary[]>(list, (old) => old?.map((row) => (row.plan_id === planId ? { ...row, progress: changed.progress } : row)));
 }

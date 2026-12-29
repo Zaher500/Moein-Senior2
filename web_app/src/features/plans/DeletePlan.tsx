@@ -9,7 +9,7 @@ import { Menu } from '../../shared/ui/Menu';
 import { forgetPlan, planDeletes, type PendingPlanDelete } from './planDeletes';
 
 /** The "⋯" menu of a plan. Its delete asks first, then offers Undo for 10 s (useUndoDelete). `onStarted`: the plan is hidden. */
-export function PlanMenu({ planId, name, className, onStarted }: PendingPlanDelete & { className?: string; onStarted: () => void }) {
+export function PlanMenu({ planId, name, className, onReplan, onStarted }: PendingPlanDelete & { className?: string; onReplan?: () => void; onStarted: () => void }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
   const queryClient = useQueryClient();
@@ -28,7 +28,14 @@ export function PlanMenu({ planId, name, className, onStarted }: PendingPlanDele
   };
   return (
     <>
-      <Menu label={t('common.optionsFor', { name })} className={className} items={[{ label: t('studyPlans.delete.action'), icon: 'delete', onSelect: () => setAsking(true), danger: true }]} />
+      <Menu
+        label={t('common.optionsFor', { name })}
+        className={className}
+        items={[
+          ...(onReplan ? [{ label: t('studyPlans.replan.action'), icon: 'calendarToday' as const, onSelect: onReplan }] : []),
+          { label: t('studyPlans.delete.action'), icon: 'delete', onSelect: () => setAsking(true), danger: true },
+        ]}
+      />
       {asking && (
         <ConfirmDialog title={t('studyPlans.delete.title', { name })} confirmLabel={t('common.delete')} onConfirm={confirm} onClose={() => setAsking(false)}>
           <p>{t('studyPlans.delete.body')}</p>

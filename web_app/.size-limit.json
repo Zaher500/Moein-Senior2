@@ -9,7 +9,7 @@
     "name": "App JS (entry + lazy pages, without the markdown and pdf.js chunks; it adds all pages, so it grows with every feature)",
     "path": ["dist/assets/*.js", "!dist/assets/Markdown-*.js", "!dist/assets/pdfDocument-*.js"],
     "gzip": true,
-    "limit": "316 kB"
+    "limit": "320 kB"
   },
   {
     "name": "Courses chunk (My courses, course page, lecture page)",
@@ -36,10 +36,10 @@
     "limit": "9 kB"
   },
   {
-    "name": "Study plans chunk (the list, one plan, marking tasks)",
+    "name": "Study plans chunk (the list, one plan, marking tasks, rearranging)",
     "path": "dist/assets/plansChunk-*.js",
     "gzip": true,
-    "limit": "12.8 kB"
+    "limit": "17.6 kB"
   },
   {
     "name": "New plan chunk (the three steps with the calendar, the waiting page, the message when it is ready)",

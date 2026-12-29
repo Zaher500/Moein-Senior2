@@ -342,6 +342,18 @@ function planCases(): PageCase[] {
       },
     },
     {
+      name: 'a study plan: the past days open, and the menu of a task that is left',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: (api, lang) => mockPlans(api, lang, [makePlan({ n: 3, today, start: -4, courses: [['Networks', 5]], tasks: [{ day: -2 }, { day: 0 }] })]),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: planTexts[lang].past.title }).click();
+        await page.locator('[data-task] [aria-haspopup]').last().click();
+        await expect(page.getByRole('menuitem', { name: planTexts[lang].replan.offer })).toBeVisible();
+      },
+    },
+    {
       name: 'study plans: the question before a delete',
       path: '/study-plans',
       session: 'student',
@@ -367,6 +379,26 @@ function planCases(): PageCase[] {
         await expect(page.getByRole('main').getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
       },
     },
+    ...[
+      { name: 'the days before are not finished: the question', minutes: 60, width: 1440, text: (lang: Lang) => planTexts[lang].replan.stays },
+      { name: 'the days before are not finished: too little time', minutes: 900, width: 375, press: true, text: (lang: Lang) => planTexts[lang].replan.enoughLong.split('{{time}}')[1] },
+      { name: 'the days before are not finished: a time that is enough', minutes: 900, width: 375, press: true, take: true, text: (lang: Lang) => planTexts[lang].replan.fitsLong.split('{{time}}')[1] },
+      { name: 'the days before are not finished: no time is enough', minutes: 3000, width: 1440, press: true, text: (lang: Lang) => planTexts[lang].replan.never },
+    ].map(
+      ({ name, minutes, width, press: pressed, take, text }): PageCase => ({
+        name: `a study plan: ${name}`,
+        path,
+        session: 'student',
+        viewport: { width, height: 812 },
+        mock: (api, lang) => mockPlans(api, lang, [makePlan({ n: 3, today, start: -4, courses: [['Networks', 2], ['Databases', -1]], tasks: [{ day: -2, minutes }, { day: -3, course: 1 }, { day: 0 }] })]),
+        setup: async (page, lang) => {
+          await page.getByRole('button', { name: planTexts[lang].replan.offer }).first().click();
+          if (pressed) await page.getByRole('dialog').getByRole('button', { name: planTexts[lang].replan.confirm, exact: true }).click();
+          if (take) await page.getByRole('alert').getByRole('button').click();
+          await expect(page.getByRole('dialog').getByText(text(lang))).toBeVisible();
+        },
+      }),
+    ),
   ];
 }
 

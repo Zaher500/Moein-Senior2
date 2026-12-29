@@ -134,7 +134,7 @@ describe('the three steps', () => {
     writeDraft(USER, fullDraft(seed()));
     const { user } = await open(`${NEW}?step=2`);
     await step('time');
-    const [hours, minutes] = [screen.getByLabelText(t('newPlan.time.hours')), screen.getByLabelText(t('newPlan.time.minutes'))];
+    const [hours, minutes] = [screen.getByLabelText(t('studyPlans.daily.hours')), screen.getByLabelText(t('studyPlans.daily.minutes'))];
     expect([hours, minutes].map((field) => (field as HTMLInputElement).value)).toEqual(['1', '30']);
     expect(screen.getByText('1 h 30 min every day')).toBeInTheDocument();
     for (const [h, m, ok] of [['0', '4', false], ['', '٥', true], ['24', '0', true], ['24', '1', false]] as const) {
@@ -142,7 +142,7 @@ describe('the three steps', () => {
       await user.clear(minutes);
       if (h) await user.type(hours, h);
       await user.type(minutes, m);
-      expect(!!screen.queryByText(t('newPlan.time.range')), `${h}:${m}`).toBe(!ok);
+      expect(!!screen.queryByText(t('studyPlans.daily.range')), `${h}:${m}`).toBe(!ok);
     }
     await user.click(await button(t('newPlan.next')));
     await waitFor(() => expect(hours).toHaveAttribute('aria-invalid', 'true'));
@@ -567,12 +567,12 @@ describe('waiting', () => {
     it('how much is missing before each exam, and the daily time that is enough, taken over with one press', async () => {
       const app = await short(check(10, 1401, 501), check(20, 2000, 200));
       expect(screen.getByText('8 h 21 min short').closest('li')).toHaveTextContent('Databases');
-      expect(screen.getByText('3 h 20 min short').closest('li')).toHaveTextContent('Networks');
+      expect(screen.queryByText('3 h 20 min short')).toBeNull(); // less than before the first one: not missing again
       expect(app.ways[0]).toContain('2 h 25 min every day'); // 1401 / 10 days = 140.1
       await app.user.click(await button(/2 h 25 min every day/));
       await step('time');
-      expect(screen.getByLabelText(t('newPlan.time.hours'))).toHaveValue('2');
-      expect(screen.getByLabelText(t('newPlan.time.minutes'))).toHaveValue('25');
+      expect(screen.getByLabelText(t('studyPlans.daily.hours'))).toHaveValue('2');
+      expect(screen.getByLabelText(t('studyPlans.daily.minutes'))).toHaveValue('25');
       expect(readDraft(USER)!.courses.map((course) => course.lectures.length)).toEqual([2, 1]);
       await app.user.click(await button(t('newPlan.next')));
       await app.user.click(await button(t('newPlan.create')));

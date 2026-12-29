@@ -1,12 +1,14 @@
 // What the study plan pages keep in this browser, per student (localStorage). A small module of its own: logout
 // and the shell read it on every page, without the plans' code.
 //   moein.plan.draft.<student>   the choices for a new plan. Goes at logout, and when the plan is ready
+//   moein.plan.later.<student>   "Not now" to rearranging a plan: which plan, and on which day
 //   moein.plan.making.<student>  the plan that is being made. Stays after logout, so nobody loses it
 
 import type { PlanDraft } from './draft';
 
 const DRAFT = 'moein.plan.draft.';
 const MAKING = 'moein.plan.making.';
+const LATER = 'moein.plan.later.';
 
 /** There is one at a time. */
 export interface MakingPlan {
@@ -56,6 +58,13 @@ function parse<T>(text: string | null): T | null {
 
 export const readDraft = (userId: string) => parse<PlanDraft>(get(DRAFT + userId));
 export const writeDraft = (userId: string, draft: PlanDraft | null) => set(DRAFT + userId, draft);
+
+type Later = Record<string, string>;
+const readLater = (userId: string) => parse<Later>(get(LATER + userId)) ?? {};
+export const isLater = (userId: string, planId: string, today: string) => readLater(userId)[planId] === today;
+/** Only today counts: what was said on other days goes. */
+export const saveLater = (userId: string, planId: string, today: string) =>
+  set(LATER + userId, { ...Object.fromEntries(Object.entries(readLater(userId)).filter(([, day]) => day === today)), [planId]: today });
 
 const listeners = new Set<() => void>();
 /** As text, so that it is the same as long as nothing changed. */

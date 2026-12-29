@@ -43,7 +43,9 @@ export interface Plan {
   start_date: string;
   /** Only the days that have tasks. */
   schedule: Array<{ date: string; tasks: PlanTask[] }>;
-  generation_parameters: { courses: Array<{ course_id: string; course_name?: string; lecture_ids: string[]; exam_date: string }> };
+  /** Each time the plan was rearranged. Not there before the first time. */
+  replan_history?: Array<{ replan_date: string; daily_study_minutes: number }>;
+  generation_parameters: { daily_study_minutes: number; courses: Array<{ course_id: string; course_name?: string; lecture_ids: string[]; exam_date: string }> };
   progress: PlanProgress;
 }
 
@@ -59,6 +61,17 @@ export const getPlan = (planId: string, signal?: AbortSignal) => request<Plan>(`
 
 /** 404: it is gone already. */
 export const deletePlan = (planId: string) => request<void>(`/api/study-plans/${planId}/delete/`, { method: 'DELETE' });
+
+/** One for each exam date that is ahead. The minutes are of everything until then, not only of this exam. */
+export interface ReplanCheck {
+  exam_date: string;
+  required_minutes: number;
+  shortage_minutes: number;
+}
+
+/** Moves the unfinished tasks of the exams after `date` to the days from then on. Answers at once with the new plan. */
+export const replanPlan = async (planId: string, date: string, minutes: number) =>
+  (await request<{ plan: Plan }>(`/api/study-plans/${planId}/replan/`, { method: 'POST', json: { replan_date: date, daily_study_minutes: minutes } })).plan;
 
 /** Sending the same again changes nothing. */
 export const setTaskStatus = (planId: string, taskId: string, status: TaskStatus) =>

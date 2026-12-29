@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../shared/ui/Icon';
-import type { Plan } from './api';
+import type { Plan, PlanTask } from './api';
 import { Facts } from './PlanFrame';
 import { addDays, formatDay } from './planDates';
 import { minutesOf, type Exam, type Part, type PlanDay } from './planProgress';
@@ -15,9 +15,12 @@ export interface PlanView {
   parts: ReadonlyMap<string, Part>;
   today: string;
   onMark: MarkTask;
+  /** What is left from the days before and can still be moved, and the way to do it. */
+  late: readonly PlanTask[];
+  onReplan: (() => void) | undefined;
 }
 
-export function DayTasks({ view: { plan, names, parts, today, onMark }, day }: { view: PlanView; day: PlanDay }) {
+export function DayTasks({ view: { plan, names, parts, today, onMark, late, onReplan }, day }: { view: PlanView; day: PlanDay }) {
   return (
     <>
       {day.exams.map((exam) => (
@@ -34,6 +37,7 @@ export function DayTasks({ view: { plan, names, parts, today, onMark }, day }: {
               lecture={task.lecture_id ? names.get(task.lecture_id) : undefined}
               ahead={day.date > today}
               onMark={onMark}
+              onReplan={late.includes(task) ? onReplan : undefined}
             />
           ))}
         </ul>
@@ -64,7 +68,9 @@ export function Today({ view, day, coming, heading: Heading, title }: { view: Pl
     <>
       <div className="px-4 py-3 sm:px-6">
         <div className="flex items-baseline justify-between gap-4">
-          <Heading className="font-headline text-headline-sm text-on-surface">{title}</Heading>
+          <Heading tabIndex={-1} data-today="" className="scroll-mt-24 font-headline text-headline-sm text-on-surface outline-none">
+            {title}
+          </Heading>
           {total > 0 && (
             <p className="relative shrink-0 text-body-md font-medium text-primary">
               {/* Beside the text, not in its line: nothing moves when it appears. */}

@@ -296,6 +296,28 @@ dialog[open] {
 dialog[open].dialog-sheet {
   animation-name: sheet-in;
 }
+/* Its buttons stay at its lower edge and the rest scrolls behind them, fading out just above. Not in a very low
+   window (the keyboard is open), where they would take the room of the field. */
+@media (height >= 25rem) {
+  .dialog-sheet {
+    scroll-padding-block: 5rem 6rem;
+  }
+  .dialog-sheet .dialog-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -1.5rem -1.5rem;
+    padding: 0.5rem 1.5rem 1.5rem;
+    background: var(--color-surface);
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -1rem 0 100%;
+      background: linear-gradient(to top, var(--color-surface), transparent);
+      pointer-events: none;
+    }
+  }
+}
 @keyframes sheet-in {
   from {
     transform: translateY(100%);

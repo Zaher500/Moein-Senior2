@@ -1,0 +1,124 @@
+import type { QueryClient } from '@tanstack/react-query';
+import { isApiError } from '../../shared/api/errors';
+import { queryKeys } from '../../shared/api/queryClient';
+import { getPlan, replanPlan, type Plan, type PlanTask, type ReplanCheck } from './api';
+import { addDays } from './planDates';
+import { MAX_MINUTES, MIN_MINUTES } from './planTime';
+import { tasksOf } from './planProgress';
+import { changePlan, currentUser, marksSaved } from './taskMarks';
+
+// Rearranging a plan: the service moves every unfinished task of the exams ahead to the days from `replanDate` on.
+// (Personalized_Study_Plan_service/study_plan/services/replanner.py)
+
+/** Today, or the first day of a plan that has not begun. The service would take its own day, which may be another one. */
+export const replanDate = (plan: Pick<Plan, 'start_date'>, today: string) => (plan.start_date > today ? plan.start_date : today);
+
+const examOf = (plan: Plan) => new Map(plan.generation_parameters.courses.map((course) => [course.course_id, course.exam_date]));
+const unfinished = (task: PlanTask) => task.completion_status !== 'completed';
+
+export interface Replan {
+  /** What it would move. */
+  moves: PlanTask[];
+  /** Those of them that are left from days before today: the reason to offer it. */
+  late: PlanTask[];
+  /** Left from days before today, and their exam is today or over: they stay there. */
+  tooLate: PlanTask[];
+}
+export function replanOf(plan: Plan, today: string): Replan {
+  const exams = examOf(plan);
+  const date = replanDate(plan, today);
+  const ahead = (task: PlanTask) => (exams.get(task.course_id) ?? '') > date;
+  const past = plan.schedule.filter((day) => day.date < today).flatMap((day) => day.tasks);
+  return {
+    moves: tasksOf(plan).filter((task) => unfinished(task) && ahead(task)),
+    late: past.filter((task) => unfinished(task) && ahead(task)),
+    tooLate: past.filter((task) => unfinished(task) && !ahead(task)),
+  };
+}
+
+/** The same checks for another daily time. What stays on a day (done, or for an exam that is over) takes its time from that day. */
+export function checksWith(plan: Plan, date: string, checks: readonly ReplanCheck[], minutes: number): ReplanCheck[] {
+  const exams = examOf(plan);
+  const taken = new Map<string, number>();
+  for (const day of plan.schedule) {
+    const stays = day.tasks.filter((task) => !unfinished(task) || !((exams.get(task.course_id) ?? '') > date));
+    taken.set(day.date, stays.reduce((sum, task) => sum + task.duration_minutes, 0));
+  }
+  return checks.map((check) => {
+    let available = 0;
+    for (let day = date; day < check.exam_date; day = addDays(day, 1)) available += Math.max(0, minutes - (taken.get(day) ?? 0));
+    return { ...check, shortage_minutes: Math.max(0, check.required_minutes - available) };
+  });
+}
+
+/**
+ * The smallest daily time that is enough for all exams together, in steps of 5 minutes; null when no day is long
+ * enough. It is not one division (see above), so the times are tried, from the shortest on.
+ */
+export function enoughDaily(plan: Plan, date: string, checks: readonly ReplanCheck[]): number | null {
+  for (let minutes = MIN_MINUTES; minutes <= MAX_MINUTES; minutes += 5) {
+    if (checksWith(plan, date, checks, minutes).every((check) => !check.shortage_minutes)) return minutes;
+  }
+  return null;
+}
+
+export type ReplanOutcome =
+  | 'done'
+  /** Too little time before these exams. Nothing was moved. */
+  | { short: ReplanCheck[] }
+  /** Something else changed the plan meanwhile. It is loaded again; nothing was moved. */
+  | 'changed'
+  | 'gone'
+  /** A mark that was on its way could not be saved: its task would be moved though the student has done it. */
+  | 'marks'
+  | 'failed'
+  /** No answer, and the plan could not be read either. */
+  | 'unsure';
+
+/** After a lost answer the service may still be saving. */
+const SAVING_MS = 1000;
+
+/** `unsure`: the time before nobody knew. It is looked up first, and only sent again when it had not arrived. */
+export async function replan(client: QueryClient, planId: string, today: string, minutes: number, unsure: boolean): Promise<ReplanOutcome> {
+  if (!(await marksSaved())) return 'marks';
+  const user = currentUser();
+  const plan = client.getQueryData<Plan>(queryKeys.plans.detail(planId));
+  if (!plan) return 'gone';
+  const date = replanDate(plan, today);
+  const take = async (now: Plan) => {
+    if (currentUser() === user) await changePlan(client, planId, () => now);
+  };
+  /** What became of a request without an answer: the plan keeps a list of the times it was rearranged. */
+  const lookUp = async (): Promise<ReplanOutcome> => {
+    try {
+      const now = await getPlan(planId);
+      await take(now);
+      const last = now.replan_history?.at(-1);
+      if ((now.replan_history?.length ?? 0) <= (plan.replan_history?.length ?? 0)) return 'failed';
+      return last?.replan_date === date && last.daily_study_minutes === minutes ? 'done' : 'changed';
+    } catch (error) {
+      return isApiError(error) && error.status === 404 ? 'gone' : 'unsure';
+    }
+  };
+  if (unsure) {
+    const outcome = await lookUp();
+    if (outcome !== 'failed') return outcome;
+  }
+  try {
+    await take(await replanPlan(planId, date, minutes));
+    return 'done';
+  } catch (error) {
+    if (!isApiError(error)) throw error;
+    const { status, body } = error;
+    if (status === 404) return 'gone';
+    if (status === 409) {
+      const checks = (body as { deadline_checks?: ReplanCheck[] } | undefined)?.deadline_checks;
+      if (checks) return checks.some((check) => check.shortage_minutes > 0) ? { short: checks } : 'failed';
+      const outcome = await lookUp();
+      return outcome === 'failed' || outcome === 'done' ? 'changed' : outcome;
+    }
+    if (status >= 400 && status < 500) return 'failed';
+    await new Promise((resolve) => setTimeout(resolve, SAVING_MS));
+    return lookUp();
+  }
+}

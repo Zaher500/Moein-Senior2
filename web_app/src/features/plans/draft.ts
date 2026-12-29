@@ -1,16 +1,13 @@
 import type { LectureName } from './api';
 import type { DeadlineCheck, Level, PlanRequest } from './newPlanApi';
 import { daysBetween } from './planDates';
+import { isDailyTime, MAX_MINUTES, MIN_MINUTES } from './planTime';
 
 // The choices for a new plan, and what must be true before they are sent. The limits are the server's
 // (generate_study_plan in Personalized_Study_Plan_service/study_plan/views.py).
 
 export const MAX_COURSES = 10;
 export const MAX_LECTURES = 20;
-export const MIN_MINUTES = 5;
-export const MAX_MINUTES = 24 * 60;
-/** More than this every day is not advice to give first. */
-export const LONG_DAY_MINUTES = 6 * 60;
 
 export interface DraftCourse {
   id: string;
@@ -83,7 +80,7 @@ export function timeProblems(draft: PlanDraft, today: string): TimeProblems | nu
   const problems: TimeProblems = { exams: new Map() };
   if (!start) problems.start = 'missing';
   else if (start < today) problems.start = 'past';
-  if (!Number.isInteger(draft.minutes) || draft.minutes < MIN_MINUTES || draft.minutes > MAX_MINUTES) problems.minutes = 'range';
+  if (!isDailyTime(draft.minutes)) problems.minutes = 'range';
   for (const { id, exam } of draft.courses) {
     if (!exam) problems.exams.set(id, 'missing');
     else if (exam <= start) problems.exams.set(id, 'early');

@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
 import { Icon, type IconName } from '../../shared/ui/Icon';
-import { enoughMinutes, LONG_DAY_MINUTES, type PlanDraft } from './draft';
+import { enoughMinutes, type PlanDraft } from './draft';
 import type { DeadlineCheck } from './newPlanApi';
 import { CARD_CLASS } from './PlanFrame';
 import { formatDay } from './planDates';
+import { LONG_DAY_MINUTES, shortExams } from './planTime';
 import { usePlanText } from './planText';
 
 interface NotEnoughTimeProps {
@@ -47,17 +48,15 @@ export function NotEnoughTime({ checks, start, draft, today, onChoose, onMinutes
         <h2 className="font-headline text-headline-md text-on-surface">{t('newPlan.noTime.title')}</h2>
         <p className="mt-1 text-body-lg text-on-surface-variant">{t('newPlan.noTime.body')}</p>
         <ul className="mt-4 divide-y divide-outline-variant border-t border-outline-variant">
-          {checks
-            .filter((check) => check.missing_minutes > 0)
-            .map((check) => (
+          {shortExams(checks, (check) => check.missing_minutes).map((check) => (
               <li key={check.exam_date} className="flex flex-col gap-x-6 gap-y-1 py-3 sm:flex-row sm:items-baseline sm:justify-between">
                 <span className="min-w-0 text-body-lg text-on-surface [overflow-wrap:anywhere]">
-                  {names(check.exam_date) ? t('studyPlans.exams.on', { course: names(check.exam_date) }) : t('newPlan.noTime.exam')}
+                  {names(check.exam_date) ? t('studyPlans.exams.until', { course: names(check.exam_date) }) : t('newPlan.noTime.exam')}
                   <span className="block text-body-md text-on-surface-variant">{formatDay(check.exam_date, i18n.language, 'weekday')}</span>
                 </span>
                 <span className="text-body-lg font-medium text-error">{t('newPlan.noTime.missing', { time: text.duration(check.missing_minutes) })}</span>
               </li>
-            ))}
+          ))}
         </ul>
       </section>
       <section aria-labelledby="ways" className="flex flex-col gap-3">

@@ -27,7 +27,7 @@ export interface PlanControl {
 export function mockPlans(api: MockApi, lang: Lang, plans: ServerPlan[]): PlanControl {
   const control: PlanControl = { server: createPlanServer(plans), saveMs: 0, failSaves: false, fail: [], deleted: [] };
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const key of ['GET /api/study-plans/', 'GET /api/study-plans/:id/', 'PATCH /api/study-plans/:id/tasks/:task/', 'DELETE /api/study-plans/:id/delete/', 'POST /api/study-plans/generate/', 'GET /api/study-plans/jobs/:id/']) {
+  for (const key of ['GET /api/study-plans/', 'GET /api/study-plans/:id/', 'PATCH /api/study-plans/:id/tasks/:task/', 'DELETE /api/study-plans/:id/delete/', 'POST /api/study-plans/generate/', 'GET /api/study-plans/jobs/:id/', 'POST /api/study-plans/:id/replan/']) {
     api.on(key, async (route, body) => {
       const [method, path] = [route.request().method(), new URL(route.request().url()).pathname];
       const save = method === 'PATCH';

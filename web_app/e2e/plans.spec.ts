@@ -85,7 +85,7 @@ for (const lang of ['ar', 'en'] as const) {
     const overview = page.getByRole('region', { name: t.progress.title });
     await expect(overview.getByRole('button')).toHaveCount(0);
     await expect(overview.locator('[data-course]').first()).toBeVisible();
-    const [side, main] = [(await overview.boundingBox())!, (await page.locator('section', { has: page.getByRole('heading', { name: t.today.title, exact: true }) }).boundingBox())!];
+    const [side, main] = [(await overview.boundingBox())!, (await page.getByRole('region', { name: t.replan.action }).boundingBox())!]; // the first card of the days
     expect(side.y).toBe(main.y);
     expect(lang === 'ar' ? main.x - (side.x + side.width) : side.x - (main.x + main.width)).toBe(24);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

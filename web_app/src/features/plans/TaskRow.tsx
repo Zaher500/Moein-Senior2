@@ -23,10 +23,12 @@ interface TaskRowProps {
   ahead: boolean;
   /** The same function every time: a row is drawn again only when something in it changes. */
   onMark: MarkTask;
+  /** Undefined: it cannot be moved. The same function every time too. */
+  onReplan?: () => void;
 }
 
 /** One task: the circle marks it as done, and again as not done. "Missed" is in the menu. */
-export const TaskRow = memo(function TaskRow({ planId, task, part, lecture, ahead, onMark }: TaskRowProps) {
+export const TaskRow = memo(function TaskRow({ planId, task, part, lecture, ahead, onMark, onReplan }: TaskRowProps) {
   const { t } = useTranslation();
   const text = usePlanText();
   const saving = useSaving(task.task_id);
@@ -97,6 +99,8 @@ export const TaskRow = memo(function TaskRow({ planId, task, part, lecture, ahea
           <Menu
             label={t('common.optionsFor', { name })}
             items={[
+              // For all the tasks that are left, as its text says.
+              ...(onReplan ? [{ label: t('studyPlans.replan.offer'), icon: 'calendarToday' as const, onSelect: onReplan }] : []),
               missed
                 ? {
                     label: t('studyPlans.task.unmarkMissed'),

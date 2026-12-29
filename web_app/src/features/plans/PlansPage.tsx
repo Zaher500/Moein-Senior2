@@ -18,6 +18,7 @@ import { PlanRow } from './PlanRow';
 import { formatDay, useToday } from './planDates';
 import { currentPlan, daysOf, listedExams, partsOf } from './planProgress';
 import { usePlanText } from './planText';
+import { LateTasks, useReplan } from './ReplanDialog';
 import { failedOnce, useLectureNames, usePlan, usePlans } from './queries';
 import { useMarkTask } from './useMarkTask';
 
@@ -172,6 +173,8 @@ function CurrentPlan({ row, plan, retry, names, today, onDeleted }: CurrentPlanP
   const exams = listedExams(row);
   const next = exams.find((exam) => exam.date >= today);
   const days = plan && daysOf(plan, today);
+  const tasks = useRef<HTMLDivElement>(null);
+  const { found, ask, dialog } = useReplan(plan, today, tasks);
   return (
     <section aria-labelledby="current-plan" data-plan={row.plan_id} data-glide={row.plan_id} className={CARD_CLASS}>
       <div className="flex flex-col gap-4 p-4 sm:p-6">
@@ -183,7 +186,7 @@ function CurrentPlan({ row, plan, retry, names, today, onDeleted }: CurrentPlanP
             <Link to={`/study-plans/${row.plan_id}`} data-plan-link={row.plan_id} className={buttonClass({ variant: 'tonal', size: 'sm', className: 'min-h-11 shrink-0' })}>
               {t('studyPlans.open')}
             </Link>
-            <PlanMenu planId={row.plan_id} name={text.planName(exams)} className="-me-2 shrink-0" onStarted={onDeleted} />
+            <PlanMenu planId={row.plan_id} name={text.planName(exams)} className="-me-2 shrink-0" onReplan={ask} onStarted={onDeleted} />
           </div>
           <p className="text-body-lg text-on-surface-variant [overflow-wrap:anywhere]">{text.courses(exams)}</p>
         </div>
@@ -199,13 +202,15 @@ function CurrentPlan({ row, plan, retry, names, today, onDeleted }: CurrentPlanP
           </div>
         )}
       </div>
-      <div className="border-t border-outline-variant">
+      <div ref={tasks} className="border-t border-outline-variant">
+        {plan && found && <LateTasks key={plan.replan_history?.length} plan={plan} today={today} late={found.late} area={tasks} onReplan={() => ask?.()} className="border-b border-outline-variant bg-surface-container-low px-4 py-2 sm:px-6" />}
         {plan && days ? (
-          <Today view={{ plan, names, parts: partsOf(plan), today, onMark }} day={days.today} coming={days.coming} heading="h3" title={t('studyPlans.today.tasks')} />
+          <Today view={{ plan, names, parts: partsOf(plan), today, onMark, late: found?.late ?? [], onReplan: ask }} day={days.today} coming={days.coming} heading="h3" title={t('studyPlans.today.tasks')} />
         ) : (
           <div className="p-4 sm:p-6">{retry || <TodaySkeleton />}</div>
         )}
       </div>
+      {dialog}
     </section>
   );
 }

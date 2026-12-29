@@ -11,6 +11,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { chooseLectures, lecturesIn, MAX_COURSES, MAX_LECTURES, type PlanDraft } from './draft';
 import { courseLecturesQuery, coursesQuery, lectureStatusQuery, type CourseRow, type LectureRow } from './newPlanApi';
+import { Fold } from './Fold';
 import { CARD_CLASS, Notice, Retry } from './PlanFrame';
 import { failedOnce } from './queries';
 
@@ -124,10 +125,9 @@ function Course({ course, draft, open, full, onToggle, onChange }: CourseProps) 
           <Icon name="expandMore" size={24} className={cn('text-on-surface-variant transition-transform duration-(--motion-state)', open && 'rotate-180')} />
         </button>
       </h3>
-      {/* A browser that cannot animate to "auto" (interpolate-size) opens it at once. */}
-      <div id={id} className={cn('overflow-hidden transition-[height,visibility] duration-(--motion-enter) ease-state [interpolate-size:allow-keywords]', open ? 'h-auto' : 'invisible h-0')}>
+      <Fold id={id} open={open}>
         {opened && <Lectures course={course} draft={draft} full={full} onChange={onChange} />}
-      </div>
+      </Fold>
     </li>
   );
 }
