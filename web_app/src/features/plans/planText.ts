@@ -16,7 +16,7 @@ export function usePlanText() {
     return minutes ? t('studyPlans.time.both', { hours: inHours, minutes: inMinutes }) : inHours;
   };
   /** Each name keeps its own direction. */
-  const names = (exams: readonly ListedExam[]) => exams.map(({ name }) => `\u2068${name || t('studyPlans.unnamed')}\u2069`).join(t('studyPlans.comma'));
+  const names = (exams: ReadonlyArray<Pick<ListedExam, 'name'>>) => exams.map(({ name }) => `\u2068${name || t('studyPlans.unnamed')}\u2069`).join(t('studyPlans.comma'));
   return {
     duration,
     courses: names,

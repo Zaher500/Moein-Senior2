@@ -95,7 +95,7 @@ export async function changePlan(client: QueryClient, planId: string, change: (o
   client.setQueryData<PlanSummary[]>(list, (old) => old?.map((row) => (row.plan_id === planId ? { ...row, progress: changed.progress } : row)));
 }
 
-export function withStatus(plan: Plan, taskId: string, status: TaskStatus): Plan {
+function withStatus(plan: Plan, taskId: string, status: TaskStatus): Plan {
   const schedule = plan.schedule.map((day) => ({
     ...day,
     tasks: day.tasks.map((task) => (task.task_id === taskId ? { ...task, completion_status: status } : task)),

@@ -2,9 +2,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { isApiError } from '../../shared/api/errors';
 import { queryKeys } from '../../shared/api/queryClient';
 import { getPlan, replanPlan, type Plan, type PlanTask, type ReplanCheck } from './api';
-import { addDays } from './planDates';
+import { addDays, daysBetween } from './planDates';
 import { MAX_MINUTES, MIN_MINUTES } from './planTime';
-import { tasksOf } from './planProgress';
+import { minutesOf, tasksOf } from './planProgress';
 import { changePlan, currentUser, marksSaved } from './taskMarks';
 
 // Rearranging a plan: the service moves every unfinished task of the exams ahead to the days from `replanDate` on.
@@ -36,19 +36,19 @@ export function replanOf(plan: Plan, today: string): Replan {
   };
 }
 
-/** The same checks for another daily time. What stays on a day (done, or for an exam that is over) takes its time from that day. */
-export function checksWith(plan: Plan, date: string, checks: readonly ReplanCheck[], minutes: number): ReplanCheck[] {
+/** What stays on a day (it is done, or its exam is over) takes its time from that day. For each check: so many minutes on each day until its exam. */
+function takenUntilExams(plan: Plan, date: string, checks: readonly ReplanCheck[]): number[][] {
   const exams = examOf(plan);
-  const taken = new Map<string, number>();
-  for (const day of plan.schedule) {
-    const stays = day.tasks.filter((task) => !unfinished(task) || !((exams.get(task.course_id) ?? '') > date));
-    taken.set(day.date, stays.reduce((sum, task) => sum + task.duration_minutes, 0));
-  }
-  return checks.map((check) => {
-    let available = 0;
-    for (let day = date; day < check.exam_date; day = addDays(day, 1)) available += Math.max(0, minutes - (taken.get(day) ?? 0));
-    return { ...check, shortage_minutes: Math.max(0, check.required_minutes - available) };
-  });
+  const stays = (task: PlanTask) => !unfinished(task) || !((exams.get(task.course_id) ?? '') > date);
+  const taken = new Map(plan.schedule.map((day) => [day.date, minutesOf(day.tasks.filter(stays))]));
+  return checks.map((check) => Array.from({ length: Math.max(0, daysBetween(date, check.exam_date)) }, (_, i) => taken.get(addDays(date, i)) ?? 0));
+}
+const shortage = (check: ReplanCheck, taken: number[], minutes: number) => Math.max(0, check.required_minutes - taken.reduce((sum, used) => sum + Math.max(0, minutes - used), 0));
+
+/** The same checks for another daily time. */
+export function checksWith(plan: Plan, date: string, checks: readonly ReplanCheck[], minutes: number): ReplanCheck[] {
+  const taken = takenUntilExams(plan, date, checks);
+  return checks.map((check, i) => ({ ...check, shortage_minutes: shortage(check, taken[i], minutes) }));
 }
 
 /**
@@ -56,8 +56,9 @@ export function checksWith(plan: Plan, date: string, checks: readonly ReplanChec
  * enough. It is not one division (see above), so the times are tried, from the shortest on.
  */
 export function enoughDaily(plan: Plan, date: string, checks: readonly ReplanCheck[]): number | null {
+  const taken = takenUntilExams(plan, date, checks);
   for (let minutes = MIN_MINUTES; minutes <= MAX_MINUTES; minutes += 5) {
-    if (checksWith(plan, date, checks, minutes).every((check) => !check.shortage_minutes)) return minutes;
+    if (checks.every((check, i) => !shortage(check, taken[i], minutes))) return minutes;
   }
   return null;
 }

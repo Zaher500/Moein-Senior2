@@ -28,7 +28,7 @@ export function NotEnoughTime({ checks, start, draft, today, onChoose, onMinutes
   const from = start && start > today ? start : today;
   const enough = enoughMinutes(checks, from);
   const long = enough !== null && enough > LONG_DAY_MINUTES;
-  const names = (date: string) => draft?.courses.filter((course) => course.exam === date).map((course) => `\u2068${course.name}\u2069`).join(t('studyPlans.comma'));
+  const names = (date: string) => text.courses(draft?.courses.filter((course) => course.exam === date) ?? []);
 
   const moreTime = enough !== null && (
     <Way

@@ -19,7 +19,7 @@ export interface DeadlineCheck {
   missing_minutes: number;
 }
 
-export interface PlanJob {
+interface PlanJob {
   /** pending, queued, processing, retry_pending, completed, insufficient_time, failed; perhaps more one day. */
   status: string;
   plan_id: string | null;

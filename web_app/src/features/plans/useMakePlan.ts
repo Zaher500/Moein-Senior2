@@ -6,7 +6,7 @@ import { useCurrentUser } from '../auth/guards';
 import type { PlanDraft } from './draft';
 import { makePlan, useSendingPlan, type MakeOutcome } from './makePlan';
 
-export type MakeProblem = Extract<MakeOutcome, { problem: string }>['problem'];
+type MakeProblem = Extract<MakeOutcome, { problem: string }>['problem'];
 
 /** One press sends one request. What came of it is said here, or in a toast when the student has left the page. */
 export function useMakePlan() {

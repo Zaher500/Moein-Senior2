@@ -69,7 +69,7 @@ export function withoutPastDates(draft: PlanDraft, today: string): PlanDraft {
   };
 }
 
-export interface TimeProblems {
+interface TimeProblems {
   start?: 'missing' | 'past';
   minutes?: 'range';
   /** By course id. */

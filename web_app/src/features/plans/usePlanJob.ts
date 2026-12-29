@@ -16,7 +16,7 @@ export type JobState =
 
 const SECOND = 1000;
 /** How often it is asked for: often at first. Not while the page is hidden; when it is looked at again, at once. */
-export const askEvery = (age: number) => (age < 180 * SECOND ? 5 * SECOND : age < STUCK_AFTER ? 15 * SECOND : 60 * SECOND);
+const askEvery = (age: number) => (age < 180 * SECOND ? 5 * SECOND : age < STUCK_AFTER ? 15 * SECOND : 60 * SECOND);
 
 /** Follows one plan being made: by its id, or, when the answer was lost, by the plan that appears in the list. */
 export function usePlanJob(jobId: string | undefined, making: MakingPlan | null) {

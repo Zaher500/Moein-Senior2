@@ -95,7 +95,7 @@ async function send(userId: string, draft: PlanDraft, today: string): Promise<Ma
     if (!isApiError(error)) throw error;
     const { status, message, body } = error;
     const { job_id, lecture_id } = (body ?? {}) as { job_id?: string; lecture_id?: string };
-    // Not in the queue yet, but the job is there and the server sends it on by itself.
+    // Not in the queue yet, but the job is there: the service's recovery command sends it on.
     if (job_id) return accepted(job_id);
     // A 5xx of the gateway, or no answer at all: it may have arrived. This one says itself that nothing was made.
     const refused = (status >= 400 && status < 500) || message === 'Unable to prepare study plan job';

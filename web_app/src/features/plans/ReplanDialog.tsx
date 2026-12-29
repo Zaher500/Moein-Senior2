@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { queryKeys } from '../../shared/api/queryClient';
@@ -119,7 +119,7 @@ function ReplanDialog({ plan, today, onClose }: { plan: Plan; today: string; onC
   const [short, setShort] = useState<ReplanCheck[] | null>(null);
   const { moves, tooLate } = replanOf(plan, today);
   const date = replanDate(plan, today);
-  const enough = short && enoughDaily(plan, date, short);
+  const enough = useMemo(() => short && enoughDaily(plan, date, short), [plan, date, short]);
   /** No daily time is enough: another plan is the way on. */
   const never = !!short && enough === null;
   const main = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
