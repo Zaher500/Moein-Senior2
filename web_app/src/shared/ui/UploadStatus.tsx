@@ -62,7 +62,7 @@ export function Leaving({ leaving, className, children }: { leaving: boolean; cl
 
 function ToastBar({ progress }: { progress: UploadProgress }) {
   const { stage, percent } = useUpload(progress);
-  return <ProgressBar label="" value={stage === 'checking' ? undefined : percent} className="h-1 rounded-none" />;
+  return <ProgressBar label="" value={stage === 'checking' ? undefined : percent} height="h-1" className="rounded-none" />;
 }
 
 /** The window was closed: a toast shows the same upload. Returns how to take it away. */

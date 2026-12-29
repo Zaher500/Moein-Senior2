@@ -37,6 +37,8 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('main h2')).toHaveText([s.t.topics.title, s.t.scores.title, s.t.lectures.title]);
       await expect(numbers(page, s)).toHaveText(['63%', '6', '80%']);
       expect(await fits(page)).toBe(true);
+      const bars = await section(page, s.t.lectures.title).locator('[role=progressbar]').evaluateAll((all) => all.map((bar) => bar.getBoundingClientRect().height));
+      expect(bars).toEqual([6, 6]);
       // Nothing is cut off or on its neighbour in the row of three.
       const boxes = await numbers(page, s).evaluateAll((all) => all.map((node) => ({ over: node.scrollWidth > node.clientWidth + 1 })));
       expect(boxes.map((box) => box.over)).toEqual([false, false, false]);

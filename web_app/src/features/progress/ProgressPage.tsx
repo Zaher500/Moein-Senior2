@@ -315,7 +315,7 @@ function Lectures({ data, names }: { data: ProgressData; names: Parameters<typeo
                 </p>
               </div>
               <span aria-hidden="true" className="contents">
-                <ProgressBar label="" value={average} className="h-1.5" />
+                <ProgressBar label="" value={average} height="h-1.5" />
               </span>
               <p className="text-body-sm text-on-surface-variant">{t('myProgress.numbers.attempts', { count: attempts })}</p>
             </li>

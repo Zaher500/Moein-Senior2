@@ -53,7 +53,7 @@ export function Progress({ progress, slim }: { progress: PlanProgress; slim?: bo
         <span className={slim ? 'text-on-surface-variant' : 'text-on-surface'}>{count}</span>
         <span className="font-medium text-primary">{t('studyPlans.progress.percentage', { percentage: Math.floor(progress.completion_percentage) })}</span>
       </div>
-      <ProgressBar label={count} value={progress.completion_percentage} className={cn('[&>div]:duration-[calc(var(--motion-enter)*2)] [&>div]:ease-enter', slim && 'h-1.5!')} />
+      <ProgressBar label={count} value={progress.completion_percentage} height={slim ? 'h-1.5' : 'h-2'} className="[&>div]:duration-[calc(var(--motion-enter)*2)] [&>div]:ease-enter" />
     </div>
   );
 }

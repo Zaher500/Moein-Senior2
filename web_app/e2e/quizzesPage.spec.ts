@@ -54,6 +54,7 @@ for (const lang of ['ar', 'en'] as const) {
       const now = page.getByRole('region', { name: s.t.page.sections.now });
       await expect(now.getByRole('listitem')).toHaveCount(1);
       await expect(now.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
+      expect(await now.getByRole('progressbar').evaluate((bar) => bar.getBoundingClientRect().height)).toBe(6);
       const tops = () => page.locator('[data-quiz-link]').evaluateAll((links) => links.map((node) => Math.round(node.getBoundingClientRect().top)));
       const before = await tops();
       expect(before).toHaveLength(7); // one that waits, five to begin, one finished

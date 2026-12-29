@@ -183,7 +183,7 @@ function Overview({ plan, today, hasParts, open, onToggle }: OverviewProps) {
         </button>
       </h2>
       <div aria-hidden="true" className={cn('absolute inset-x-4 top-12 transition-opacity duration-(--motion-state) sm:inset-x-6 wide:hidden', open && 'opacity-0')}>
-        <ProgressBar label="" value={progress.completion_percentage} className="h-1!" />
+        <ProgressBar label="" value={progress.completion_percentage} height="h-1" />
       </div>
       <Fold open={open} className="wide:visible wide:h-auto">
         <div className="flex flex-col gap-4 px-4 pt-1 pb-4 sm:px-6 sm:pb-6 wide:pt-6">
