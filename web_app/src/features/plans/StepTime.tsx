@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
 import { onlyDigits } from '../../shared/lib/digits';
+import { DateField } from '../../shared/ui/DateField';
 import { TextField } from '../../shared/ui/TextField';
 import { changeCourse, MAX_MINUTES, MIN_MINUTES, startOf, timeProblems, type PlanDraft } from './draft';
 import type { Level } from './newPlanApi';
@@ -25,7 +26,6 @@ export function StepTime({ draft, today, complain, onChange }: StepTimeProps) {
   const text = usePlanText();
   const problems = complain ? timeProblems(draft, today) : null;
   const start = startOf(draft, today);
-  const written = (date: string) => formatDay(date, i18n.language, 'weekday');
   return (
     <>
       <h2 tabIndex={-1} className="font-headline text-headline-md text-on-surface outline-none">
@@ -35,8 +35,10 @@ export function StepTime({ draft, today, complain, onChange }: StepTimeProps) {
         <DateField
           label={t('newPlan.time.start')}
           value={start}
+          today={today}
           min={today}
-          written={start === today ? t('newPlan.time.today', { date: written(start) }) : start && written(start)}
+          minNote={t('newPlan.time.startNote')}
+          hint={start && text.daysLeft(start, today)}
           error={problems?.start && t(`newPlan.time.startProblems.${problems.start}`)}
           onChange={(value) => onChange({ ...draft, start: value === today ? null : value })}
         />
@@ -55,9 +57,12 @@ export function StepTime({ draft, today, complain, onChange }: StepTimeProps) {
             </h4>
             <DateField
               label={t('newPlan.time.exam')}
+              title={t('studyPlans.exams.on', { course: `\u2068${course.name}\u2069` })}
               value={course.exam}
+              today={today}
               min={addDays(start || today, 1)}
-              written={course.exam && `${written(course.exam)} (${text.daysLeft(course.exam, today)})`}
+              minNote={t('newPlan.time.examNote', { date: formatDay(start || today, i18n.language, 'short') })}
+              hint={course.exam && text.daysLeft(course.exam, today)}
               error={problem && t(`newPlan.time.examProblems.${problem}`)}
               onChange={(exam) => onChange(changeCourse(draft, course.id, { exam }))}
             />
@@ -72,26 +77,6 @@ export function StepTime({ draft, today, complain, onChange }: StepTimeProps) {
         );
       })}
     </>
-  );
-}
-
-interface DateFieldProps {
-  label: string;
-  value: string;
-  min: string;
-  /** The date in words, in the language of the app: the field itself follows the language of the browser. */
-  written: string;
-  error: string | undefined;
-  onChange: (value: string) => void;
-}
-
-function DateField({ label, value, min, written, error, onChange }: DateFieldProps) {
-  return (
-    <div>
-      <TextField type="date" label={label} value={value} min={min} max="2099-12-31" error={error} className="[&_input]:min-h-12 [&_input]:text-start" onChange={(event) => onChange(event.target.value)} />
-      {/* The line is always there, so nothing moves when a date is chosen. */}
-      {!error && <p className="mt-1.5 min-h-5 text-body-sm text-on-surface-variant">{written}</p>}
-    </div>
   );
 }
 

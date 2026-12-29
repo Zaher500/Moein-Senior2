@@ -312,6 +312,7 @@ dialog[open]::backdrop {
 }
 
 /* A "⋯" menu opens from the corner next to its button (top right, top left in RTL). */
+.date-popover,
 .menu-panel {
   animation: menu-in var(--motion-enter) var(--ease-enter);
   transform-origin: top right;

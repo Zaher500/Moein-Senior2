@@ -1,8 +1,9 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import plansAr from '../src/features/plans/locales/ar.json' with { type: 'json' };
 import plansEn from '../src/features/plans/locales/en.json' with { type: 'json' };
 import newAr from '../src/features/plans/locales/new.ar.json' with { type: 'json' };
 import newEn from '../src/features/plans/locales/new.en.json' with { type: 'json' };
+import { formatDay } from '../src/shared/lib/days';
 import { createPlanServer, planLectures, shiftDay, type PlanReply, type ServerPlan } from '../src/test/planServer';
 import { fulfillJson, makeToken, mockApi, mockCourses, mockLectures, prepare, type Lang, type LectureStatus, type MockApi, type MockCourse, type MockLecture, type Theme } from './support';
 
@@ -159,3 +160,19 @@ export async function createFromReview(page: Page, lang: Lang) {
   await page.getByRole('button', { name: newPlanTexts[lang].create }).click();
   await expect(page).toHaveURL(/\/study-plans\/jobs\//);
 }
+
+/** Chooses a day in the calendar of a date field: the month over the list of months, however far it is. */
+export async function pickDate(page: Page, field: Locator, day: string) {
+  await field.click();
+  const calendar = page.getByRole('dialog');
+  await pickInCalendar(calendar, day);
+  await expect(calendar).toHaveCount(0);
+}
+async function pickInCalendar(calendar: Locator, day: string) {
+  const next = calendar.getByRole('button', { name: /^(Next month|الشهر التالي)$/ });
+  const target = calendar.locator(`:not([inert] *)[data-day="${day}"]`);
+  for (let turns = 0; !(await target.count()) && turns < 14; turns++) await next.click();
+  await target.click();
+}
+/** The date a field shows, in words. */
+export const written = (lang: Lang, day: string) => formatDay(day, lang, 'long');

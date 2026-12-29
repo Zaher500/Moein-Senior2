@@ -10,7 +10,7 @@ const SELECTOR = [
 /** Keyboard-focusable elements inside `root`, in DOM order (skips hidden and inert ones). */
 export function focusableIn(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter(
-    (el) => !el.closest('[inert]') && !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true',
+    (el) => el.tabIndex >= 0 && !el.closest('[inert]') && !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true',
   );
 }
 

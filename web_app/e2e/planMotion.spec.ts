@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from '../src/test/planServer';
-import { askAgain, createFromReview, localToday, newPlanTexts, planTexts, setupNewPlan } from './planSupport';
+import { askAgain, createFromReview, localToday, newPlanTexts, pickDate, planTexts, setupNewPlan } from './planSupport';
 
 // Nothing jumps on the way to a new plan. Each of these was seen in a slow recording.
 
@@ -16,7 +16,7 @@ test('Back to the step before opens it at its top; back from another page, where
   await page.locator('[data-course] h3 button').first().click();
   await page.getByRole('checkbox', { name: study.lectures[0].lecture_name }).check();
   await press(page, t.next);
-  await page.getByLabel(t.time.exam).fill(shiftDay(localToday(), 12));
+  await pickDate(page, page.getByLabel(t.time.exam), shiftDay(localToday(), 12));
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(80);
   await press(page, t.next);

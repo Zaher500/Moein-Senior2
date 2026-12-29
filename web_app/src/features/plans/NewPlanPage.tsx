@@ -127,7 +127,7 @@ export function NewPlanPage() {
   const showMissing = () => {
     setTried(step);
     requestAnimationFrame(() => {
-      const field = body.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const field = body.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]');
       field?.focus({ preventScroll: true });
       field?.scrollIntoView?.({ block: 'center' });
     });

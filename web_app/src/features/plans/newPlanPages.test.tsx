@@ -8,6 +8,7 @@ import { makeCourse, makeLecture, seedCourses, seedLectures, setStoredStatus, st
 import { planHandlers } from '../../test/msw/plans';
 import { server } from '../../test/msw/server';
 import { jobId, makePlan, planId } from '../../test/planServer';
+import { pickDate } from '../../test/pickDate';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
 import { takePlace } from '../../shared/lib/usePlace';
@@ -63,7 +64,6 @@ async function open(path: string, before?: Parameters<typeof planHandlers>[1], p
 }
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 const step = (name: 'lectures' | 'time' | 'review') => screen.findByRole('heading', { level: 2, name: t(`newPlan.${name}.title`) });
-const setDate = (name: string, value: string, at = 0) => fireEvent.change(screen.getAllByLabelText(name)[at], { target: { value } });
 const path = (app: { router: { state: { location: { pathname: string; search: string } } } }) => app.router.state.location.pathname + app.router.state.location.search;
 
 beforeEach(() => {
@@ -86,7 +86,7 @@ describe('the three steps', () => {
     expect(screen.getByText('2 of 20 lectures chosen')).toBeInTheDocument();
     await user.click(await button(t('newPlan.next')));
     await step('time');
-    setDate(t('newPlan.time.exam'), addDays(today, 7));
+    await pickDate(t('newPlan.time.exam'), addDays(today, 7));
     await user.click(screen.getByRole('radio', { name: '3 h' }));
     await user.click(screen.getByRole('radio', { name: t('newPlan.levels.advanced') }));
     await user.click(await button(t('newPlan.next')));
@@ -107,18 +107,19 @@ describe('the three steps', () => {
     const { user } = await open(NEW);
     await user.click(await button(t('newPlan.next')));
     await step('time');
-    expect(document.querySelector('[aria-invalid="true"]')).toBeNull(); // nothing is said before it is needed
+    expect(document.querySelector('[aria-invalid="true"], [data-invalid]')).toBeNull(); // nothing is said before it is needed
     await user.click(await button(t('newPlan.next')));
     expect(await screen.findByText(t('newPlan.time.examProblems.missing'))).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/^Choose the exam date of .*Networks.*\.$/);
-    await waitFor(() => expect(screen.getAllByLabelText(t('newPlan.time.exam'))[1]).toHaveFocus());
-    setDate(t('newPlan.time.exam'), today, 1);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Exam date/ })[1]).toHaveFocus());
+    await pickDate(t('newPlan.time.exam'), addDays(today, 1), 1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The first day moves behind that exam, not behind the other one.
+    await pickDate(t('newPlan.time.start'), addDays(today, 1));
     expect(screen.getByText(t('newPlan.time.examProblems.early'))).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/for .*Networks.* after the first day/);
-    setDate(t('newPlan.time.exam'), addDays(today, 1), 1);
+    await pickDate(t('newPlan.time.exam'), addDays(today, 2), 1);
     expect(screen.queryByRole('alert')).toBeNull();
-    setDate(t('newPlan.time.start'), addDays(today, -1));
-    expect(await screen.findByText(t('newPlan.time.startProblems.past'))).toBeInTheDocument();
   });
 
   it('nothing chosen: "Next" says so, and the address of a later step does not skip it', async () => {
@@ -342,7 +343,7 @@ describe('creating', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'DB 1' }));
     await user.click(await button(t('newPlan.next')));
     await step('time');
-    setDate(t('newPlan.time.exam'), addDays(today, 7));
+    await pickDate(t('newPlan.time.exam'), addDays(today, 7));
     await user.click(await button(t('newPlan.next')));
     await user.click(await button(t('newPlan.create')));
     expect(await screen.findByRole('heading', { name: t('newPlan.waiting.title') })).toBeInTheDocument();

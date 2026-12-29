@@ -422,6 +422,32 @@ function newPlanCases(): PageCase[] {
         await expect(page.getByText(newPlanTexts[lang].time.examProblems.missing)).toBeVisible();
       },
     },
+    ...[1440, 375].map(
+      (width): PageCase => ({
+        name: `a new study plan: the calendar at ${width} px, with days that cannot be chosen`,
+        path: `${NEW}?step=2`,
+        session: 'student',
+        viewport: { width, height: 812 },
+        mock: start(),
+        kept: draft(),
+        setup: async (page, lang) => {
+          await page.getByLabel(newPlanTexts[lang].time.start).click();
+          await expect(page.getByRole('dialog').locator('[data-cursor]:not([inert] *)')).toBeVisible();
+        },
+      }),
+    ),
+    {
+      name: 'a new study plan: the months of a year',
+      path: `${NEW}?step=2`,
+      session: 'student',
+      mock: start(),
+      kept: draft(),
+      setup: async (page, lang) => {
+        await page.getByLabel(newPlanTexts[lang].time.exam).first().click();
+        await page.getByRole('dialog').locator('[aria-live]').click();
+        await expect(page.getByRole('dialog').getByRole('button', { pressed: true })).toBeVisible();
+      },
+    },
     { name: 'a new study plan: the review', path: `${NEW}?step=3`, session: 'student', mock: start(), kept: draft(), setup: async (page, lang) => expect(page.getByRole('heading', { name: newPlanTexts[lang].review.title })).toBeVisible() },
     {
       name: 'a new study plan: a lecture is not ready',

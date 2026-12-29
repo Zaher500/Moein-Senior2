@@ -13,7 +13,15 @@
     "optionsFor": "Options for {{name}}",
     "optional": "optional",
     "dismiss": "Dismiss notification",
-    "seconds": "{{seconds}} s"
+    "seconds": "{{seconds}} s",
+    "calendar": {
+      "none": "Choose a date",
+      "today": "Today, {{date}}",
+      "nextMonth": "Next month",
+      "previousMonth": "Previous month",
+      "nextYear": "Next year",
+      "previousYear": "Previous year"
+    }
   },
   "appearance": {
     "title": "Appearance",

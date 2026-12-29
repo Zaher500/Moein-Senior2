@@ -76,6 +76,8 @@
       "minutes": "Minutes",
       "perDay": "{{time}} every day",
       "range": "From 5 minutes to 24 hours.",
+      "startNote": "The plan can't start before today.",
+      "examNote": "The exam must be after the first day of the plan ({{date}}).",
       "exams": "Courses and exams",
       "examsHint": "An exam must be after the first day of the plan. A course that is new to you gets more time.",
       "exam": "Exam date",

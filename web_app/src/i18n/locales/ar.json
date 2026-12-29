@@ -13,7 +13,15 @@
     "optionsFor": "خيارات {{name}}",
     "optional": "اختياري",
     "dismiss": "إغلاق الإشعار",
-    "seconds": "{{seconds}} ث"
+    "seconds": "{{seconds}} ث",
+    "calendar": {
+      "none": "اختر التاريخ",
+      "today": "اليوم، {{date}}",
+      "nextMonth": "الشهر التالي",
+      "previousMonth": "الشهر السابق",
+      "nextYear": "السنة التالية",
+      "previousYear": "السنة السابقة"
+    }
   },
   "appearance": {
     "title": "المظهر",

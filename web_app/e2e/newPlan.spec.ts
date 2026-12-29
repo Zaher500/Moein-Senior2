@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { jobId, planId, shiftDay } from '../src/test/planServer';
-import { askAgain, createFromReview, keep, KEPT, localToday, newPlanTexts, olderBy, readyDraft, setupNewPlan, type PlanControl } from './planSupport';
+import { askAgain, createFromReview, keep, KEPT, localToday, newPlanTexts, olderBy, pickDate, readyDraft, setupNewPlan, written, type PlanControl } from './planSupport';
 import { expectTruncatedTextFits, locales } from './support';
 
 // A new study plan: the three steps, waiting for it, and everything that can go wrong.
@@ -73,7 +73,7 @@ for (const lang of LANGS) {
       await expect(page.getByLabel(t.time.exam)).toBeFocused();
       await expect(page.getByLabel(t.time.exam)).toBeInViewport({ ratio: 1 });
       await expectGoodLayout(page);
-      await page.getByLabel(t.time.exam).fill(shiftDay(today, 12));
+      await pickDate(page, page.getByLabel(t.time.exam), shiftDay(today, 12));
       await page.getByText(t.time.own).click();
       await expectGoodLayout(page);
       await press(page, t.next);
@@ -186,7 +186,7 @@ for (const lang of LANGS) {
       await expect(page.getByText(like(t.lectures.count))).toContainText('3');
       await page.goBack();
       await ways.nth(2).click();
-      await expect(page.getByLabel(t.time.exam).first()).toHaveValue(shiftDay(today, 12));
+      await expect(page.getByLabel(t.time.exam).first()).toContainText(written(lang, shiftDay(today, 12)));
       await page.goBack();
       await ways.first().click(); // 1270 / 7 = 181.4
       await expect(page.getByLabel(t.time.minutes, { exact: true })).toHaveValue('5');
@@ -223,16 +223,16 @@ for (const lang of LANGS) {
     await page.locator('[data-course] h3 button').nth(1).click();
     await page.getByRole('checkbox', { name: study.lectures[5].lecture_name }).check();
     await press(page, t.next);
-    await page.getByLabel(t.time.exam).fill(shiftDay(today, 9));
+    await pickDate(page, page.getByLabel(t.time.exam), shiftDay(today, 9));
     await page.reload();
-    await expect(page.getByLabel(t.time.exam)).toHaveValue(shiftDay(today, 9));
+    await expect(page.getByLabel(t.time.exam)).toContainText(written(lang, shiftDay(today, 9)));
     await page.goBack();
     const course = page.locator('[data-course] h3 button').nth(1);
     await expect(course).toContainText(like(t.lectures.chosen));
     await course.click(); // folded after a refresh, and the choice is in it
     await expect(page.getByRole('checkbox', { name: study.lectures[5].lecture_name })).toBeChecked();
     await page.goForward();
-    await expect(page.getByLabel(t.time.exam)).toHaveValue(shiftDay(today, 9));
+    await expect(page.getByLabel(t.time.exam)).toContainText(written(lang, shiftDay(today, 9)));
     await page.close();
     const again = await context.newPage();
     await setupNewPlan(again, lang);
@@ -292,7 +292,7 @@ test('with the keyboard only, from the first lecture to "Create the plan"', asyn
   await page.getByRole('radio', { name: '2 h' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: '3 h' })).toBeChecked();
-  await page.getByLabel(t.time.exam).fill(shiftDay(today, 5));
+  await pickDate(page, page.getByLabel(t.time.exam), shiftDay(today, 5));
   await page.getByRole('button', { name: t.next }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: t.review.title })).toBeFocused();
@@ -319,7 +319,7 @@ test('two quick taps never go two steps, and never create a plan without its rev
   await twice(t.next);
   await expect(page.getByRole('heading', { name: t.time.title })).toBeVisible();
   await expect(page.getByText(t.time.examProblems.missing)).toHaveCount(0); // nothing red before anything was tried
-  await page.getByLabel(t.time.exam).fill(shiftDay(today, 12));
+  await pickDate(page, page.getByLabel(t.time.exam), shiftDay(today, 12));
   await twice(t.next);
   await expect(page.getByRole('button', { name: t.create })).toBeEnabled();
   expect(sent(control)).toBe(0);
