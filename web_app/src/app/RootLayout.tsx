@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigation } from 'react-router';
 import { noteEntry } from '../shared/lib/backCloses';
 import { forgetKept } from '../shared/lib/kept';
+import { takePlace } from '../shared/lib/usePlace';
 import { pageOf, scrollsItself } from './pageOf';
 import { usePageTitleKey } from './routeMeta';
 
@@ -35,7 +36,8 @@ function useDocumentTitle() {
  * two conversations of the assistant (one page: it moves focus to the conversation itself).
  */
 function useFocusHeadingOnNavigation() {
-  const page = pageOf(useLocation().pathname);
+  const { pathname, key } = useLocation();
+  const page = pageOf(pathname);
   const previous = useRef(page);
   useEffect(() => {
     if (previous.current === page) return;
@@ -44,8 +46,8 @@ function useFocusHeadingOnNavigation() {
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-    if (!scrollsItself(page)) window.scrollTo({ top: 0 });
-  }, [page]);
+    if (!takePlace(key) && !scrollsItself(page)) window.scrollTo({ top: 0 });
+  }, [page, key]);
 }
 
 /** Lazy pages load during navigation: show a thin bar and announce it once. */

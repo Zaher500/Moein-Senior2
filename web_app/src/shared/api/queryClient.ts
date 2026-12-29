@@ -62,6 +62,13 @@ export const queryKeys = {
     /** One conversation and its messages. */
     detail: (conversationId: string) => ['assistant', 'detail', conversationId] as const,
   },
+  plans: {
+    /** The study plans, without their days. */
+    list: () => ['plans', 'list'] as const,
+    /** One plan with its days and tasks. */
+    detail: (planId: string) => ['plans', 'detail', planId] as const,
+    lectureNames: (ids: readonly string[]) => ['plans', 'lectureNames', ...ids] as const,
+  },
   quizzes: {
     /** One quiz and its questions. */
     detail: (quizId: string) => ['quizzes', 'detail', quizId] as const,

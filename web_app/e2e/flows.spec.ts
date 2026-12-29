@@ -180,7 +180,7 @@ test.describe('back-to-home arrow', () => {
       await prepare(page, { lang, token: makeToken(STUDENT.username) });
       await page.goto('/no-such-page');
       await check(page.getByRole('link', { name: locales[lang].notFound.backHome }));
-      await page.goto('/study-plans');
+      await page.goto('/transcription');
       await check(page.getByRole('link', { name: locales[lang].comingSoon.backHome }));
     });
   }

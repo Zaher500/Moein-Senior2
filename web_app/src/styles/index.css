@@ -372,6 +372,15 @@ dialog[open]::backdrop {
     transform: scale(0.6);
   }
 }
+/* Study plans: the mark grows out of the ring, which stays. Nothing fades, so no frame is empty. */
+.check-grow {
+  animation: check-grow var(--motion-enter) var(--ease-enter);
+}
+@keyframes check-grow {
+  from {
+    transform: scale(0.3);
+  }
+}
 .summary-reveal {
   animation: summary-reveal calc(var(--motion-enter) * 2) var(--ease-enter);
 }

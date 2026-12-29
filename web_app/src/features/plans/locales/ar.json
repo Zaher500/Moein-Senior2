@@ -1,0 +1,115 @@
+{
+  "studyPlans": {
+    "loading": "جارٍ تحميل خططك الدراسية",
+    "loadError": "تعذّر تحميل خططك الدراسية.",
+    "empty": {
+      "title": "لا توجد خطط دراسية بعد",
+      "body": "ستجد هنا خططك، وما عليك دراسته كل يوم حتى موعد الامتحان."
+    },
+    "current": "خطتك الحالية",
+    "noCurrent": "لا توجد خطة جارية الآن",
+    "noCurrentBody": "أنهيت مهام خططك أو مرّت مواعيد امتحاناتها.",
+    "others": "خطط أخرى",
+    "yours": "خططك",
+    "all": "عرض الكل ({{total}})",
+    "open": "افتح الخطة",
+    "row": {
+      "over": "انتهت امتحاناتها",
+      "from": "من {{from}}",
+      "range": "من {{from}} إلى {{to}}",
+      "loadError": "تعذّر تحميل هذه الخطة.",
+      "retryLabel": "إعادة المحاولة: الخطة التي تبدأ في {{date}}"
+    },
+    "back": "كل الخطط",
+    "notFound": {
+      "title": "هذه الخطة غير موجودة",
+      "body": "ربما فُتحت من رابط قديم."
+    },
+    "planLoading": "جارٍ تحميل الخطة",
+    "planError": "تعذّر تحميل هذه الخطة.",
+    "progress": {
+      "title": "تقدّمك في الخطة",
+      "count_zero": "لا مهام",
+      "count_one": "{{done}} من مهمة واحدة",
+      "count_two": "{{done}} من مهمتين",
+      "count_few": "{{done}} من {{count}} مهام",
+      "count_many": "{{done}} من {{count}} مهمة",
+      "count_other": "{{done}} من {{count}} مهمة",
+      "percentage": "\u2066{{percentage}}%\u2069",
+      "done": "أنهيت كل المهام",
+      "over": "انتهت كل امتحانات هذه الخطة.",
+      "parts": "بعض المهام موزّعة على أكثر من يوم. تزيد نسبتك عندما تنهي كل أجزاء المهمة."
+    },
+    "exams": {
+      "title": "المواد والامتحانات",
+      "next": "أقرب امتحان",
+      "on": "امتحان {{course}}",
+      "past": "انتهى",
+      "in_zero": "اليوم",
+      "in_one": "غداً",
+      "in_two": "بعد يومين",
+      "in_few": "بعد {{count}} أيام",
+      "in_many": "بعد {{count}} يوماً",
+      "in_other": "بعد {{count}} يوم"
+    },
+    "today": {
+      "title": "اليوم",
+      "tasks": "مهام اليوم",
+      "count": "أنجزت {{done}} من {{total}}",
+      "none": "لا مهام اليوم.",
+      "next": "مهامك التالية يوم {{date}}.",
+      "nextTomorrow": "مهامك التالية غداً.",
+      "noMore": "لا مهام بعد اليوم."
+    },
+    "coming": {
+      "title": "الأيام القادمة",
+      "tomorrow": "غداً، {{date}}",
+      "examOnly": "لا مهام في هذا اليوم.",
+      "gapTomorrow": "لا مهام غداً",
+      "gapDay": "لا مهام يوم {{date}}",
+      "gap": "لا مهام من {{from}} إلى {{to}}"
+    },
+    "past": {
+      "title": "الأيام الماضية",
+      "left_zero": "كل مهامها منجزة",
+      "left_one": "فيها مهمة واحدة لم تُنجز",
+      "left_two": "فيها مهمتان لم تُنجزا",
+      "left_few": "فيها {{count}} مهام لم تُنجز",
+      "left_many": "فيها {{count}} مهمة لم تُنجز",
+      "left_other": "فيها {{count}} مهمة لم تُنجز"
+    },
+    "task": {
+      "review": "مراجعة ما درسته",
+      "part": "الجزء {{part}} من {{total}}",
+      "page": "الصفحة {{pages}}",
+      "pages": "الصفحات {{pages}}",
+      "deleted": "محاضرة محذوفة",
+      "missed": "فاتتك",
+      "done": "منجزة: {{name}}",
+      "markMissed": "فاتتني هذه المهمة",
+      "unmarkMissed": "لم تفتني",
+      "notSaved_zero": "لم تُحفظ المهام.",
+      "notSaved_one": "تعذّر حفظ المهمة.",
+      "notSaved_two": "تعذّر حفظ مهمتين.",
+      "notSaved_few": "تعذّر حفظ {{count}} مهام.",
+      "notSaved_many": "تعذّر حفظ {{count}} مهمة.",
+      "notSaved_other": "تعذّر حفظ {{count}} مهمة."
+    },
+    "time": {
+      "minutes_zero": "{{count}} دقيقة",
+      "minutes_one": "دقيقة واحدة",
+      "minutes_two": "دقيقتان",
+      "minutes_few": "{{count}} دقائق",
+      "minutes_many": "{{count}} دقيقة",
+      "minutes_other": "{{count}} دقيقة",
+      "hours_zero": "{{count}} ساعة",
+      "hours_one": "ساعة",
+      "hours_two": "ساعتان",
+      "hours_few": "{{count}} ساعات",
+      "hours_many": "{{count}} ساعة",
+      "hours_other": "{{count}} ساعة",
+      "both": "{{hours}} و{{minutes}}"
+    },
+    "comma": "، "
+  }
+}

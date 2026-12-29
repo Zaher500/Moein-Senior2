@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result and the progress page.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans and one plan.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -47,7 +47,9 @@ const CONVERSATION_URL = `/assistant/${CONVERSATION_IDS[0]}`;
 const QUIZ_ID = '60000000-0000-4000-8000-000000000001';
 const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
 const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
-const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
+const PLAN_IDS = [1, 2, 3].map((n) => `90000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+const PLAN_URL = `/study-plans/${PLAN_IDS[0]}`;
+const PAGE_LABELS = { '/study-plans': 'plans', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -218,6 +220,39 @@ const TOPICS = ['المتطلبات غير الوظيفية', 'أصحاب الم
   topic, scope_type: 'course', scope_id: COURSE_ID, incorrect_answers: 6 - (i >> 1), unanswered_questions: 0, evaluated_questions: 8, priority: i < 3 ? 'HIGH' : 'MEDIUM',
 }));
 
+// Three plans of two courses: four weeks with tasks on most days, the first one still running.
+const dayFromNow = (n) => {
+  const date = new Date();
+  date.setDate(date.getDate() + n);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const PLANS = PLAN_IDS.map((plan_id, p) => {
+  const start = -7 - p * 40;
+  const done = (day) => day < 0 || p > 0;
+  const schedule = Array.from({ length: 28 }, (_, i) => start + i)
+    .filter((day) => day % 4 !== 3)
+    .map((day) => ({
+      date: dayFromNow(day),
+      total_minutes: 90,
+      tasks: [0, 1].map((i) => {
+        const task_id = `7000${p}000-0000-4000-8000-${String((day - start) * 10 + i).padStart(12, '0')}`;
+        return { type: 'study', course_id: COURSE_ID, course_name: 'هندسة البرمجيات', lecture_id: LECTURE_IDS[i], topic: TOPICS[(day - start + i) % TOPICS.length].topic, duration_minutes: 45, page_numbers: [1, 2, 3], source_task_id: task_id, task_id, completion_status: done(day) ? 'completed' : 'pending' };
+      }),
+    }));
+  const all = schedule.flatMap((day) => day.tasks);
+  const completed = all.filter((task) => task.completion_status === 'completed').length;
+  return {
+    plan_id,
+    status: 'ready',
+    start_date: dayFromNow(start),
+    total_courses: 1,
+    created_at: new Date(Date.UTC(2026, 10, 9 - p, 9)).toISOString(),
+    progress: { total_tasks: all.length, completed_tasks: completed, pending_tasks: all.length - completed, missed_tasks: 0, completion_percentage: Math.round((completed / all.length) * 10_000) / 100 },
+    schedule,
+    generation_parameters: { courses: [{ course_id: COURSE_ID, course_name: 'هندسة البرمجيات', lecture_ids: LECTURE_IDS.slice(0, 2), exam_date: dayFromNow(start + 29) }] },
+  };
+});
+
 function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
@@ -243,6 +278,9 @@ function startMockGateway(pdf) {
       if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
       if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
       if (url.pathname === `/api/quiz/${QUIZ_ID}/`) return send({ success: true, message: 'ok', data: QUIZ });
+      if (url.pathname === '/api/study-plans/') return send({ count: PLANS.length, plans: PLANS.map((plan) => ({ ...plan, schedule: undefined, generation_parameters: undefined })) });
+      const plan = PLANS.find((other) => url.pathname === `/api/study-plans/${other.plan_id}/`);
+      if (plan) return send(plan);
       if (url.pathname === '/api/quiz/progress/') return send({ success: true, message: 'ok', data: PROGRESS });
       if (url.pathname === '/api/quiz/review-topics/') return send({ success: true, message: 'ok', data: { topic_performance: TOPICS } });
       if (url.pathname === '/api/quiz/mine/') {
@@ -349,7 +387,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
+    const needed = { '/study-plans': '/api/study-plans/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({

@@ -23,6 +23,8 @@ import {
 } from './support';
 import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz, fillProgress, progressTexts } from './quizSupport';
 import { attemptId, quizId, type ServerQuiz } from '../src/test/quizServer';
+import { makePlan, planId, samplePlan } from '../src/test/planServer';
+import { localToday, mockPlans, planTexts } from './planSupport';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -52,7 +54,7 @@ const CASES: PageCase[] = [
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/study-plans', session: 'student' },
+  { name: 'coming soon', path: '/transcription', session: 'student' },
   { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
   { name: 'my courses (empty)', path: '/courses', session: 'student' },
   {
@@ -169,6 +171,7 @@ const CASES: PageCase[] = [
   ...lectureCases(),
   ...quizCases(),
   ...creatingCases(),
+  ...planCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -287,6 +290,56 @@ function lectureCases(): PageCase[] {
   ];
 }
 
+function planCases(): PageCase[] {
+  const today = localToday();
+  const path = `/study-plans/${planId(3)}`;
+  const over = (n: number) => makePlan({ n, today, start: -20, courses: [['Networks', -2]], tasks: [{ day: -9, status: 'missed' }] });
+  const all = (lang: Lang) => [samplePlan(lang, today, 3), over(2), over(1)];
+  return [
+    { name: 'study plans (none)', path: '/study-plans', session: 'student', mock: (api, lang) => mockPlans(api, lang, []), setup: async (page, lang) => expect(page.getByText(planTexts[lang].empty.title)).toBeVisible() },
+    {
+      name: 'study plans: current, others, one that could not be loaded',
+      path: '/study-plans',
+      session: 'student',
+      mock: (api, lang) => mockPlans(api, lang, all(lang)).fail.push(planId(1)),
+      setup: async (page, lang) => expect(page.getByText(planTexts[lang].row.loadError)).toBeVisible(),
+    },
+    { name: 'study plans: none running', path: '/study-plans', session: 'student', mock: (api, lang) => mockPlans(api, lang, [over(2)]), setup: async (page, lang) => expect(page.getByText(planTexts[lang].noCurrent)).toBeVisible() },
+    {
+      name: 'a study plan: past days open, one task being saved, a deleted lecture, the menu open',
+      path,
+      session: 'student',
+      mock: (api, lang) => Object.assign(mockPlans(api, lang, all(lang)), { deleted: [11], saveMs: 60_000 }),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: planTexts[lang].past.title }).click();
+        await page.locator('[data-task] > button').nth(1).click();
+        await page.locator('[data-task] [aria-haspopup]').first().click();
+        await expect(page.getByRole('menu')).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan on a phone: the progress and the exams open',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: (api, lang) => mockPlans(api, lang, all(lang)),
+      setup: async (page, lang) => {
+        await page.getByRole('region', { name: planTexts[lang].progress.title }).getByRole('button').click();
+        await expect(page.locator('[data-course]').last()).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan: a task that could not be saved',
+      path,
+      session: 'student',
+      mock: (api, lang) => Object.assign(mockPlans(api, lang, all(lang)), { failSaves: true }),
+      setup: async (page) => {
+        await page.locator('[data-task] > button').nth(1).click();
+        await expect(page.locator('[data-toast]')).toBeVisible();
+      },
+    },
+  ];
+}
 function quizCases(): PageCase[] {
   const path = quizUrl(sampleQuiz('en'));
   const withAnswers = (answers: string[], submitted = false) => (api: MockApi, lang: Lang) => {

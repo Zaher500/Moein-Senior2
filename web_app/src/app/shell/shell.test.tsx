@@ -40,15 +40,15 @@ describe('app shell', () => {
     const user = userEvent.setup();
     const { router } = await renderShell('/');
     const nav = screen.getByRole('navigation', { name: t('nav.label') });
-    await user.click(within(nav).getByRole('link', { name: t('nav.studyPlans') }));
+    await user.click(within(nav).getByRole('link', { name: t('nav.transcription') }));
 
-    const heading = await pageHeading('nav.studyPlans');
-    expect(router.state.location.pathname).toBe('/study-plans');
+    const heading = await pageHeading('nav.transcription');
+    expect(router.state.location.pathname).toBe('/transcription');
     expect(screen.getByRole('heading', { level: 2, name: t('comingSoon.title') })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: t('nav.studyPlans') })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: t('nav.transcription') })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: t('nav.home') })).not.toHaveAttribute('aria-current');
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(document.title).toBe(`${t('nav.studyPlans')} | ${t('app.name')}`);
+    expect(document.title).toBe(`${t('nav.transcription')} | ${t('app.name')}`);
   });
 
   it('the skip link moves focus to the main content', async () => {
@@ -106,8 +106,8 @@ describe('navigation drawer', () => {
     expect(toggle()).toHaveFocus();
 
     await user.click(toggle());
-    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: t('nav.studyPlans') }));
-    const heading = await pageHeading('nav.studyPlans');
+    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: t('nav.transcription') }));
+    const heading = await pageHeading('nav.transcription');
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(heading).toHaveFocus());
   });
