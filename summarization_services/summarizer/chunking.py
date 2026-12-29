@@ -1,4 +1,4 @@
-def chunk_text(text, chunk_size=1200):
+def chunk_text(text, chunk_size=3000):
     """
     Chunk text by paragraphs first, then by size.
     Preserves lists and sentences.

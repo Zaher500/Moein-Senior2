@@ -290,7 +290,7 @@ def get_student_study_plans(
 ):
     """
     Get saved study plans belonging to a student,
-    including progress statistics.
+    including progress and course information.
     """
 
     if not student_id:
@@ -309,7 +309,8 @@ def get_student_study_plans(
             "total_required_minutes": 1,
             "created_at": 1,
             "updated_at": 1,
-            "schedule": 1
+            "schedule": 1,
+            "generation_parameters.courses": 1
         }
     ).sort(
         "created_at", -1
@@ -321,10 +322,35 @@ def get_student_study_plans(
 
         plan = serialize_study_plan(document)
 
+        schedule = plan.get("schedule", [])
+
         # Calculate progress from saved tasks
         plan["progress"] = calculate_study_plan_progress(
-            plan.get("schedule", [])
+            schedule
         )
+
+        # Retrieve course names for older saved plans
+        course_names = {
+            str(task["course_id"]): task["course_name"]
+            for day in schedule
+            for task in day.get("tasks", [])
+            if task.get("course_id") and task.get("course_name")
+        }
+
+        # Extract course information
+        parameters = plan.pop("generation_parameters", {}) or {}
+
+        plan["courses"] = [
+            {
+                "course_id": str(course["course_id"]),
+                "course_name": (
+                    course.get("course_name")
+                    or course_names.get(str(course["course_id"]))
+                ),
+                "exam_date": course.get("exam_date")
+            }
+            for course in parameters.get("courses", [])
+        ]
 
         # List API does not need to return all tasks
         plan.pop("schedule", None)
@@ -371,6 +397,27 @@ def get_student_study_plan(
     return plan
 
 
+def delete_student_study_plan(
+    plan_id: str,
+    student_id: str
+):
+    """
+    Delete a study plan belonging to a specific student.
+    """
+
+    if not plan_id or not student_id:
+        raise ValueError(
+            "Plan ID and Student ID are required"
+        )
+
+    result = study_plans_collection.delete_one(
+        {
+            "plan_id": str(plan_id),
+            "student_id": str(student_id)
+        }
+    )
+
+    return result.deleted_count == 1
 
 
 
