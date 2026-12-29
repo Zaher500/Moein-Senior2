@@ -208,7 +208,6 @@ def get_course_lectures(request, course_id):
     
     lectures_data = []
     for lecture in lectures:
-        refresh_lecture_summary_status(lecture)
         lecture_dict = LectureSerializer(lecture).data
         
         # Add basic info for UI
