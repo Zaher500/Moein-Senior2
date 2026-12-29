@@ -1,4 +1,4 @@
-import type { Plan, PlanProgress, PlanTask } from './api';
+import type { Plan, PlanProgress, PlanSummary, PlanTask } from './api';
 
 // What the pages say about a plan, worked out from its tasks.
 
@@ -61,15 +61,21 @@ export function examsOf(plan: Plan): Exam[] {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export type ListedExam = Pick<Exam, 'courseId' | 'date'> & { name: string | null };
+
+/** The same for a plan in the list, which has no tasks. */
+export const listedExams = (row: Pick<PlanSummary, 'courses'>): ListedExam[] =>
+  row.courses.map((course) => ({ courseId: course.course_id, name: course.course_name, date: course.exam_date })).sort((a, b) => a.date.localeCompare(b.date));
+
 /** An exam today still counts: the day is not over. */
-export const hasExamAhead = (plan: Plan, today: string) => plan.generation_parameters.courses.some((course) => course.exam_date >= today);
+export const hasExamAhead = (plan: Pick<PlanSummary, 'courses'>, today: string) => plan.courses.some((course) => course.exam_date >= today);
 
 /**
  * The current plan: the newest one with an exam ahead and tasks that are not done. `keptId` is the one on screen:
  * it stays when its last task is marked as done, instead of vanishing under the finger.
  */
-export const currentPlan = (newestFirst: readonly Plan[], today: string, keptId?: string) =>
-  newestFirst.find((plan) => hasExamAhead(plan, today) && (plan.plan_id === keptId || !allDone(progressOf(tasksOf(plan)))));
+export const currentPlan = (newestFirst: readonly PlanSummary[], today: string, keptId?: string) =>
+  newestFirst.find((plan) => hasExamAhead(plan, today) && (plan.plan_id === keptId || !allDone(plan.progress)));
 
 export interface PlanDay {
   date: string;

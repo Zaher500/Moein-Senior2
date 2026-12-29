@@ -470,3 +470,21 @@ export function useToast(): ToastApi {
   if (!api) throw new Error('useToast must be used inside <ToastProvider>');
   return api;
 }
+
+/** Not over an open dialog (it would be behind it), and on phones, which show one toast, not in the place of an Undo. */
+const fits = () =>
+  !document.querySelector('dialog:modal') && !(window.matchMedia?.('(width < 40rem)').matches && document.querySelector('.toast-countdown, [data-testid="toast-seconds"]'));
+
+/** Runs `tell` now, or as soon as a toast can be seen. Returns how to stop waiting. */
+export function whenToastFits(tell: () => void): () => void {
+  if (fits()) {
+    tell();
+    return () => {};
+  }
+  const timer = setInterval(() => {
+    if (!fits()) return;
+    clearInterval(timer);
+    tell();
+  }, 1000);
+  return () => clearInterval(timer);
+}

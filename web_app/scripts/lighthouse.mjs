@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans and one plan.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, and the first step of a new plan.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -49,7 +49,7 @@ const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
 const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
 const PLAN_IDS = [1, 2, 3].map((n) => `90000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
 const PLAN_URL = `/study-plans/${PLAN_IDS[0]}`;
-const PAGE_LABELS = { '/study-plans': 'plans', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
+const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -246,6 +246,7 @@ const PLANS = PLAN_IDS.map((plan_id, p) => {
     status: 'ready',
     start_date: dayFromNow(start),
     total_courses: 1,
+    courses: [{ course_id: COURSE_ID, course_name: 'هندسة البرمجيات', exam_date: dayFromNow(start + 29) }],
     created_at: new Date(Date.UTC(2026, 10, 9 - p, 9)).toISOString(),
     progress: { total_tasks: all.length, completed_tasks: completed, pending_tasks: all.length - completed, missed_tasks: 0, completion_percentage: Math.round((completed / all.length) * 10_000) / 100 },
     schedule,
@@ -387,7 +388,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/study-plans': '/api/study-plans/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
+    const needed = { '/study-plans': '/api/study-plans/', '/study-plans/new': '/api/courses/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({

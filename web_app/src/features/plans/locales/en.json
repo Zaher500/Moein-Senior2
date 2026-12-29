@@ -4,7 +4,15 @@
     "loadError": "We couldn't load your study plans.",
     "empty": {
       "title": "No study plans yet",
-      "body": "Your plans will be here, with what to study each day until the exam."
+      "body": "Your plans will be here, with what to study each day until the exam.",
+      "first": "Create your first plan"
+    },
+    "new": "New plan",
+    "making": {
+      "title": "Preparing your plan",
+      "show": "Show",
+      "over": "Your last plan wasn't created",
+      "why": "See why"
     },
     "current": "Your current plan",
     "noCurrent": "No plan is running now",
@@ -16,14 +24,20 @@
     "row": {
       "over": "exams over",
       "from": "From {{from}}",
-      "range": "{{from}} to {{to}}",
-      "loadError": "We couldn't load this plan.",
-      "retryLabel": "Try again: the plan that starts on {{date}}"
+      "range": "{{from}} to {{to}}"
     },
     "back": "All plans",
     "notFound": {
       "title": "This plan doesn't exist",
       "body": "The link may be an old one."
+    },
+    "delete": {
+      "action": "Delete the plan",
+      "title": "Delete the plan for {{name}}?",
+      "body": "Its tasks and your progress in them are deleted. Your courses and lectures stay as they are.",
+      "pending": "Deleting the plan for {{name}}",
+      "done": "The plan for {{name}} was deleted",
+      "failed": "We couldn't delete the plan for {{name}}. Try again."
     },
     "planLoading": "Loading the plan",
     "planError": "We couldn't load this plan.",
@@ -110,6 +124,13 @@
       "hours_other": "{{count}} h",
       "both": "{{hours}} {{minutes}}"
     },
-    "comma": ", "
+    "comma": ", ",
+    "unnamed": "a course",
+    "namedMore_zero": "{{names}}",
+    "namedMore_one": "{{names}} and 1 more course",
+    "namedMore_two": "{{names}} and 2 more courses",
+    "namedMore_few": "{{names}} and {{count}} more courses",
+    "namedMore_many": "{{names}} and {{count}} more courses",
+    "namedMore_other": "{{names}} and {{count}} more courses"
   }
 }

@@ -44,11 +44,11 @@ function gate() {
 }
 
 describe('the list of plans', () => {
-  it('no plans: says so, without a button that leads nowhere', async () => {
+  it('no plans: says so, and one button to make the first', async () => {
     await open('/study-plans', []);
     expect(await screen.findByRole('heading', { name: t('studyPlans.empty.title') })).toBeInTheDocument();
-    expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]);
-    expect(within(screen.getByRole('main')).queryAllByRole('link')).toEqual([]);
+    const links = within(screen.getByRole('main')).getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([[t('studyPlans.empty.first'), '/study-plans/new']]);
   });
 
   it("the current plan with today's tasks, then the others", async () => {
@@ -58,7 +58,7 @@ describe('the list of plans', () => {
     expect(within(current).queryByText('Running later')).toBeNull();
     expect(within(current).getByRole('link', { name: t('studyPlans.open') })).toHaveAttribute('href', `/study-plans/${planId(2)}`);
     const others = within(screen.getByRole('region', { name: t('studyPlans.others') }));
-    expect(others.getAllByRole('link').map((link) => link.textContent)).toEqual(['Finished', 'Older']);
+    expect(others.getAllByRole('link').map((link) => link.textContent)).toEqual(['\u2068Finished\u2069', '\u2068Older\u2069']);
   });
 
   it('none is running: says so calmly, and still lists them', async () => {
@@ -67,50 +67,31 @@ describe('the list of plans', () => {
     expect(screen.getAllByRole('link', { name: /Finished|Over/ })).toHaveLength(2);
   });
 
-  it('one plan could not be loaded: only that one says so, and can be tried again', async () => {
+  it('only the current plan is loaded with its days, whatever its place in the list; the others come from the list', async () => {
+    const { calls } = await open('/study-plans', [...[9, 8, 7, 6, 5, 4, 3].map((n) => simple(n, `Done ${n}`, 5, 'completed')), simple(2, 'Running'), simple(1, 'Older')]);
+    expect(await screen.findByText('Running task')).toBeInTheDocument();
+    expect(calls).toEqual(['GET /api/study-plans/', `GET /api/study-plans/${planId(2)}/`]);
+    const row = screen.getByRole('link', { name: /Older/ }).closest('li')!;
+    expect(row).toHaveTextContent('0 of 2 tasks');
+    expect(screen.getAllByRole('listitem').filter((item) => item.hasAttribute('data-plan'))).toHaveLength(8);
+  });
+
+  it('the days of the current plan could not be loaded: what the list knows is there, and they can be tried again', async () => {
     let broken = true;
-    const { user } = await open('/study-plans', [simple(2, 'Running'), simple(1, 'Older')], (call) => (broken && call.endsWith(`${planId(1)}/`) ? failed() : undefined));
-    expect(await screen.findByText('Running task')).toBeInTheDocument();
-    expect(screen.getByText(t('studyPlans.row.loadError'))).toBeInTheDocument();
+    const { user } = await open('/study-plans', [simple(2, 'Running'), simple(1, 'Older')], (call) => (broken && call.endsWith(`${planId(2)}/`) ? failed() : undefined));
+    expect(await screen.findByText(t('studyPlans.planError'))).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: t('studyPlans.current') })).getByText('0 of 2 tasks')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Older/ })).toBeInTheDocument();
     broken = false;
-    await user.click(screen.getByRole('button', { name: /^Try again: the plan that starts on/ }));
-    expect(await screen.findByRole('link', { name: 'Older' })).toBeInTheDocument();
-    expect(screen.queryByText(t('studyPlans.row.loadError'))).toBeNull();
-  });
-
-  it('the details of five; the rest only on "Show all"', async () => {
-    const plans = [7, 6, 5, 4, 3, 2, 1].map((n) => simple(n, `Course ${n}`));
-    const { user, calls } = await open('/study-plans', plans);
-    await screen.findByText('Course 7 task');
-    const asked = () => calls.filter((call) => call !== 'GET /api/study-plans/').map((call) => Number(call.slice(-4, -1)));
-    expect(asked().sort()).toEqual([3, 4, 5, 6, 7]);
-    await user.click(screen.getByRole('button', { name: t('studyPlans.all', { total: 7 }) }));
-    expect(await screen.findByRole('link', { name: 'Course 1' })).toBeInTheDocument();
-    expect(asked().sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  });
-
-  it('the first five are finished: an older plan that is running is still found', async () => {
-    const { calls } = await open('/study-plans', [...[7, 6, 5, 4, 3].map((n) => simple(n, `Done ${n}`, 5, 'completed')), simple(2, 'Running'), simple(1, 'Also done', 5, 'completed')]);
+    await user.click(screen.getByRole('button', { name: t('common.retry') }));
     expect(await screen.findByText('Running task')).toBeInTheDocument();
-    expect(calls.some((call) => call.endsWith(`${planId(1)}/`))).toBe(false);
   });
 
-  it('the lecture names are asked for as soon as the current plan is certain, not after the older plans', async () => {
-    const [newer, older] = [gate(), gate()];
-    const calls: string[] = [];
-    await open('/study-plans', [simple(3, 'Finished', 5, 'completed'), simple(2, 'Running'), simple(1, 'Older')], async (call) => {
-      calls.push(call);
-      if (call.endsWith(`${planId(3)}/`)) await newer.held;
-      if (call.endsWith(`${planId(1)}/`)) await older.held;
-    });
-    await waitFor(() => expect(calls).toContain(`GET /api/study-plans/${planId(2)}/`));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
-    expect(calls).not.toContain('GET names'); // The newer one may be the current plan.
-    newer.release();
-    await waitFor(() => expect(calls).toContain('GET names'));
-    expect(screen.queryByText('Running task')).toBeNull(); // The page still appears in one piece.
-    older.release();
-    expect(await screen.findByText('Running task')).toBeInTheDocument();
+  it('a course without a name is still called something', async () => {
+    const [running, old] = [simple(2, 'Running'), simple(1, 'Older')];
+    old.courses[0].course_name = null as never;
+    await open('/study-plans', [running, old]);
+    expect(await screen.findByRole('link', { name: /a course/ })).toHaveAttribute('href', `/study-plans/${planId(1)}`);
   });
 
   it('the list could not be loaded: a message, and again', async () => {
@@ -298,7 +279,7 @@ describe('a task', () => {
   it('"missed" is only for today and the days before; one that is marked already can be changed back', async () => {
     const { user, state } = await open(page, [plan({ courses: [['A', 5]], tasks: [{ day: -1, topic: 'Before' }, { day: 0, topic: 'Now' }, { day: 1, topic: 'Later' }, { day: 2, topic: 'Early miss', status: 'missed' }] })]);
     await user.click(await screen.findByRole('button', { name: /Past days/ }));
-    expect(screen.getAllByRole('button', { name: /^Options for/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['Now', 'Early miss', 'Before'].map((name) => expect.stringContaining(name)));
+    expect([...document.querySelectorAll('[data-task] [aria-haspopup]')].map((button) => button.getAttribute('aria-label'))).toEqual(['Now', 'Early miss', 'Before'].map((name) => expect.stringContaining(name)));
     expect(screen.getByText(t('studyPlans.task.missed'))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Options for Early miss/ }));
     await user.click(screen.getByRole('menuitem', { name: t('studyPlans.task.unmarkMissed') }));
@@ -395,5 +376,92 @@ describe('the page of a plan', () => {
     act(() => void vi.advanceTimersByTime(20_000));
     expect(within(await section()).getByText('New year')).toBeInTheDocument();
     expect(within(await section()).queryByText('Old year')).toBeNull();
+  });
+});
+
+describe('deleting a plan', () => {
+  const [first, second] = [planId(2), planId(1)];
+  const listed = () => [...document.querySelectorAll<HTMLElement>('[data-plan]')].map((node) => node.dataset.plan);
+  const start = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
+    await user.click(await screen.findByRole('button', { name }));
+    await user.click(screen.getByRole('menuitem', { name: t('studyPlans.delete.action') }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('common.delete') }));
+  };
+  const deletes = (calls: string[]) => calls.filter((call) => call.startsWith('DELETE'));
+  const seconds = (count: number) => act(() => vi.advanceTimersByTimeAsync(count * 1000));
+  async function openTimed(...args: Parameters<typeof open>) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    return { ...(await open(...args)), user: userEvent.setup({ advanceTimers: vi.advanceTimersByTime }) };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('asks first, and "Cancel" changes nothing', async () => {
+    const { user, calls } = await open('/study-plans', [simple(2, 'Running'), simple(1, 'Older')]);
+    await user.click(await screen.findByRole('button', { name: /^Options for.*Older/ }));
+    await user.click(screen.getByRole('menuitem', { name: t('studyPlans.delete.action') }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(t('studyPlans.delete.body'));
+    await user.click(screen.getByRole('button', { name: t('common.cancel') }));
+    expect(listed()).toEqual([first, second]);
+    expect(deletes(calls)).toEqual([]);
+  });
+
+  it('from the list: hidden at once, sent after 10 s, "deleted" only after the server confirms', async () => {
+    const answer = gate();
+    const { user, calls } = await openTimed('/study-plans', [simple(2, 'Running'), simple(1, 'Older')], (call) => (call.startsWith('DELETE') ? answer.held : undefined));
+    await start(user, /^Options for.*Older/);
+    expect(listed()).toEqual([first]);
+    expect(deletes(calls)).toEqual([]);
+    await seconds(11);
+    expect(deletes(calls)).toEqual([`DELETE /api/study-plans/${second}/delete/`]);
+    expect(screen.queryByText(/was deleted/)).toBeNull();
+    answer.release();
+    expect(await screen.findByText(/Older.* was deleted/)).toBeInTheDocument();
+    expect(listed()).toEqual([first]);
+  });
+
+  it('undo: nothing is sent, and the plan is back', async () => {
+    const { user, calls } = await openTimed('/study-plans', [simple(2, 'Running'), simple(1, 'Older')]);
+    await start(user, /^Options for .?Running\W?$/);
+    await waitFor(() => expect(listed()).toEqual([second])); // the older one is the current one now
+    await user.click(screen.getByRole('button', { name: t('lectures.delete.undo') }));
+    await waitFor(() => expect(listed()).toEqual([first, second]));
+    await seconds(12);
+    expect(deletes(calls)).toEqual([]);
+  });
+
+  it('from its own page: back to the list, without it', async () => {
+    const { user, router } = await openTimed(`/study-plans/${first}`, [simple(2, 'Running'), simple(1, 'Older')]);
+    await start(user, /^Options for.*Running\u2069$/);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/study-plans'));
+    await waitFor(() => expect(listed()).toEqual([second]));
+    // Its address shows only that it is being deleted.
+    await act(() => router.navigate(`/study-plans/${first}`));
+    expect(await screen.findAllByText(/^Deleting the plan for/)).not.toHaveLength(0);
+    expect(screen.queryByText('Running task')).toBeNull();
+    await seconds(12);
+    expect(await screen.findByRole('heading', { name: t('studyPlans.notFound.title') })).toBeInTheDocument();
+  });
+
+  it('deleted already on another device: that is deleted', async () => {
+    const { user, state } = await openTimed('/study-plans', [simple(2, 'Running'), simple(1, 'Older')]);
+    await start(user, /^Options for.*Older/);
+    state.plans.splice(1, 1);
+    await seconds(11);
+    expect(await screen.findByText(/Older.* was deleted/)).toBeInTheDocument();
+  });
+
+  it('the server cannot now: says so, and the plan is back', async () => {
+    const { user } = await openTimed('/study-plans', [simple(2, 'Running'), simple(1, 'Older')], (call) => (call.startsWith('DELETE') ? HttpResponse.json({ error: 'Study plan storage is unavailable' }, { status: 503 }) : undefined));
+    await start(user, /^Options for.*Older/);
+    await seconds(11);
+    expect(await screen.findByText(/couldn't delete the plan for.*Older/)).toBeInTheDocument();
+    expect(listed()).toEqual([first, second]);
+    expect(screen.queryByText(/was deleted/)).toBeNull();
+  });
+
+  it('the last plan: the empty page', async () => {
+    const { user } = await openTimed('/study-plans', [simple(1, 'Only')]);
+    await start(user, /^Options for .?Only\W?$/);
+    expect(await screen.findByRole('heading', { name: t('studyPlans.empty.title') })).toBeInTheDocument();
   });
 });

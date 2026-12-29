@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { isApiError } from '../../shared/api/errors';
 import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
@@ -12,6 +12,8 @@ import { ProgressBar } from '../../shared/ui/ProgressBar';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import type { Plan } from './api';
 import { DayTasks, Today, type PlanView } from './DayTasks';
+import { DeletingPlan, PlanMenu } from './DeletePlan';
+import { planDeletes } from './planDeletes';
 import { CARD_CLASS, Notice, PAGE_CLASS, Facts, Progress, Retry } from './PlanFrame';
 import { addDays, daysBetween, formatDay, useToday } from './planDates';
 import { daysOf, examsOf, minutesOf, partsOf, progressOf, tasksOf, type PlanDay } from './planProgress';
@@ -43,14 +45,22 @@ function PlanById({ planId }: { planId: string }) {
   const place = usePlace(shown);
   const visible = shown || ready;
   const enter = useContentEnter(visible);
+  const navigate = useNavigate();
+  const text = usePlanText();
+  const deleting = useSyncExternalStore(planDeletes.subscribe, planDeletes.getSnapshot).get(planId);
   const missing = !valid || (isApiError(plan.error) && plan.error.status === 404);
   return (
     <div className={PAGE_CLASS}>
-      <Link to="/study-plans" className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3 self-start' })}>
-        <Icon name="arrowBack" size={18} />
-        {t('studyPlans.back')}
-      </Link>
-      {missing ? (
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <Link to="/study-plans" className={buttonClass({ variant: 'ghost', size: 'sm', className: '-ms-3' })}>
+          <Icon name="arrowBack" size={18} />
+          {t('studyPlans.back')}
+        </Link>
+        {visible && plan.data && !deleting && <PlanMenu planId={planId} name={text.planName(examsOf(plan.data))} className="-my-1 -me-2" onStarted={() => void navigate('/study-plans')} />}
+      </div>
+      {deleting ? (
+        <DeletingPlan plan={deleting} />
+      ) : missing ? (
         <Notice icon="searchOff" title={t('studyPlans.notFound.title')} body={t('studyPlans.notFound.body')} />
       ) : visible && plan.data ? (
         <PlanDays plan={plan.data} names={names.names} place={place} enter={enter} />

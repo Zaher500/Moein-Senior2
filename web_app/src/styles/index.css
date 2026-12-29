@@ -391,6 +391,22 @@ dialog[open]::backdrop {
   }
 }
 
+/* The steps of a new study plan: the page fills the window, so the bar with "Next" is always at its lower edge. */
+.plan-steps {
+  min-height: calc(100dvh - 5.8125rem);
+}
+@media (width >= 64rem) {
+  .plan-steps {
+    min-height: calc(100dvh - 6.3125rem);
+  }
+}
+html:has(.plan-steps) main {
+  padding-bottom: 0;
+}
+html:has(.plan-steps) .toast-region {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
 /* Assistant page. The page itself scrolls; the title bar sticks under the shell's header (4.3125rem),
    the composer to the bottom, the list of conversations beside them. The page takes the shell's
    bottom padding away, so the composer sits at the same place at every scroll position. */

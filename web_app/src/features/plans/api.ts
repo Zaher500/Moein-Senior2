@@ -28,12 +28,13 @@ export interface PlanProgress {
   completion_percentage: number;
 }
 
-/** A plan in the list: without its days, courses and exams. */
+/** A plan in the list: without its days. */
 export interface PlanSummary {
   plan_id: string;
   start_date: string;
-  total_courses: number;
   created_at: string;
+  /** The name is null when the plan was saved without one. */
+  courses: Array<{ course_id: string; course_name: string | null; exam_date: string }>;
   progress: PlanProgress;
 }
 
@@ -55,6 +56,9 @@ export interface LectureName {
 export const listPlans = async (signal?: AbortSignal) => (await request<{ plans: PlanSummary[] }>('/api/study-plans/', { signal })).plans;
 
 export const getPlan = (planId: string, signal?: AbortSignal) => request<Plan>(`/api/study-plans/${planId}/`, { signal });
+
+/** 404: it is gone already. */
+export const deletePlan = (planId: string) => request<void>(`/api/study-plans/${planId}/delete/`, { method: 'DELETE' });
 
 /** Sending the same again changes nothing. */
 export const setTaskStatus = (planId: string, taskId: string, status: TaskStatus) =>

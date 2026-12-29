@@ -83,17 +83,28 @@ export function PlanSkeleton({ label }: { label: string }) {
       <span role="status" className="sr-only">
         {label}
       </span>
+      <div className="-mb-1 flex h-11 justify-end">
+        <Skeleton className="h-full w-32" />
+      </div>
       <div className={cn(CARD_CLASS, 'flex flex-col gap-4 p-4 sm:p-6')}>
         <Skeleton className="h-7 w-40" />
         <Skeleton className="h-6 w-full" />
         <Skeleton className="h-12 w-full" />
       </div>
-      <div className={cn(CARD_CLASS, 'flex min-h-[60dvh] flex-col gap-4 p-4 sm:p-6')}>
-        <Skeleton className="h-7 w-32" />
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-20 w-full" />
-        ))}
+      <div className={cn(CARD_CLASS, 'min-h-[60dvh] p-4 sm:p-6')}>
+        <TodaySkeleton />
       </div>
+    </div>
+  );
+}
+
+export function TodaySkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <Skeleton className="h-7 w-32" />
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-20 w-full" />
+      ))}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import './plansI18n';
 export { PlanPage } from './PlanPage';
 export { PlansPage } from './PlansPage';
 
-// Not used here: with them the small parts all areas share stay in one file (see quizzesChunk.ts).
+// Some are not used here: with them the small parts all areas share stay in one file (see quizzesChunk.ts).
 export { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
 export { createDeleteQueue } from '../../shared/undo/deleteQueue';
 export { useUndoDelete } from '../../shared/undo/useUndoDelete';

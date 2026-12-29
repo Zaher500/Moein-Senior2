@@ -17,6 +17,7 @@ const assistantChunk = () => import('../features/assistant/assistantChunk');
 const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
 const progressChunk = () => import('../features/progress/progressChunk');
 const plansChunk = () => import('../features/plans/plansChunk');
+const newPlanChunk = () => import('../features/plans/newPlanChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
@@ -95,6 +96,8 @@ export const routes: RouteObject[] = [
                 handle: handle('nav.quizzes'),
                 lazy: async () => ({ Component: (await quizzesChunk()).ResultPage }),
               },
+              { path: '/study-plans/new', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).NewPlanPage }) },
+              { path: '/study-plans/jobs/:jobId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).JobPage }) },
               { path: '/study-plans/:planId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await plansChunk()).PlanPage }) },
               {
                 path: SETTINGS_NAV.to,

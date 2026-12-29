@@ -9,11 +9,12 @@ export function planHandlers(plans: ServerPlan[], before?: (call: string) => Pro
   const answer = async (request: Request) => {
     const path = new URL(request.url).pathname;
     calls.push(`${request.method} ${path}`);
-    const body = request.method === 'GET' ? {} : ((await request.json()) as Record<string, unknown>);
+    const body = request.method === 'PATCH' || request.method === 'POST' ? ((await request.json()) as Record<string, unknown>) : {};
     const own = await before?.(`${request.method} ${path}`);
     if (own) return own;
     await delay(0);
     const reply = server.handle(request.method, path, body);
+    if (reply?.status === 204) return new HttpResponse(null, { status: 204 });
     return HttpResponse.json((reply?.body ?? { error: 'no mock' }) as object, { status: reply?.status ?? 501 });
   };
   const handlers = [

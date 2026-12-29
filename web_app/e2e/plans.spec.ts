@@ -39,7 +39,7 @@ for (const lang of ['ar', 'en'] as const) {
         await page.goto(path);
         await expect(circles(page).first()).toBeVisible();
         if (path === PLAN) await page.getByRole('button', { name: t.past.title }).click();
-        else await expect(page.locator('[data-plan] a')).toHaveCount(2);
+        else await expect(page.locator('[data-plan-link]')).toHaveCount(3);
         expect(await fits(page)).toBe(true);
         await expectTruncatedTextFits(page, 0);
         // Text beside the circle never runs under it or under the menu, whichever way it is read.

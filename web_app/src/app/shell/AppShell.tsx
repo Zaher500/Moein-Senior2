@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Co
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { readWaiting, removeOldResults, subscribeWaiting, unsavedAttempts } from '../../features/quizzes/deviceStorage';
+import { isMaking, subscribeMaking } from '../../features/plans/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { usePageEnter } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
@@ -42,6 +43,12 @@ export function AppShell() {
   useEffect(() => {
     if (waiting && !QuizWatch) void import('../../features/quizzes/quizzesChunk').then((quizzes) => setQuizWatch(() => quizzes.QuizWatch)).catch(() => {});
   }, [waiting, QuizWatch]);
+  // The same for a study plan.
+  const making = useSyncExternalStore(subscribeMaking, () => isMaking(user.user_id));
+  const [PlanWatch, setPlanWatch] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (making && !PlanWatch) void import('../../features/plans/newPlanChunk').then((plans) => setPlanWatch(() => plans.PlanWatch)).catch(() => {});
+  }, [making, PlanWatch]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -93,6 +100,7 @@ export function AppShell() {
         <SidebarContent onNavigate={() => closeDrawer(false)} />
       </NavDrawer>
       {QuizWatch && <QuizWatch />}
+      {PlanWatch && <PlanWatch />}
 
       {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
           scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}

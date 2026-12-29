@@ -29,6 +29,8 @@ export function usePlace(ready: boolean) {
   // When the page goes, just before it is taken away.
   useLayoutEffect(() => () => void (left = { key, y: window.scrollY, open }), [key, open]);
   return {
+    /** Back to it from another page. */
+    returned: !!back,
     isOpen: (part: string) => open.includes(part),
     toggle: (part: string) => setOpen((now) => (now.includes(part) ? now.filter((other) => other !== part) : [...now, part])),
   };

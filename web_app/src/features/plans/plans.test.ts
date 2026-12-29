@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPlanServer, makePlan, samplePlan, type PlanSketch } from '../../test/planServer';
-import type { Plan } from './api';
+import type { Plan, PlanSummary } from './api';
 import { addDays, dayOf, daysBetween, formatDay } from './planDates';
 import { currentPlan, daysOf, examsOf, pageRanges, partsOf, progressOf, tasksOf } from './planProgress';
 
@@ -55,7 +55,11 @@ describe('progress', () => {
 });
 
 describe('the current plan', () => {
-  const plan = (n: number, exam: number, status: 'pending' | 'completed' | 'missed' = 'pending') => answered({ n, courses: [['A', exam]], tasks: [{ day: -1, status }] });
+  /** As it is in the list. */
+  const plan = (n: number, exam: number, status: 'pending' | 'completed' | 'missed' = 'pending') => {
+    const server = createPlanServer([makePlan({ today: TODAY, n, courses: [['A', exam]], tasks: [{ day: -1, status }] })]);
+    return (server.handle('GET', '/api/study-plans/')!.body as { plans: PlanSummary[] }).plans[0];
+  };
 
   it('the newest with an exam ahead and tasks that are not done', () => {
     const [done, over, running, older] = [plan(9, 4, 'completed'), plan(8, -1), plan(7, 4), plan(6, 9)];

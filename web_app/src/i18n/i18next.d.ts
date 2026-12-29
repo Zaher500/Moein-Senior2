@@ -7,12 +7,13 @@ import type quizzesAr from '../features/quizzes/locales/ar.json';
 import type quizFormsAr from '../features/quizzes/locales/forms.ar.json';
 import type progressAr from '../features/progress/locales/ar.json';
 import type plansAr from '../features/plans/locales/ar.json';
+import type newPlanAr from '../features/plans/locales/new.ar.json';
 import type devAr from '../features/dev/locales/ar.json';
 
 // Type-checks translation keys: t('missing.key') is a compile error.
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: typeof defaultNS;
-    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof devAr };
+    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof newPlanAr & typeof devAr };
   }
 }
