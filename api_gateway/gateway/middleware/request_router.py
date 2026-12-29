@@ -71,6 +71,8 @@ class RequestRouterMiddleware:
             '/stt/stt-status/': 'stt',
             '/stt/summary': 'stt',
             '/stt/summary/': 'stt',
+            '/stt/jobs': 'stt',
+            '/stt/jobs/': 'stt',
 
             '/api/quiz': 'quiz',
             '/api/quiz/': 'quiz',

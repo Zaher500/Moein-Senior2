@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from django.conf import settings
-from pymongo import MongoClient
+from pymongo import MongoClient,ReturnDocument
 
 
 client = MongoClient(settings.MONGO_URI)
@@ -38,8 +38,8 @@ def create_stt_job(job_id, student_id, user_id, original_file_name, local_file_p
 
 
 def update_job_status(job_id: str, status: str, error_message: str = ""):
-    collection.update_one(
-        {"job_id": job_id},
+   result= collection.update_one(
+        {"job_id": job_id,"status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "status": status,
@@ -48,11 +48,12 @@ def update_job_status(job_id: str, status: str, error_message: str = ""):
             }
         },
     )
+   return result.matched_count == 1
 
 
 def save_job_result(job_id: str, raw_transcript: str, cleaned_transcript: str):
     collection.update_one(
-        {"job_id": job_id},
+        {"job_id": job_id,"status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "status": "completed",
@@ -67,7 +68,7 @@ def save_job_result(job_id: str, raw_transcript: str, cleaned_transcript: str):
 
 def mark_job_failed(job_id: str, error_message: str):
     collection.update_one(
-        {"job_id": job_id},
+        {"job_id": job_id,"status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "status": "failed",
@@ -93,8 +94,8 @@ def update_summary_status(
     status: str,
     error_message: str = "",
 ):
-    collection.update_one(
-        {"job_id": job_id},
+   result= collection.update_one(
+        {"job_id": job_id, "summary_status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "summary_status": status,
@@ -104,14 +105,14 @@ def update_summary_status(
             }
         },
     )
-
+   return result.matched_count == 1
 
 def save_summary_result(
     job_id: str,
     summary: str,
 ):
     collection.update_one(
-        {"job_id": job_id},
+        {"job_id": job_id, "summary_status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "summary": summary,
@@ -129,7 +130,7 @@ def mark_summary_failed(
     error_message: str,
 ):
     collection.update_one(
-        {"job_id": job_id},
+        {"job_id": job_id, "summary_status": {"$ne": "completed"},"deletion_pending": {"$ne": True},},
         {
             "$set": {
                 "summary_status": "failed",
@@ -154,6 +155,7 @@ def get_job_for_summary(
             "cleaned_transcript": 1,
             "summary": 1,
             "summary_status": 1,
+            "deletion_pending": 1,
         },
     )
 
@@ -175,3 +177,76 @@ def get_summary_by_job_id(job_id: str, student_id: str):
             "summary_updated_at": 1,
         },
     )
+
+
+
+def get_jobs_by_student(student_id: str):
+
+    jobs = collection.find(
+        {"student_id": student_id},
+        {
+            "_id": 0,
+            "job_id": 1,
+            "original_file_name": 1,
+            "status": 1,
+            "summary_status": 1,
+            "created_at": 1,
+        },
+    ).sort("created_at", -1)
+
+    return list(jobs)
+
+
+
+def mark_job_for_deletion(job_id: str, student_id: str):
+
+    return collection.find_one_and_update(
+        {
+            "job_id": job_id,
+            "student_id": student_id,
+
+            "$or": [
+                {
+                    "status": "completed",
+                    "summary_status": {
+                        "$in": ["completed", "failed"]
+                    },
+                },
+                {
+                    "status": "failed",
+                    "summary_status": {
+                        "$in": [
+                            "not_started",
+                            "failed",
+                            "completed",
+                        ]
+                    },
+                },
+            ],
+        },
+        {
+            "$set": {
+                "deletion_pending": True,
+                "updated_at": utc_now(),
+            }
+        },
+        {
+            "_id": 0,
+            "job_id": 1,
+            "local_file_path": 1,
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+
+def delete_stt_job(job_id: str, student_id: str):
+
+    result = collection.delete_one(
+        {
+            "job_id": job_id,
+            "student_id": student_id,
+            "deletion_pending": True,
+        }
+    )
+
+    return result.deleted_count == 1
