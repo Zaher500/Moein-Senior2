@@ -1,6 +1,6 @@
 
 from django.urls import path
-from .views import study_plan_job_status, test_study_plan,generate_study_plan,list_study_plans,study_plan_detail,update_study_task,replan_saved_study_plan
+from .views import study_plan_job_status, test_study_plan,generate_study_plan,list_study_plans,study_plan_detail,update_study_task,replan_saved_study_plan,delete_study_plan
 
 urlpatterns = [
     path("test/", test_study_plan, name="test_study_plan"),
@@ -15,5 +15,7 @@ urlpatterns = [
     path("<uuid:plan_id>/replan/",replan_saved_study_plan,name="replan_saved_study_plan"),
     # Get study plan job status
     path("jobs/<uuid:job_id>/",study_plan_job_status,name="study_plan_job_status"),
+    # Delete a saved study plan
+    path("<uuid:plan_id>/delete/",delete_study_plan,name="delete_study_plan")
 
 ]

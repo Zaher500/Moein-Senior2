@@ -5,7 +5,7 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from .mongo_store import create_stt_job, get_job_by_id ,get_summary_by_job_id
+from .mongo_store import create_stt_job, get_job_by_id ,get_summary_by_job_id,mark_job_failed
 from .producer import send_job_to_queue
 from .auth_helpers import get_user_from_headers
 
@@ -59,7 +59,22 @@ def upload_audio_view(request):
         local_file_path=str(saved_file_path),
     )
 
-    send_job_to_queue(job_data)
+    try:
+        send_job_to_queue(job_data)
+
+    except Exception as e:
+        print(f"Failed to queue STT job {job_id}: {e}")
+
+        mark_job_failed(
+            job_id,
+            "Failed to queue audio processing job"
+        )
+
+        return JsonResponse({
+            "error": "Failed to queue audio processing job",
+            "job_id": job_id,
+            "status": "failed"
+        }, status=503)
 
     print("==========================================")
     print("Audio uploaded successfully")
