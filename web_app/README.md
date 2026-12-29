@@ -13,9 +13,13 @@ Card 1 ("Frontend Foundation") delivers:
 
 Card 2 ("Courses & Lectures") adds My courses, the course page (upload, status, rename, delete with confirmation and undo) and the lecture page (PDF preview and viewer, summary, exports). See [Courses and lectures](#courses-and-lectures-card-2).
 
-Card 3 (in progress) adds the AI assistant: conversations, asking, recovering a question whose answer got lost, files, sources and the daily limit. See [Assistant](#assistant-card-3).
+Card 3 ("Assistant") adds the AI assistant: conversations, asking, recovering a question whose answer got lost, files, sources and the daily limit. See [Assistant](#assistant-card-3).
 
-The other feature pages (study plans, transcription) are placeholders for now.
+Card 4 ("Quizzes") adds quizzes from lectures or a file, taking them, their results and the progress page. See [Quizzes](#quizzes-card-4).
+
+Card 5 ("Study plans") adds the study plans: creating one in three steps, the tasks of each day, rearranging what is left, and deleting. See [Study plans](#study-plans-card-5).
+
+Transcription is a placeholder for now.
 
 ## Requirements
 
@@ -62,7 +66,7 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run size` | Bundle budgets (size-limit, gzip). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`, `/study-plans`, a plan, two steps of a new plan), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -85,6 +89,7 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ plans/           study plans: the list, one plan, creating one, rearranging it
 │  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ settings/  home/  admin/
@@ -217,28 +222,48 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen) and a result with its questions, on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen), a result with its questions, `/progress`, `/study-plans`, a plan and the first two steps of a new plan, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
   - **The lecture page asserts performance ≥ 85 and CLS 0** (at most 0.0009, which Lighthouse shows as 0.000). Its largest element is now the summary text itself instead of the title, so LCP measures the real content, which needs its own request, the Markdown code and the Arabic fonts. Bringing it back to 90 is listed under known limitations.
-  - **An open conversation asserts performance ≥ 85** (it measures 85, LCP about 4.3 s). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). The same page with a plain-text answer measures 88. `/assistant` itself stays at 90 (it measures 93). Bringing both pages back to 90 is for card 7.
+  - **An open conversation asserts performance ≥ 85** (it measures 87, LCP about 4.0 s; 85 before the page code preload). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). `/assistant` itself stays at 90 (it measures 92). Bringing the conversation to 90 is for card 7.
+  - Measured at the end of card 5 (medians of 9 runs; "before" is the state before card 5):
+
+    | Page | Before | Card 5 |
+    |---|---:|---:|
+    | `/login` | 98 | 98 |
+    | `/` | 96 | 96 |
+    | `/courses` | 93 | 94 |
+    | a course | 93 | 93 |
+    | a lecture (gate 85) | 85 | 91 |
+    | `/assistant` | 91 | 92 |
+    | a conversation (gate 85) | 85 | 87 |
+    | `/quizzes` | 90 | 91 |
+    | a quiz | 91 | 92 |
+    | a result | 89 | 91 |
+    | `/progress` | 92 | 92 |
+    | `/study-plans` | – | 93 |
+    | a plan | – | 92 |
+    | a new plan, steps 1 and 2 | – | 93 and 93 |
   - The logged-in pages are measured in Arabic: each run starts Chrome on a fresh profile that already holds a test token, and Lighthouse attaches to it. A local mock gateway in the script answers `/api/me/`, the course and lecture lists, the summary and the PDF.
   - The run fails if a page ends on another URL or any API call doesn't return 200 (and, for the lecture page, if the summary or the PDF was never requested), so a broken session can't produce a good score on the wrong page.
   - `LHCI_RUNS=9 npm run lhci` gives steadier medians for comparisons: LCP is bimodal (about 0.75 s or 3.1 s, depending on whether the first text waits for the web fonts).
   - Reports go to `.lighthouseci/` (git-ignored).
-- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 4 where noted):
+- **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 5 where noted):
 
-  | Budget | Measured (card 4, the progress page) | Limit |
+  | Budget | Measured (card 5) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 156.7 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes) | 275.7 kB | 285 kB |
-  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 19.5 kB | 25 kB |
-  | Assistant chunk (`assistantChunk-*.js`) | 26.6 kB | 29 kB |
-  | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 25.4 kB | 28 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 159.1 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes, in card 5 for the study plans) | 317.2 kB | 320 kB |
+  | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
+  | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
+  | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
   | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
+  | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.4 kB | 17.6 kB |
+  | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.6 kB | 18.6 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 16.2 kB | 17 kB |
+  | CSS | 17.7 kB | 18 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -281,6 +306,12 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - So the boot script in `index.html` adds the two preloads (Readex Pro Arabic, IBM Plex Sans Arabic 400) only when the language is Arabic: saved, or the default on a first visit. A small Vite plugin (`vite.config.ts`) fills in the hashed file names at build time and fails the build if a font isn't found.
   - The e2e suite checks a first visit with nothing saved, saved Arabic and saved English. Arabic gets both preloads, each file downloads once with no "preloaded but not used" warning, and English gets none.
   - What's left of the late LCP is mostly bytes on the simulated slow-4G link before the first text: the 145 kB entry chunk plus the fonts. The entry chunk is mostly framework code (estimated gzip shares: React DOM about 55 kB, React Router 35 kB, i18next 17 kB, TanStack Query 12 kB), so further gains would come from fewer or smaller font files, not from more code splitting.
+- **Page code preload** (card 5).
+  - A page's code is a lazy chunk. The browser found it only after the entry file (159 kB) had loaded and run, and asked for `/api/me/` only after that chunk: two waits, one after the other, on a slow connection.
+  - Now the boot script in `index.html` asks for the opened page's chunks at once, if a session is saved. `vite.config.ts` (`PAGE_CODE`) says which chunks belong to which path and fills in the file names; the build fails if a chunk is missing. **A new area with its own chunk needs a line there** (without it the page still works, only later).
+  - And `askForMe()` (`auth/useMe.ts`, called in `main.tsx`) asks for `/api/me/` while that code loads. The page then waits for this same request.
+  - Measured (9 runs, medians): `/study-plans` 90 → 93, a plan 89 → 92, `/quizzes` 88 → 91, a lecture 85 → 91, a conversation 85 → 87.
+  - `flows.spec.ts` checks for every area that exactly the files the page needs are preloaded, each loaded once.
 - **Drawer and menus.**
   - Below 1024 px the sidebar is a modal drawer: focus trap, Escape, focus returns to the toggle, page behind `inert`.
   - The account menu is a disclosure (links and buttons), not an ARIA `menu`, because it holds a link and a button rather than application commands.
@@ -316,8 +347,8 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - A Summarizer job that fails never reaches Course: such a lecture stays Processing and shows as late ("Delayed", with "Upload again") after 10 minutes. FAILED comes only from Course itself (extraction failed, or the text couldn't be sent).
   - Course checks summary readiness on a hard-coded ngrok URL, so status checks depend on that tunnel being up.
   - Rename: the backend doesn't trim names or check their length; the app does both.
-  - **An open conversation scores 85 in Lighthouse, not 90** (see Testing). To do in card 7, with the lecture page.
-  - **Lecture page performance is 85–90, not 90** (Lighthouse mobile median 87, 5 runs; LCP about 4.0 s on the first summary paragraph). To do in the final performance pass (card 7). Measured so far:
+  - **An open conversation scores 87 in Lighthouse, not 90** (see Testing). To do in card 7.
+  - **Lecture page performance** is 91 since the page code preload (card 5), but single runs go down to 87, so its gate is still 85. To look at again in the final performance pass (card 7). Measured before that:
     - Loading the Markdown code in parallel with the lecture list (deep link): 87 → 85. Removed.
     - Line height 1.65 instead of 1.75: LCP about 300 ms shorter, score unchanged (85). Kept 1.75.
     - Summary above the file card: CLS 0.07. Reverted; the file card stays above it (side column at 1200 px and wider).
@@ -404,3 +435,26 @@ All quizzes, creating one from lectures or a file, waiting for it, taking it, it
   - Its two queries are under the key of the lists of quizzes: a submit and a delete refresh them.
   - `progressChunk.ts` re-exports small shared parts it does not use. Without them the bundler splits those into more files, and the course page and a conversation wait for more requests.
 - **Server texts are never shown.** Not found, being prepared, failed and "could not be loaded" have their own texts.
+
+## Study plans (card 5)
+
+A plan spreads the topics of the chosen lectures over the days until each exam. The service makes it with a paid model (one call per lecture); everything after that is free.
+
+- **Routes.** `/study-plans` lists the plans; `/study-plans/new?step=1..3` creates one; `/study-plans/jobs/:jobId` waits for it; `/study-plans/:planId` is the plan. Two chunks: `plansChunk` (the list and a plan) and `newPlanChunk` (creating, waiting, "your plan is ready").
+- **Dates are text** ("2026-12-29") and never a moment in time: `shared/lib/days.ts` does all the counting, so no time zone can move a day. "Today" is this device's day (`useToday`, which notices midnight).
+- **Creating** (`draft.ts`, `makePlan.ts`). Three steps: lectures, dates and daily time, review.
+  - The choices are saved in this browser per student after every change, and removed at logout. Opened on a later day, dates that are over must be chosen again. Lectures deleted since are taken out and named.
+  - One press sends one request and nothing repeats it, because every request makes another plan. When the answer is lost, the newest plans are compared with those from before; a plan that appeared is the one.
+  - One plan is made at a time per browser (`deviceStorage.ts`, `making`). Its id survives logging out, so the plan is still found after the next login.
+  - The job is asked every 5 s, after 3 minutes every 15 s, after 30 minutes once a minute. After 30 minutes (the time the service holds a job) "Create again" is offered, with the warning that there may be two plans in the end.
+  - A lecture without text gives a 409 that names only the first one. The page names it, and takes it out if the student wants.
+- **Not enough time** (`NotEnoughTime.tsx`, `planTime.ts`). The service's numbers add up from one exam to the next, so an exam is shown only if more is missing until it than until the exams before it. The daily time that would be enough is offered; above 6 hours a day it is not the main advice, and above 24 hours it is not offered.
+- **One plan** (`PlanPage.tsx`). Today first, then the coming days; days that are over are folded, with their unfinished tasks in sight. Progress is the service's rule: a topic split over several days counts once, and only when all its parts are done.
+- **Marking a task** (`taskMarks.ts`). The row says "saving" until the server has confirmed, and the last choice wins. Requests for the same task go one after the other.
+- **Rearranging** (`replan.ts`, `ReplanDialog.tsx`). Moves **all** unfinished tasks whose exam is ahead to the days from today on; the dialog says so. It is offered when tasks are left from days before, in a banner ("Not now" hides it for the day), in the header of the past days, and in the ⋯ menu of such a task. Tasks of an exam that is over stay where they are.
+  - Marks on their way are waited for first: a mark in the middle makes the service refuse with "Study plan was modified". Then the plan is read again and the student is asked to look at it and try once more; nothing is sent again by itself.
+  - After a lost answer the plan is read and compared before anything is sent again.
+  - Not enough time: `replan.ts` calculates the missing time for any daily time with the service's own rule (a done task takes up its day), so the numbers follow what the student chooses. When no day is long enough, the main button is "New plan".
+- **Deleting** asks first, then waits 10 seconds for Undo, like the other lists.
+- **The date picker** (`shared/ui/DateField.tsx`, `Calendar.tsx`) is our own: the browser's looks different everywhere and does not follow the app's language. It is a button that opens a dialog with a month grid: arrows, Page Up/Down, Home and End move, and a day that can't be chosen says why. The week begins on Sunday in both languages. On phones it is a sheet.
+- **Tests:** `plans`, `newPlan`, `planDelete`, `planMotion`, `replan`, `calendar` and `sheetWidth.spec.ts`. The mock (`src/test/planServer.ts`, shared with the unit tests) follows the service's rules for progress, 409s and rearranging.

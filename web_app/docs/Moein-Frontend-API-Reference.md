@@ -1,6 +1,6 @@
 # Moein — Backend API Reference for the Frontend
 
-Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Section 8 (quizzes) and the file checks in section 2 were read again at `56582f9` (PR #44 and #45), 26 Dec 2026. Read-only audit: nothing was changed.
+Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Section 8 (quizzes) and the file checks in section 2 were read again at `56582f9` (PR #44 and #45), 26 Dec 2026. Section 10 (study plans) and the summary status in section 4 were read again at `983d482` (PR #54 and #55), 29 Dec 2026. Read-only audit: nothing was changed.
 Purpose: the frontend (web app = Zaher, mobile = Othman) talks **only to the API Gateway**. This doc lists every gateway route, its input, output, errors and the async flows behind it. Re-check against the repo if a service changes after this date.
 
 ---
@@ -113,15 +113,16 @@ Models: Course `{course_id, student_id, course_name ≤200, course_teacher?, cre
 | POST `/api/courses/<course_id>/lectures/upload/` | multipart: `lecture_name`, `file` (.pdf/.docx/.pptx) | 201 `{message, lecture:{lecture_id,student_id,course_id,lecture_name,summary_status:"PROCESSING",course_info,created_at,updated_at}, file_saved_as}` · 400 DRF field errors `{"lecture_name":["This field is required."]}` / `["Lecture name cannot exceed 200 characters."]` · 400 "No file submitted" / "Only PDF, Word, and PowerPoint files are allowed" · 401 · 404 course. **50 MB (the gateway's limit; Course has none), and duplicate names are accepted** (rename refuses them). The file is stored as `<uuid>.<ext>`: the original file name is lost |
 | PUT `/api/courses/<course_id>/lectures/<lecture_id>/update-name/` | `{lecture_name}` | `{message,old_name,new_name,lecture}` · 400 `lecture_name field is required` / `New name is identical to current name` / `Lecture name "…" already exists in this course` (case-insensitive) · 404 · 500 `Failed to update lecture name: …`. **The name is not trimmed and its length is not checked here** (the model's 200 limit is not validated): trim and limit on the client |
 | DELETE `/api/courses/<course_id>/lectures/<lecture_id>/delete/` | — | `{message,deleted_lecture,course,file_deleted,folder_deleted,note}` · 503 like course delete |
-| GET `/api/lectures/<lecture_id>/` | — | lecture + `course:{course_id,course_name,course_teacher}`, `file_url` (relative `/api/media/…/`), `has_file`, `file_exists`. **This call is what flips PROCESSING→READY**: while PROCESSING it asks the Summarizer at `SUMMARIZATION_SERVICE['base_url']`, a **hard-coded ngrok URL** (no env variable), with a 60 s timeout. A failed check is swallowed (still PROCESSING) — slow, so don't render a page from this call |
-| GET `/api/lectures/<lecture_id>/summary/` | — | 200 `{lecture_id, summary}` (Markdown; `summary` can be null or blank) · **409 `{"error":"Summary is not ready yet","summary_status":"PROCESSING"}`** when Course's status isn't READY · 503 `{"error":"Failed to fetch summary: …"}` when the Summarizer call fails |
+| GET `/api/lectures/<lecture_id>/` | — | lecture + `course:{course_id,course_name,course_teacher}`, `file_url` (relative `/api/media/…/`), `has_file`, `file_exists`. **This call is what moves PROCESSING to READY or FAILED**: while PROCESSING it asks the Summarizer at `SUMMARIZATION_SERVICE['base_url']`, a **hard-coded ngrok URL** (no env variable), with a 60 s timeout. A failed check is swallowed (still PROCESSING) — slow, so don't render a page from this call |
+| GET `/api/lectures/<lecture_id>/summary/` | — | While PROCESSING it asks the Summarizer first, like the call above. 200 `{lecture_id, summary}` (Markdown; `summary` can be null or blank) · **409 `{"error":"Summary is not ready yet","summary_status":"PROCESSING"}`** when Course's status isn't READY · 503 `{"error":"Failed to fetch summary: …"}` when the Summarizer call fails |
 | GET `/api/lectures/names/?ids=a,b` | 1–50 UUIDs | `{lectures:[{lecture_id,lecture_name,course_id,course_name}]}` (unknown/others' ids left out) |
 | GET `/api/media/<student_id>/<course_id>/<file_name>/` | — | the file, `inline` (needs token → blob) |
 | GET `/api/lectures/<lecture_id>/file/` | — | the file (used by Quiz; **no ownership check**) |
 
 Notes for the UI:
 - Lecture processing status = `summary_status`; poll `GET /api/lectures/<id>/` (e.g. every 5–10 s) until READY/FAILED. The courses list never updates it on its own.
-- **FAILED comes only from Course itself**: text extraction failed (including a missing `HF_TOKEN`, which the vision step checks on every document), or the text could not be POSTed to the Summarizer. **A job that fails inside the Summarizer never reaches Course**: the lecture stays PROCESSING for ever. Treat a long PROCESSING as "may never finish" (the web app shows it as late, with "Check again" and "Upload again", after 10 min, and stops checking automatically at 30 min).
+- **FAILED comes from two places.** Course sets it when text extraction failed (including a missing `HF_TOKEN`, which the vision step checks on every document) or the text could not be sent to the Summarizer. **The Summarizer reports it when its job failed** (no answer from the model, or an error while working); Course saves that at the next `GET /api/lectures/<id>/` or `/summary/`.
+- A lecture can still stay PROCESSING: when the Summarizer or its worker is not running, or the status check does not get through. Treat a long PROCESSING as "may never finish" (the web app shows it as late, with "Check again" and "Upload again", after 10 min, and stops checking automatically at 30 min).
 - There is **no separate "indexed for chat" flag**; RAG ingestion runs before summarization, so READY ≈ the chatbot can use the lecture. FAILED can mean extraction failed (then nothing indexed) or only summarization failed.
 - Gateway timeout: the gateway forwards with `requests` `timeout=60`, a **connect/read timeout** (time waiting for the service's answer), not a limit on the whole upload. A read timeout is not caught as a connection error: it comes back as **500 `{"error":"Gateway error: …"}`**, not 504. Upload answers return before processing starts, so they are not affected; the lecture detail call can hit it when the Summarizer status check hangs.
 - Dead route: `/api/generate/existing/` is mapped to Course but its view needs a lecture_id → error. Use Quiz's `/api/quiz/generate/existing/`.
@@ -286,15 +287,30 @@ Types seen: `summary` ("The lecture is being summarized" / "…summary is ready"
 
 ## 10. Personalized Study Plan (`/api/study-plans/...`)
 
-Async mode is on (`STUDY_PLAN_ASYNC_ENABLED = True`).
-- **POST `/api/study-plans/generate/`** `{start_date:"YYYY-MM-DD", daily_study_minutes: int 5–1440, courses:[{course_id, lecture_ids:[…] (≥1), exam_date (> start_date), knowledge_level: beginner|intermediate|advanced}]}` (≤10 courses, ≤20 lectures total) → 202 `{job_id, message}` · 400 `{"error"}` · **409 `{"error":"Lecture text is not ready","lecture_id"}`** (lecture still processing) · 503.
-- **GET `/api/study-plans/jobs/<job_id>/`** → `{job_id, status: pending_publish|queued|processing|completed|failed|insufficient_time, plan_id (when completed), message + deadline_checks (insufficient_time), error: generation_failed|insufficient_time|max_attempts_exceeded|schedule_not_ready (failed)}`.
-- **GET `/api/study-plans/`** → `{count, plans:[{plan_id, status, start_date, total_courses, total_required_minutes, created_at, updated_at, schedule}]}`.
-- **GET `/api/study-plans/<plan_id>/`** → plan `{plan_id, student_id, status:"ready", start_date, total_courses, total_required_minutes, schedule:[{date, total_minutes, tasks:[{task_id, type: study|review, course_id, course_name, lecture_id, topic, duration_minutes, page_numbers, source_task_id, completion_status: pending|completed|missed}]}], generation_parameters, created_at, updated_at, replan_history?}`.
-- **PATCH `/api/study-plans/<plan_id>/tasks/<task_id>/`** `{completion_status: pending|completed|missed}` → `{message, plan_id, task_id, completion_status}`.
-- **POST `/api/study-plans/<plan_id>/replan/`** `{daily_study_minutes?, replan_date?}` → `{message, plan}`; 409 `insufficient_time` (+ `deadline_checks`) or "Study plan was modified. Please retry.".
-- GET `/api/study-plans/test/` → connectivity check.
-Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
+Making a plan is a job: the request is answered at once, a worker makes the plan, and the job says how it ended (`STUDY_PLAN_ASYNC_ENABLED = True`). It needs the lecture text that the Summarizer saved, its RabbitMQ worker (`study_plan_generation`), and Gemini (one call per lecture; the answer is kept and used again while the text and the model stay the same).
+
+| Method & path | Input | Output |
+|---|---|---|
+| POST `/api/study-plans/generate/` | `{start_date:"YYYY-MM-DD", daily_study_minutes: whole number 5–1440, courses:[{course_id, lecture_ids:[…] (at least 1), exam_date (after start_date), knowledge_level: beginner\|intermediate\|advanced}]}`; at most 10 courses and 20 lectures in all | 202 `{job_id, message}` · 400 `{"error"}` · **409 `{"error":"Lecture text is not ready","lecture_id"}`**: only the first lecture without text, there may be more · 503 `{"error"}`; when the queue is down it also has a `job_id`, and **the job still exists** (the recovery command can send it later) |
+| GET `/api/study-plans/jobs/<job_id>/` | — | `{job_id, status, plan_id}`. `status`: `pending_publish`, `queued`, `processing`, `retry_pending` (a stopped worker's job, waiting to be sent again), `completed` (with `plan_id`), `insufficient_time` (with `message` and `deadline_checks`), `failed` (with `error`: `generation_failed`, `insufficient_time`, `max_attempts_exceeded` or `schedule_not_ready`) · 404 |
+| GET `/api/study-plans/` | — | `{count, plans:[{plan_id, status, start_date, total_courses, total_required_minutes, created_at, updated_at, progress, courses:[{course_id, course_name, exam_date}]}]}`: **the newest 20 only**, without the schedule |
+| GET `/api/study-plans/<plan_id>/` | — | `{plan_id, student_id, status:"ready", start_date, total_courses, total_required_minutes, schedule, generation_parameters:{start_date, daily_study_minutes, courses}, generation_job_id, progress, created_at, updated_at, replan_history?}` · 404 |
+| PATCH `/api/study-plans/<plan_id>/tasks/<task_id>/` | `{completion_status: pending\|completed\|missed}` | `{message, plan_id, task_id, completion_status}` · 400 · 404 |
+| POST `/api/study-plans/<plan_id>/replan/` | `{replan_date?: "YYYY-MM-DD", daily_study_minutes?: 5–1440}`. Send both: the default date is the server's day in UTC, and the default time is the one saved in the plan | 200 `{message, plan}` · 409 `{status:"insufficient_time", message, deadline_checks}` · **409 `{"error":"Study plan was modified. Please retry."}`** (a task was marked while it was working) · 400 · 404 · 503 |
+| DELETE `/api/study-plans/<plan_id>/delete/` | — | 204 without a body · 404 when it is not there (any more) · 503 (PR #54) |
+| GET `/api/study-plans/test/` | — | connectivity check |
+
+Shapes:
+- `schedule`: `[{date, total_minutes, tasks:[{task_id, type: study\|review, course_id, course_name, lecture_id, topic, duration_minutes, page_numbers, source_task_id?, completion_status, replanned_from_date?, replanned_from_status?}]}]`. Days without tasks are left out.
+- `progress`: `{total_tasks, completed_tasks, pending_tasks, missed_tasks, completion_percentage}`. **A topic split over several days counts once** (by `source_task_id`), and is done when all its parts are done.
+- `deadline_checks`: one per exam day, in order: `{exam_date, required_minutes, available_minutes, shortage_minutes}`. **They add up**: each has everything due until that day, so the same missing time shows again in the later exams.
+
+Rules the UI depends on:
+- **A replan moves every unfinished task**, not only the missed ones, to `replan_date` or later, before its exam. Tasks that are done stay on their day and take up its time.
+- **An exam on or before `replan_date` has passed**: its unfinished tasks stay where they are, with their status (PR #54; before it, one passed exam made every replan fail). When nothing is left to move, the answer is 200 with the same schedule.
+- `replan_date` before the plan's `start_date` → 400. A `start_date` in the past is accepted by `generate`: check it on the client.
+- A job is held by one worker for 30 minutes at a time. If that worker stops, the job stays `processing` until `manage.py run_study_plan_recovery --apply` (PR #54) has run after those 30 minutes: it sends the job again, or ends it as `max_attempts_exceeded` after 3 attempts. **Without that command running, the job stays `processing` for good.** The web app offers "Create again" after 30 minutes.
+- Nothing stops two jobs for the same choices: they make two plans.
 
 ---
 
@@ -307,7 +323,7 @@ Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
 - Chat: sessions list/create/delete, messages, send, attachments upload + polling, citation chips (Claude), quota and error codes.
 - Quiz: generate → poll status → start/resume → autosave answers → submit → results; progress & review-topics charts; exam generator.
 - Audio (STT): upload → transcript → summary (job ids kept client-side).
-- Study plan: generate (course/lecture picker) → job polling → calendar/day view → mark tasks → replan.
+- Study plan: generate (course/lecture picker) → job polling → day view → mark tasks → replan → delete.
 - Main admin: admins list/create/edit/permissions/deactivate.
 
 ## 12. Known backend issues relevant to the frontend (not fixed)
@@ -316,7 +332,8 @@ Needs its RabbitMQ consumer running; uses Gemini for lecture topic analysis.
 - Stale gateway routes: `/api/register-initiate/` (public but Account has no such route — use `/api/signup/`), `/api/chat/lectures/ingest`, `/api/generate/existing` (Course, broken).
 - Course `file_url` in the lectures list is absolute with the ngrok gateway URL; in lecture detail it's relative → build URLs from the `/api/media/…` path only.
 - Course asks the Summarizer for readiness and summaries at a hard-coded ngrok URL (`SUMMARIZATION_SERVICE['base_url']`); only the text POST follows `SUMMARIZER_SERVICE_URL`.
-- Summarizer failures never set FAILED in Course (lecture stays PROCESSING).
+- A lecture stays PROCESSING while the Summarizer's worker is not running: nothing ends it.
+- Study plans: a job whose worker stopped stays `processing` unless `run_study_plan_recovery --apply` runs beside the worker; the 409 of `generate` names only the first lecture without text; a `start_date` in the past is accepted.
 - Hard-coded secrets and ngrok URLs in settings (security card pending).
 - Notifications in memory; no timestamps.
 - Student username change doesn't refresh the JWT `username` (X-Username stays old until re-login).
