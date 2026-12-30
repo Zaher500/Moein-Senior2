@@ -21,6 +21,9 @@ class JWTAuthMiddleware:
             "/api/verify-otp",
             "/api/resend-otp/",
             "/api/resend-otp",
+            "/api/google-login/",
+            "/api/forgot-password/",
+            "/api/reset-password/",
         }
 
         if request.path in public_paths:

@@ -5,10 +5,11 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from .mongo_store import create_stt_job, get_job_by_id ,get_summary_by_job_id
+from .mongo_store import create_stt_job, get_job_by_id ,get_summary_by_job_id,mark_job_failed,get_jobs_by_student,mark_job_for_deletion,delete_stt_job
 from .producer import send_job_to_queue
 from .auth_helpers import get_user_from_headers
-
+from pathlib import Path
+from pymongo.errors import PyMongoError
 
 @csrf_exempt
 def upload_audio_view(request):
@@ -59,7 +60,22 @@ def upload_audio_view(request):
         local_file_path=str(saved_file_path),
     )
 
-    send_job_to_queue(job_data)
+    try:
+        send_job_to_queue(job_data)
+
+    except Exception as e:
+        print(f"Failed to queue STT job {job_id}: {e}")
+
+        mark_job_failed(
+            job_id,
+            "Failed to queue audio processing job"
+        )
+
+        return JsonResponse({
+            "error": "Failed to queue audio processing job",
+            "job_id": job_id,
+            "status": "failed"
+        }, status=503)
 
     print("==========================================")
     print("Audio uploaded successfully")
@@ -152,3 +168,147 @@ def get_summary_view(request, job_id):
         response_data["message"] = "Unknown summary status"
 
     return JsonResponse(response_data, status=200)
+
+
+
+
+def get_jobs_view(request):
+
+    if request.method != "GET":
+        return JsonResponse(
+            {"error": "Only GET method allowed"},
+            status=405,
+        )
+
+    user_data = get_user_from_headers(request)
+    student_id = user_data.get("student_id")
+
+    if not student_id:
+        return JsonResponse(
+            {"error": "Missing student ID"},
+            status=401,
+        )
+
+    jobs = get_jobs_by_student(student_id)
+
+    return JsonResponse(
+        {"jobs": jobs},
+        status=200,
+    )
+
+
+
+@csrf_exempt
+def delete_job_view(request, job_id):
+
+    if request.method != "DELETE":
+        return JsonResponse(
+            {"error": "Only DELETE method allowed"},
+            status=405,
+        )
+    
+    user_data = get_user_from_headers(request)
+    student_id = user_data.get("student_id")
+
+    if not student_id:
+        return JsonResponse(
+            {"error": "Missing student ID"},
+            status=401,
+        )
+
+    # Mark the job for deletion
+    try:
+
+        job = mark_job_for_deletion(
+            job_id,
+            student_id,
+        )
+
+        if not job:
+
+            existing_job = get_job_by_id(
+                job_id,
+                student_id,
+            )
+
+            if not existing_job:
+                return JsonResponse(
+                    {"error": "Job not found"},
+                    status=404,
+                )
+
+            return JsonResponse(
+                {
+                    "error": (
+                        "Job is not in a deletable state"
+                    )
+                },
+                status=409,
+            )
+
+    except PyMongoError:
+
+        return JsonResponse(
+            {"error": "Could not prepare job deletion"},
+            status=503,
+        )
+
+    # Delete the uploaded audio file
+    try:
+
+        uploads_dir = (
+            Path(settings.MEDIA_ROOT) / "uploads"
+        ).resolve()
+
+        audio_path = Path(
+            job["local_file_path"]
+        ).resolve()
+
+        # Prevent deletion outside the uploads directory
+        if (
+            audio_path.parent != uploads_dir
+            or audio_path.stem != job_id
+        ):
+
+            raise ValueError("Invalid audio file path")
+
+        audio_path.unlink(missing_ok=True)
+
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as e:
+
+        print(f"Audio deletion failed for {job_id}: {e}")
+
+        return JsonResponse(
+            {"error": "Failed to delete audio file"},
+            status=500,
+        )
+
+    # Delete the MongoDB document
+    try:
+
+        deleted = delete_stt_job(
+            job_id,
+            student_id,
+        )
+
+        if not deleted and get_job_by_id(job_id, student_id):
+
+            return JsonResponse(
+                {"error": "Could not finalize deletion"},
+                status=409,
+            )
+
+    except PyMongoError:
+
+        return JsonResponse(
+            {"error": "Could not finalize deletion"},
+            status=503,
+        )
+
+    return JsonResponse(
+        {
+            "message": "Recording deleted successfully",
+            "job_id": job_id,
+        },
+        status=200,
+    )

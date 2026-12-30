@@ -24,6 +24,7 @@ def send_summary_job_to_queue(job_id: str):
             queue=settings.RABBITMQ_SUMMARY_QUEUE,
             durable=True,
         )
+        channel.confirm_delivery()
 
         channel.basic_publish(
             exchange="",
@@ -32,6 +33,7 @@ def send_summary_job_to_queue(job_id: str):
             properties=pika.BasicProperties(
                 delivery_mode=2
             ),
+            mandatory=True,
         )
 
         print(
@@ -39,6 +41,8 @@ def send_summary_job_to_queue(job_id: str):
         )
 
     finally:
-
         if connection.is_open:
-            connection.close()
+            try:
+                connection.close()
+            except Exception as e:
+                print(f"RabbitMQ close error: {e}")

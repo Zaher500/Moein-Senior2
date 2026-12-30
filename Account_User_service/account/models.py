@@ -15,6 +15,7 @@ class User(models.Model):
     )
     username = models.CharField(max_length=150, unique=True)
     email = models.EmailField(unique=True)
+    google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
     phone = models.CharField(max_length=10, blank=True, null=True)
     password = models.CharField(max_length=128)  
 
@@ -253,3 +254,23 @@ class StudentUploadAuditLog(models.Model):
     class Meta:
         db_table = "StudentUploadAuditLog"
         ordering = ["-created_at", "-id"]
+
+
+class PasswordResetOTP(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="password_reset_otp",
+    )
+
+    otp_hash = models.CharField(max_length=255, blank=True)
+    otp_expires_at = models.DateTimeField()
+    otp_sent_at = models.DateTimeField()
+    otp_attempts = models.PositiveSmallIntegerField(default=0)
+
+    account_updated_at = models.DateTimeField()
+
+    send_window_started_at = models.DateTimeField()
+    send_count = models.PositiveSmallIntegerField(default=1)
+
+    used_at = models.DateTimeField(null=True, blank=True)

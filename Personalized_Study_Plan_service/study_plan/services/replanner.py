@@ -52,7 +52,7 @@ def replan_study_plan(
         for course in courses
     }
 
-    completed_by_date = {}
+    preserved_by_date = {}
     remaining = []
     task_ids = set()
 
@@ -84,8 +84,8 @@ def replan_study_plan(
                     "Task course is not in saved plan"
                 )
 
-            if state == "completed":
-                completed_by_date.setdefault(
+            if state == "completed" or deadlines[course_id] <= start:
+                preserved_by_date.setdefault(
                     original_day, []
                 ).append(task)
 
@@ -123,7 +123,7 @@ def replan_study_plan(
     def available_on(day):
         used = sum(
             task["duration_minutes"]
-            for task in completed_by_date.get(day, [])
+            for task in preserved_by_date.get(day, [])
         )
         return max(0, daily_limit - used)
 
@@ -303,13 +303,13 @@ def replan_study_plan(
     result_schedule = []
 
     all_dates = sorted(
-        set(completed_by_date)
+        set(preserved_by_date)
         | set(scheduled_by_date)
     )
 
     for day in all_dates:
         tasks = (
-            completed_by_date.get(day, [])
+            preserved_by_date.get(day, [])
             + scheduled_by_date.get(day, [])
         )
 

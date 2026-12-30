@@ -14,7 +14,7 @@ from rest_framework import status
 from study_plan.db.mongo import get_extracted_text,update_study_task_status,save_study_plan,save_replanned_study_plan
 from pymongo.errors import PyMongoError
 
-from study_plan.db.mongo import get_student_study_plans,get_student_study_plan,get_study_plan_job
+from study_plan.db.mongo import get_student_study_plans,get_student_study_plan,get_study_plan_job, delete_student_study_plan
 from study_plan.services.course_client import (
     get_verified_course_lectures
 )
@@ -631,6 +631,47 @@ def study_plan_detail(request, plan_id):
         )
 
 
+@api_view(["DELETE"])
+def delete_study_plan(request, plan_id):
+
+    if not is_gateway_request(request):
+        return Response(
+            {"error": "Forbidden"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    try:
+        student_id = str(
+            UUID(request.headers.get("X-Student-ID", ""))
+        )
+    except (ValueError, TypeError, AttributeError):
+        return Response(
+            {"error": "Valid student identity required"},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    try:
+        deleted = delete_student_study_plan(
+            plan_id=str(plan_id),
+            student_id=student_id
+        )
+
+        if not deleted:
+            return Response(
+                {"error": "Study plan not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        return Response(
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+    except PyMongoError:
+        logger.exception("Failed to delete study plan")
+        return Response(
+            {"error": "Unable to delete study plan"},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
+        )
 
 # ----------------------------------------
 # 5. Update Study Task Progress

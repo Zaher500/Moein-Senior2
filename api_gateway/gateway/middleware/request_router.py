@@ -22,6 +22,7 @@ class RequestRouterMiddleware:
         self.path_mapping = {
             '/api/signup': 'account',
             '/api/login': 'account',
+            '/api/google-login/': 'account',
             '/api/delete': 'account',
             '/api/edit': 'account',
             '/api/decode-token': 'account',
@@ -44,6 +45,9 @@ class RequestRouterMiddleware:
             '/api/admin/create/': 'account',
             '/api/admin/list/': 'account',
             '/api/admin/': 'account',
+
+            '/api/forgot-password/': 'account',
+            '/api/reset-password/': 'account',
 
             '/api/media': 'course',
             '/api/media/': 'course',
@@ -70,6 +74,8 @@ class RequestRouterMiddleware:
             '/stt/stt-status/': 'stt',
             '/stt/summary': 'stt',
             '/stt/summary/': 'stt',
+            '/stt/jobs': 'stt',
+            '/stt/jobs/': 'stt',
 
             '/api/quiz': 'quiz',
             '/api/quiz/': 'quiz',

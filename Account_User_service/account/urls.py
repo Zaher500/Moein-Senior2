@@ -11,9 +11,14 @@ from .student_management_views import (list_students,get_student_details,deactiv
 from .audit_views import list_audit_logs
 from .student_upload_audit_views import (create_student_upload_audit_log,list_student_upload_audit_logs,)
 
+from .google_views import google_login
+
+from .password_reset_views import forgot_password, reset_password
+
 urlpatterns = [
     # path('signup/', views.signup, name='signup'),
     path('login/', views.login, name='login'),
+    path('google-login/', google_login, name='google-login'),
     path('delete/', views.delete_account, name='delete-account'),
     path('edit/', views.edit_account, name='edit-account'),
     path('decode-token/', views.decode_token_contents, name='decode-token'),
@@ -39,4 +44,6 @@ urlpatterns = [
     path("admin/audit-logs/",list_audit_logs,name="list-audit-logs",),
     path("internal/student-upload-audit-logs/", create_student_upload_audit_log, name="create-student-upload-audit-log"),
     path("admin/student-upload-audit-logs/", list_student_upload_audit_logs, name="list-student-upload-audit-logs"),
+    path("forgot-password/",forgot_password,name="forgot-password",),
+    path("reset-password/", reset_password, name="reset-password"),
 ]
