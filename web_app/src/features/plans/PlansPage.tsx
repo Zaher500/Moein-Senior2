@@ -1,14 +1,13 @@
 import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { isApiError } from '../../shared/api/errors';
 import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { usePlace } from '../../shared/lib/usePlace';
 import { buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { useCurrentUser } from '../auth/guards';
-import type { Plan, PlanSummary } from './api';
+import { isGone, type Plan, type PlanSummary } from './api';
 import { Today } from './DayTasks';
 import { PlanMenu } from './DeletePlan';
 import { holdsBack, useMaking, waitingPath } from './making';
@@ -85,7 +84,7 @@ export function PlansPage() {
                 text={t('studyPlans.planError')}
                 busy={detail.isFetching}
                 // Deleted on another device: the list knows.
-                onRetry={() => void (isApiError(detail.error) && detail.error.status === 404 ? plans.refetch() : detail.refetch())}
+                onRetry={() => void (isGone(detail.error) ? plans.refetch() : detail.refetch())}
               />
             )
           }

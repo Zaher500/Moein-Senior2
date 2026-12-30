@@ -31,6 +31,10 @@
       "title": "This plan doesn't exist",
       "body": "The link may be an old one."
     },
+    "lost": {
+      "gone": "This plan no longer exists.",
+      "changed": "This plan changed a moment ago. You now see the latest version."
+    },
     "delete": {
       "action": "Delete the plan",
       "title": "Delete the plan for {{name}}?",

@@ -82,6 +82,8 @@ interface ToastApi {
   dismiss: (id: number, reason?: ToastCloseReason) => void;
 }
 
+/** Of the page, not of a provider: who keeps the id of a toast never meets another one with it. */
+let nextId = 1;
 const ToastContext = createContext<ToastApi | null>(null);
 /** At most 3 toasts, one on phones; a newer one pushes the oldest out ('replaced'). */
 const maxVisible = () => (window.matchMedia?.('(width < 40rem)').matches ? 1 : 3);
@@ -131,7 +133,6 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   // The list also lives in a ref, so onClose runs outside React's state updaters (exactly once).
   const list = useRef<ToastItem[]>([]);
-  const nextId = useRef(1);
   const nextRun = useRef(1);
   // On-screen elements, for the exit animation (a fading copy; the toast itself goes at once).
   const nodes = useRef(new Map<number, HTMLElement>());
@@ -158,7 +159,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   }, []);
 
   const show = useCallback((options: ToastOptions) => {
-    const id = nextId.current++;
+    const id = nextId++;
     const tone = options.tone ?? 'info';
     const item: ToastItem = {
       id,

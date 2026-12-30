@@ -112,7 +112,7 @@ describe('the list of plans', () => {
 });
 
 describe('marking a task', () => {
-  const two = () => plan({ courses: [['A', 5]], tasks: [{ day: 0, topic: 'One' }, { day: 0, topic: 'Two' }] });
+  const two = (n = 1) => plan({ n, courses: [['A', 5]], tasks: [{ day: 0, topic: 'One' }, { day: 0, topic: 'Two' }] });
   const page = `/study-plans/${planId(1)}`;
 
   it('a sign at once, the mark and the progress only after the server has confirmed', async () => {
@@ -172,6 +172,66 @@ describe('marking a task', () => {
     broken = false;
     await user.click(await circle('One'));
     await waitFor(() => expect(document.querySelectorAll('[data-toast]')).toHaveLength(0));
+  });
+
+  it('the plan was deleted in another tab: its page says so, without a message to try again', async () => {
+    const { user, state } = await open(page, [two()]);
+    const one = await circle('One');
+    state.plans.length = 0;
+    await user.click(one);
+    expect(await screen.findByRole('heading', { name: t('studyPlans.notFound.title') })).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull(); // no menu of a plan that is gone
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelectorAll('[data-toast]')).toHaveLength(0);
+  });
+
+  it('the same on the list: the plan goes, and one short message says why, also for two tasks', async () => {
+    const { user, state } = await open('/study-plans', [simple(1, 'Older', 9), two(2)]);
+    const circles = [await circle('One'), await circle('Two')];
+    state.plans = state.plans.filter((plan) => plan.plan_id !== planId(2));
+    for (const each of circles) await user.click(each);
+    expect(await screen.findByText(t('studyPlans.lost.gone'))).toBeInTheDocument();
+    expect(await screen.findByText('Older task')).toBeInTheDocument();
+    expect(screen.queryByText('One')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelectorAll('[data-toast]')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+  });
+
+  it('a task could not be saved, and then the plan is gone: it is not offered again', async () => {
+    let broken = true;
+    const { user, state } = await open('/study-plans', [two()], (call) => (broken && call.startsWith('PATCH') ? failed() : undefined));
+    await user.click(await circle('One'));
+    await screen.findByText(t('studyPlans.task.notSaved', { count: 1 }));
+    broken = false;
+    state.plans.length = 0;
+    await user.click(await circle('Two'));
+    expect(await screen.findByText(t('studyPlans.lost.gone'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(t('studyPlans.task.notSaved', { count: 1 }))).toBeNull());
+  });
+
+  it('the plan was rearranged in another tab, without this task: the new plan is shown, and that it changed', async () => {
+    const { user, state } = await open(page, [two()]);
+    const one = await circle('One');
+    const [task] = state.plans[0].schedule[0].tasks;
+    Object.assign(task, { task_id: planId(77), topic: 'New one' });
+    await user.click(one);
+    expect(await screen.findByText(t('studyPlans.lost.changed'))).toBeInTheDocument();
+    expect(await circle('New one')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: /^Done: One/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+  });
+
+  it('no connection at all: could not be saved, with "Try again", and the plan stays', async () => {
+    let lost = false;
+    const { user } = await open(page, [two()], () => (lost ? HttpResponse.error() : undefined));
+    const one = await circle('One');
+    lost = true;
+    await user.click(one);
+    expect(await screen.findByText(t('studyPlans.task.notSaved', { count: 1 }))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('common.retry') })).toBeInTheDocument();
+    expect(one).toHaveAttribute('aria-pressed', 'false');
+    expect(one).not.toHaveAttribute('aria-busy');
   });
 
   it('only the answer was lost: the plan is asked, and the task is done without a word', async () => {

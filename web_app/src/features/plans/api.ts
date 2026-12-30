@@ -1,3 +1,4 @@
+import { isApiError } from '../../shared/api/errors';
 import { request } from '../../shared/api/client';
 
 // Study plan service (docs/Moein-Frontend-API-Reference.md §10). Dates are "YYYY-MM-DD" and stay text (planDates.ts).
@@ -80,3 +81,6 @@ export const setTaskStatus = (planId: string, taskId: string, status: TaskStatus
 /** At most 50 ids. A lecture that is not in the answer was deleted. */
 export const lectureNames = async (ids: string[], signal?: AbortSignal) =>
   (await request<{ lectures: LectureName[] }>('/api/lectures/names/', { query: { ids: ids.join() }, signal })).lectures;
+
+/** The service does not know it (any more). */
+export const isGone = (error: unknown) => isApiError(error) && error.status === 404;

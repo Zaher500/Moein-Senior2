@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { queryKeys } from '../../shared/api/queryClient';
 import { getSession } from '../auth/session';
-import { getPlan, setTaskStatus, type Plan, type PlanSummary, type TaskStatus } from './api';
+import { isGone, getPlan, setTaskStatus, type Plan, type PlanSummary, type TaskStatus } from './api';
 import { progressOf, tasksOf } from './planProgress';
 
 // Saving "done", "not done" and "missed".
@@ -32,15 +32,21 @@ const MIN_SAVING_MS = 250;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const currentUser = () => getSession()?.claims.userId;
 
-const running = new Map<string, Promise<boolean>>();
-/** When every mark that is on its way has an answer. False when one of them could not be saved. */
-export const marksSaved = async () => (await Promise.all(running.values())).every(Boolean);
+/**
+ * failed: it could not be saved, and may be tried again. gone: the plan was deleted. changed: the task is not in the plan
+ * any more (rearranged in another tab), and the plan was loaded again.
+ */
+export type MarkOutcome = 'saved' | 'failed' | 'gone' | 'changed';
 
-/** Saves the choice. False when it could not be saved. */
-export async function markTask(client: QueryClient, planId: string, taskId: string, status: TaskStatus): Promise<boolean> {
+const running = new Map<string, Promise<MarkOutcome>>();
+/** When every mark that is on its way has an answer. False when one of them could not be saved. */
+export const marksSaved = async () => (await Promise.all(running.values())).every((outcome) => outcome === 'saved');
+
+/** Saves the choice. */
+export async function markTask(client: QueryClient, planId: string, taskId: string, status: TaskStatus): Promise<MarkOutcome> {
   const before = wanted.has(taskId);
   want(taskId, status);
-  if (before) return true; // the loop that is running sends it next, and answers for it
+  if (before) return 'saved'; // the loop that is running sends it next, and answers for it
   const saving = save(client, planId, taskId);
   running.set(taskId, saving);
   try {
@@ -50,40 +56,61 @@ export async function markTask(client: QueryClient, planId: string, taskId: stri
   }
 }
 
-async function save(client: QueryClient, planId: string, taskId: string): Promise<boolean> {
+async function save(client: QueryClient, planId: string, taskId: string): Promise<MarkOutcome> {
   const user = currentUser();
-  let confirmed: TaskStatus | undefined;
+  let known: Known;
   let sent: TaskStatus;
-  do {
-    sent = wanted.get(taskId)!;
-    const startedAt = Date.now();
-    try {
-      await setTaskStatus(planId, taskId, sent);
-      confirmed = sent;
-    } catch {
-      // Perhaps it was saved and only the answer was lost: the plan knows.
-      confirmed = (await statusNow(planId, taskId)) ?? confirmed;
-    }
-    await wait(MIN_SAVING_MS - (Date.now() - startedAt));
-  } while (wanted.get(taskId) !== sent && currentUser() === user);
+  /** There is nothing to save it in any more. */
+  let lost: boolean;
+  try {
+    do {
+      sent = wanted.get(taskId)!;
+      const startedAt = Date.now();
+      try {
+        await setTaskStatus(planId, taskId, sent);
+        known = sent;
+      } catch {
+        // Perhaps it was saved and only the answer was lost, or there is nothing to save it in any more: the plan knows.
+        known = (await lookUp(planId, taskId)) ?? known;
+      }
+      lost = known === 'gone' || typeof known === 'object';
+      await wait(MIN_SAVING_MS - (Date.now() - startedAt));
+    } while (wanted.get(taskId) !== sent && currentUser() === user && !lost);
 
-  if (confirmed && currentUser() === user) {
-    await writeStatus(client, planId, taskId, confirmed);
+    if (currentUser() !== user) return 'saved'; // nobody is here to hear about it
+    if (!known) return 'failed';
+    const now = known;
+    if (now === 'gone') await forgetGonePlan(client, planId);
+    else await changePlan(client, planId, (old) => (typeof now === 'object' ? now : withStatus(old, taskId, now)));
     await wait(0); // the page hears about it in the next task; until then the sign stays
+    if (now === 'gone') return now;
+    return typeof now === 'object' ? 'changed' : now === sent ? 'saved' : 'failed';
+  } finally {
+    want(taskId, null);
   }
-  want(taskId, null);
-  return confirmed === sent || currentUser() !== user;
 }
 
-async function statusNow(planId: string, taskId: string): Promise<TaskStatus | undefined> {
-  const plan = await getPlan(planId).catch(() => null);
-  return plan ? tasksOf(plan).find((task) => task.task_id === taskId)?.completion_status : undefined;
+/** What the service says about a task: how it is marked, that its plan is gone, or the plan without it. Undefined: no answer. */
+type Known = TaskStatus | 'gone' | Plan | undefined;
+
+async function lookUp(planId: string, taskId: string): Promise<Known> {
+  try {
+    const plan = await getPlan(planId);
+    return tasksOf(plan).find((task) => task.task_id === taskId)?.completion_status ?? plan;
+  } catch (error) {
+    return isGone(error) ? 'gone' : undefined;
+  }
 }
 
-/** Into the loaded plan and the list, with the progress that follows from it. */
-async function writeStatus(client: QueryClient, planId: string, taskId: string, status: TaskStatus) {
-  await changePlan(client, planId, (old) => withStatus(old, taskId, status));
+/** The service does not know the plan any more. Its row goes at once; its page asks again and says so. */
+export async function forgetGonePlan(client: QueryClient, planId: string) {
+  client.setQueryData<PlanSummary[]>(queryKeys.plans.list(), (old) => old?.filter((row) => row.plan_id !== planId));
+  await reloadPlan(client, planId);
 }
+
+/** Asks the service again for the plan and the list. */
+export const reloadPlan = (client: QueryClient, planId: string) =>
+  Promise.all([queryKeys.plans.detail(planId), queryKeys.plans.list()].map((queryKey) => client.invalidateQueries({ queryKey, exact: true })));
 
 /** Changes the loaded plan, and its progress in the list. */
 export async function changePlan(client: QueryClient, planId: string, change: (old: Plan) => Plan) {
@@ -95,6 +122,7 @@ export async function changePlan(client: QueryClient, planId: string, change: (o
   client.setQueryData<PlanSummary[]>(list, (old) => old?.map((row) => (row.plan_id === planId ? { ...row, progress: changed.progress } : row)));
 }
 
+/** The plan with this mark, and the progress that follows from it. */
 function withStatus(plan: Plan, taskId: string, status: TaskStatus): Plan {
   const schedule = plan.schedule.map((day) => ({
     ...day,

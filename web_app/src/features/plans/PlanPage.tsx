@@ -1,7 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError } from '../../shared/api/errors';
 import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { usePlace, type PlaceParts } from '../../shared/lib/usePlace';
@@ -10,7 +9,7 @@ import { Button, buttonClass } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { ProgressBar } from '../../shared/ui/ProgressBar';
 import { Skeleton } from '../../shared/ui/Skeleton';
-import type { Plan } from './api';
+import { isGone, type Plan } from './api';
 import { DayTasks, Today, type PlanView } from './DayTasks';
 import { DeletingPlan, PlanMenu } from './DeletePlan';
 import { planDeletes } from './planDeletes';
@@ -22,7 +21,7 @@ import { Fold } from './Fold';
 import { LateTasks, useReplan } from './ReplanDialog';
 import type { Replan } from './replan';
 import { failedOnce, useLectureNames, usePlan, type LectureNames } from './queries';
-import { useMarkTask } from './useMarkTask';
+import { useMarkTask, type MarkTask } from './useMarkTask';
 
 /** Later days are behind a button. */
 const DAYS_SHOWN = 7;
@@ -53,8 +52,9 @@ function PlanById({ planId }: { planId: string }) {
   const today = useToday();
   const days = useRef<HTMLDivElement>(null);
   const { found, ask, dialog } = useReplan(plan.data, today, days);
+  const onMark = useMarkTask(true);
   const deleting = useSyncExternalStore(planDeletes.subscribe, planDeletes.getSnapshot).get(planId);
-  const missing = !valid || (isApiError(plan.error) && plan.error.status === 404);
+  const missing = !valid || isGone(plan.error);
   return (
     <div className={PAGE_CLASS}>
       <div className="flex min-h-9 items-center justify-between gap-4">
@@ -62,14 +62,14 @@ function PlanById({ planId }: { planId: string }) {
           <Icon name="arrowBack" size={18} />
           {t('studyPlans.back')}
         </Link>
-        {visible && plan.data && !deleting && <PlanMenu planId={planId} name={text.planName(examsOf(plan.data))} className="-my-1 -me-2" onReplan={ask} onStarted={() => void navigate('/study-plans')} />}
+        {visible && plan.data && !deleting && !missing && <PlanMenu planId={planId} name={text.planName(examsOf(plan.data))} className="-my-1 -me-2" onReplan={ask} onStarted={() => void navigate('/study-plans')} />}
       </div>
       {deleting ? (
         <DeletingPlan plan={deleting} />
       ) : missing ? (
         <Notice icon="searchOff" title={t('studyPlans.notFound.title')} body={t('studyPlans.notFound.body')} />
       ) : visible && plan.data ? (
-        <PlanDays plan={plan.data} names={names.names} place={place} enter={enter} today={today} main={days} replan={found!} onReplan={ask} />
+        <PlanDays plan={plan.data} names={names.names} place={place} enter={enter} today={today} main={days} replan={found!} onReplan={ask} onMark={onMark} />
       ) : !plan.data && failedOnce(plan) ? (
         <Retry text={t('studyPlans.planError')} busy={plan.isFetching} onRetry={() => void plan.refetch()} />
       ) : (
@@ -110,11 +110,11 @@ interface PlanDaysProps {
   main: RefObject<HTMLDivElement | null>;
   replan: Replan;
   onReplan: (() => void) | undefined;
+  onMark: MarkTask;
 }
 
-function PlanDays({ plan, names, place, enter, today, main, replan, onReplan }: PlanDaysProps) {
+function PlanDays({ plan, names, place, enter, today, main, replan, onReplan, onMark }: PlanDaysProps) {
   const { t } = useTranslation();
-  const onMark = useMarkTask();
   const parts = partsOf(plan);
   const view: PlanView = { plan, names, parts, today, onMark, late: replan.late, onReplan };
   const days = daysOf(plan, today);
@@ -170,7 +170,7 @@ function Overview({ plan, today, hasParts, open, onToggle }: OverviewProps) {
                 {next ? (
                   <>
                     {/* A long name is cut, the days left are not. */}
-                    <span className="truncate-text text-on-surface">{t('studyPlans.exams.on', { course: `\u2068${next.name}\u2069` })}</span>
+                    <span className="truncate-text text-on-surface">{t('studyPlans.exams.on', { course: text.courses([next]) })}</span>
                     <span className="shrink-0">{text.daysLeft(next.date, today)}</span>
                   </>
                 ) : (
