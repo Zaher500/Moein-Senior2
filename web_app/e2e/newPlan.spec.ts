@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { jobId, planId, shiftDay } from '../src/test/planServer';
 import { askAgain, createFromReview, keep, KEPT, localToday, newPlanTexts, olderBy, pickDate, planTexts, readyDraft, setupNewPlan, written, type PlanControl } from './planSupport';
-import { expectTruncatedTextFits, locales } from './support';
+import { expectTruncatedTextFits, fulfillJson, locales } from './support';
 
 // A new study plan: the three steps, waiting for it, and everything that can go wrong.
 
@@ -341,8 +341,87 @@ test('two quick taps never go two steps, and never create a plan without its rev
   expect(sent(control)).toBe(1);
 });
 
+for (const lang of LANGS) {
+  for (const [width, height] of SCREENS) {
+    test(`${lang} ${width}px: why a lecture cannot be chosen is not cut off, and stands close to its lecture`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const { study, t } = await setupNewPlan(page, lang);
+      await page.goto('/study-plans/new');
+      const course = page.locator(`[data-course="${study.courses[0].course_id}"]`);
+      await course.locator('h3 button').click();
+      await page.evaluate(() => document.fonts.ready);
+      for (const why of [t.lectures.failed, t.lectures.reading]) {
+        const space = await course.getByText(why, { exact: true }).evaluate((text) => {
+          const paragraph = text.closest('p')!;
+          let clip = paragraph.parentElement!;
+          while (getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement!;
+          const box = clip.getBoundingClientRect();
+          const link = paragraph.querySelector('a')?.getBoundingClientRect() ?? box;
+          return {
+            top: paragraph.getBoundingClientRect().top - box.top,
+            bottom: box.bottom - paragraph.getBoundingClientRect().bottom,
+            link: Math.min(link.top - box.top, box.bottom - link.bottom),
+            toName: text.getBoundingClientRect().top - paragraph.closest('li')!.querySelector('bdi')!.getBoundingClientRect().bottom,
+          };
+        });
+        for (const side of ['top', 'bottom', 'link'] as const) expect(space[side], `${why} ${side}`).toBeGreaterThanOrEqual(-0.5);
+        expect(space.toName).toBeLessThan(12);
+        expect(space.toName).toBeGreaterThanOrEqual(0);
+      }
+    });
+  }
+}
+
 test.describe('with motion', () => {
   test.use({ reducedMotion: 'no-preference' });
+
+  test('the reason under a lecture comes and goes smoothly, and leaves no trace @speed', async ({ page }) => {
+    const { api, study, t } = await setupNewPlan(page, 'ar');
+    const lectures = study.lectures.slice(0, 3).map((lecture) => ({ ...lecture, summary_status: 'READY' }));
+    api.on('GET /api/courses/:id/lectures/', (route) => fulfillJson(route, 200, { lectures }));
+    api.on('GET /api/lectures/:lid/', (route) => fulfillJson(route, 200, lectures[1]));
+    await page.goto('/study-plans/new');
+    const course = page.locator(`[data-course="${study.courses[0].course_id}"]`);
+    await course.locator('h3 button').click();
+    await expect(course.getByRole('checkbox')).toHaveCount(3);
+    await page.waitForTimeout(500);
+    /** Where the third lecture is below the second one, in each frame until it has moved and come to rest. */
+    const watch = () =>
+      course.evaluate(async (node) => {
+        const [second, third] = [...node.querySelectorAll('fieldset li')].slice(1);
+        const place = () => third.getBoundingClientRect().top - second.querySelector('label')!.getBoundingClientRect().bottom;
+        const seen = [place()];
+        for (let still = 0, moved = false; !moved || still < 30; ) {
+          await new Promise(requestAnimationFrame);
+          seen.push(place());
+          const step = Math.abs(seen.at(-1)! - seen.at(-2)!);
+          moved ||= step > 0;
+          still = step ? 0 : still + 1;
+        }
+        return seen;
+      });
+    const expectSmooth = (seen: number[]) => {
+      const steps = seen.slice(1).map((at, i) => (at - seen[i]) * Math.sign(seen.at(-1)! - seen[0]));
+      expect(Math.min(...steps), 'never back').toBeGreaterThanOrEqual(-0.5);
+      expect(Math.max(...steps), 'no jump').toBeLessThan(15);
+    };
+    // The connection comes back later: the list is asked again, and the lecture is being read once more.
+    lectures[1].summary_status = 'PROCESSING';
+    let seen = watch();
+    await page.clock.setFixedTime(Date.now() + 60_000);
+    await page.evaluate(() => ['offline', 'online'].forEach((name) => window.dispatchEvent(new Event(name))));
+    const opening = await seen;
+    await expect(course.getByText(t.lectures.reading)).toBeVisible();
+    expect(opening[0]).toBe(0);
+    expect(opening.at(-1)).toBeGreaterThan(20);
+    expectSmooth(opening);
+    lectures[1].summary_status = 'READY';
+    seen = watch();
+    const closing = await seen;
+    await expect(course.getByRole('checkbox').nth(1)).toBeEnabled();
+    expect(closing.at(-1)).toBe(0);
+    expectSmooth(closing);
+  });
 
   test('above the lectures there is only room for what is there, and a note that comes does not make them jump @speed', async ({ page }) => {
     const { study } = await setupNewPlan(page, 'en');

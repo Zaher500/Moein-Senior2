@@ -258,19 +258,21 @@ function Lecture({ name, state, courseId, chosen, full, noteId, onToggle }: Lect
         }
       />
       {/* Outside the label: it is not dimmed with it. */}
-      {why !== 'ready' && (
-        <Fold open={state !== 'ready'}>
-          <p className="-mt-2 ps-[2.875rem] pe-4 pb-2 text-body-md text-on-surface-variant sm:ps-[3.375rem]">
+      {/* Close to its lecture: the box itself moves up (-mt), because it cuts off whatever stands above it. Closed, it does
+          not move, and the lecture below stays where it is. */}
+      <Fold open={state !== 'ready'} className={cn('supports-[interpolate-size:allow-keywords]:transition-[height,visibility,margin]', state !== 'ready' && '-mt-4.5')}>
+        {why !== 'ready' && (
+          <p className="ps-[2.875rem] pe-4 py-2.5 text-body-md text-on-surface-variant sm:ps-[3.375rem]">
             <span id={whyId}>{t(`newPlan.lectures.${why}`)}</span>{' '}
             {why === 'failed' && (
-              // 44 px high for a finger, in a line of text of the usual height (-my).
-              <Link to={`/courses/${courseId}`} className="-my-2.5 inline-flex min-h-11 items-center rounded-sm text-primary underline decoration-outline underline-offset-4 hover:decoration-current">
+              // 44 px high for a finger, in a line of text of the usual height (-my). The space around the text (py) is for it.
+              <Link to={`/courses/${courseId}`} className="-my-2.5 inline-flex min-h-11 items-center rounded-sm text-primary underline decoration-outline underline-offset-4 hover:decoration-current focus-visible:-outline-offset-2">
                 {t('newPlan.lectures.toCourse')}
               </Link>
             )}
           </p>
-        </Fold>
-      )}
+        )}
+      </Fold>
     </li>
   );
 }
