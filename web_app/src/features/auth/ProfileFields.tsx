@@ -21,6 +21,8 @@ interface ProfileInputProps {
   error?: ErrorText;
   onChange: (value: string) => void;
   hint?: string;
+  /** "off" for someone else's data: the browser would offer one's own. */
+  autoComplete?: string;
   readOnly?: boolean;
   /** A dialog puts the focus here. */
   autofocus?: boolean;

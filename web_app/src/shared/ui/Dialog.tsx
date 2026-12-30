@@ -17,6 +17,8 @@ interface DialogProps {
   onClose: () => void;
   /** A request is running: the dialog cannot be closed until it ends. */
   busy?: boolean;
+  /** `onClose` only asks: the window stays until its owner takes it away (what is in it cannot be seen again). */
+  asksFirst?: boolean;
   /** role="alertdialog": a confirmation that interrupts the user (e.g. delete). */
   alert?: boolean;
   /** Id of the element that describes the dialog (aria-describedby). */
@@ -40,12 +42,12 @@ interface DialogProps {
  * Motion: it fades and rises in (CSS, dialog[open]); on close a fading copy plays the exit, so
  * closing, focus return and the next click never wait.
  */
-export function Dialog({ title, onClose, busy = false, alert = false, describedBy, wide, sheet: alwaysSheet = false, children }: DialogProps) {
+export function Dialog({ title, onClose, busy = false, asksFirst = false, alert = false, describedBy, wide, sheet: alwaysSheet = false, children }: DialogProps) {
   const { t } = useTranslation();
   const sheet = usePhone() || alwaysSheet;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const isBusy = useEffectEvent(() => busy);
+  const staysOpen = useEffectEvent(() => busy || asksFirst);
   const exit = useEffectEvent(() => (sheet ? [{ transform: 'none' }, { transform: 'translateY(100%)' }] : undefined));
 
   const requestClose = useEffectEvent(() => {
@@ -70,8 +72,8 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
     const onNativeClose = () => {
       // The browser sends "close" later. Open again by then: an old event (StrictMode's extra run in development).
       if (dialog.open || !dialog.isConnected) return;
-      if (isBusy()) dialog.showModal();
-      else requestClose();
+      if (staysOpen()) dialog.showModal();
+      requestClose();
     };
     dialog.addEventListener('close', onNativeClose);
     return () => {

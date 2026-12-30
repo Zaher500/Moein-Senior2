@@ -1,10 +1,12 @@
+import type { ReactElement } from 'react';
 import type { IconName } from '../../shared/ui/Icon';
 import type { TitleKey } from '../routeMeta';
 
 export interface NavItem {
   to: string;
   titleKey: TitleKey;
-  icon: IconName;
+  /** The admin panel brings its own pictures: these are in the first download. */
+  icon: IconName | ReactElement;
 }
 
 /** Student navigation, in sidebar order. The router builds its shell routes from this list. */

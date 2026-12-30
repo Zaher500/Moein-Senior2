@@ -84,7 +84,7 @@ JWT: HS256, **24 h expiry, no refresh endpoint** (re-login). Payload: `sub` (use
 
 ### Admin (role-based)
 Roles: STUDENT, ADMIN, MAIN_ADMIN. A new admin gets a temporary password and `must_change_password=true` — UI must force the change screen first.
-Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_COURSES, CREATE_COURSES, EDIT_COURSES, DELETE_COURSES`. **No service uses them yet** — there are no admin endpoints for students/courses; only admin management below.
+Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_COURSES, CREATE_COURSES, EDIT_COURSES, DELETE_COURSES`. The three student codes guard the endpoints below (`DELETE_STUDENTS` only deactivates and reactivates). `/api/me/` does not send an admin's permissions.
 
 - **POST `/api/admin/change-password/`** (ADMIN/MAIN_ADMIN) `{current_password,new_password,confirm_password}` → 200; 400 `{"error"}` or `{"errors":[django password rules]}`. Bumps token_version → **old token stops working; log in again**.
 - MAIN_ADMIN only (403 `{"detail":"Main Admin access required" | "Password change required"}`):
@@ -92,7 +92,11 @@ Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_
   - **GET `/api/admin/list/`** → `{"admins":[{user_id,username,email,phone,role,is_active,must_change_password,permissions,created_at}]}`.
   - **PATCH `/api/admin/<admin_id>/permissions/`** `{permissions:[codes]}` (replaces all) → 200.
   - **PATCH `/api/admin/<admin_id>/edit/`** `{username?,email?}` only → 200 (username change revokes that admin's tokens).
-  - **PATCH `/api/admin/<admin_id>/deactivate/`** → 200 (no re-activate endpoint).
+  - **PATCH `/api/admin/<admin_id>/deactivate/`** and **`/reactivate/`** → 200. There is no way to delete an admin or to give a new temporary password.
+- Students (ADMIN with the permission, or MAIN_ADMIN; otherwise 403, which is saved in the audit log, so never repeat it):
+  - **GET `/api/admin/students/?page=&search=`** (`VIEW_STUDENTS`) → `{count,next,previous,results:[…]}`, 20 per page. Use `page` and `count` only. A page that does not exist → 404.
+  - **GET `/api/admin/students/<student_id>/`** (`VIEW_STUDENTS`), **PATCH** the same address (`EDIT_STUDENTS`) `{username?,email?,phone?}`; an inactive student → 409.
+  - **PATCH `/api/admin/students/<student_id>/deactivate/`** and **`/reactivate/`** (`DELETE_STUDENTS`).
 
 Misc (public, mostly internal/debug): `GET /api/check-student/<student_id>/`, `GET /api/check-user/<user_id>/` → `{exists,user_id,student_id,username,is_active}` / 404; `GET /api/decode-token/` (debug, unverified decode). Internal only: `/api/internal/token/validate/`, `/api/internal/admin/authorize/`.
 
@@ -324,7 +328,8 @@ Rules the UI depends on:
 - Quiz: generate → poll status → start/resume → autosave answers → submit → results; progress & review-topics charts; exam generator.
 - Audio (STT): upload → transcript → summary (job ids kept client-side).
 - Study plan: generate (course/lecture picker) → job polling → day view → mark tasks → replan → delete.
-- Main admin: admins list/create/edit/permissions/deactivate.
+- Main admin: admins list/create/edit/permissions/deactivate/reactivate.
+- Admins: students list/search/detail/edit/deactivate/reactivate.
 
 ## 12. Known backend issues relevant to the frontend (not fixed)
 

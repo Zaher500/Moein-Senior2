@@ -29,7 +29,7 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
     const next = `${location.pathname}${location.search}`;
     // After a manual logout, after deleting the account, or from "/", a return path adds nothing.
     const reason = getLastEndReason();
-    const to = reason === 'manual' || reason === 'deleted' || next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+    const to = reason === 'manual' || reason === 'deleted' || reason === 'passwordChanged' || next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
     return <Navigate to={to} replace />;
   }
   if (me.isPending) return <FullPageLoader />;
@@ -50,9 +50,9 @@ export function RequireGuest({ children }: { children?: ReactNode }) {
   return children ?? <Outlet />;
 }
 
-/** Inside <RequireAuth>: only these roles; others go home. */
-export function RequireRole({ roles, children }: { roles: readonly Role[]; children: ReactNode }) {
+/** Inside <RequireAuth>: only these roles; others go home, or to `to`. */
+export function RequireRole({ roles, to = '/', children }: { roles: readonly Role[]; to?: string; children: ReactNode }) {
   const { user } = useCurrentUser();
-  if (!roles.includes(user.role)) return <Navigate to="/" replace />;
+  if (!roles.includes(user.role)) return <Navigate to={to} replace />;
   return children;
 }

@@ -9,7 +9,7 @@
     "name": "App JS (entry + lazy pages, without the markdown and pdf.js chunks; it adds all pages, so it grows with every feature)",
     "path": ["dist/assets/*.js", "!dist/assets/Markdown-*.js", "!dist/assets/pdfDocument-*.js"],
     "gzip": true,
-    "limit": "350 kB"
+    "limit": "385 kB"
   },
   {
     "name": "Courses chunk (My courses, course page, lecture page)",
@@ -70,6 +70,18 @@
     "path": "dist/assets/homeChunk-*.js",
     "gzip": true,
     "limit": "4.7 kB"
+  },
+  {
+    "name": "Admin chunk (the panel's frame, students, my account, first login; measured 10.0 kB, +10%)",
+    "path": "dist/assets/adminChunk-*.js",
+    "gzip": true,
+    "limit": "11 kB"
+  },
+  {
+    "name": "Main admin chunk (admins; measured 2.9 kB, +10%)",
+    "path": "dist/assets/mainAdminChunk-*.js",
+    "gzip": true,
+    "limit": "3.2 kB"
   },
   {
     "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary, recording summary and assistant answers)",

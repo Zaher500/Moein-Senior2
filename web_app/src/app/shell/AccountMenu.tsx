@@ -6,16 +6,17 @@ import { logOut } from '../../features/auth/logOut';
 import { cn } from '../../shared/lib/cn';
 import { useDismiss } from '../../shared/lib/useDismiss';
 import { Icon } from '../../shared/ui/Icon';
+import { SETTINGS_NAV, type NavItem } from './navItems';
 
 const itemClass =
   'flex w-full items-center gap-3 rounded-sm px-3 py-2 text-start text-label-lg text-on-surface hover:bg-surface-container-low';
 
 /**
- * Avatar button that discloses a small panel: who is signed in, Settings and Log out.
+ * Avatar button that discloses a small panel: who is signed in, Settings (`account`) and Log out.
  * A disclosure (not an ARIA menu): plain links and buttons, Tab moves through them,
  * Escape or a click outside closes it and returns focus to the button.
  */
-export function AccountMenu() {
+export function AccountMenu({ account = SETTINGS_NAV }: { account?: NavItem }) {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
@@ -71,9 +72,9 @@ export function AccountMenu() {
             </span>
           </p>
           <div className="border-t border-outline-variant" />
-          <Link to="/settings" onClick={() => setOpen(false)} className={itemClass}>
-            <Icon name="settings" />
-            {t('nav.settings')}
+          <Link to={account.to} onClick={() => setOpen(false)} className={itemClass}>
+            {typeof account.icon === 'string' ? <Icon name={account.icon} /> : account.icon}
+            {t(account.titleKey)}
           </Link>
           <button type="button" onClick={() => void logOut()} className={itemClass}>
             <Icon name="logout" />

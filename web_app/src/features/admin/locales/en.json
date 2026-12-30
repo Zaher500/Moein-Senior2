@@ -1,0 +1,92 @@
+{
+  "adminPanel": {
+    "toLight": "Light theme",
+    "toDark": "Dark theme",
+    "denied": "You don't have permission for this.",
+    "inactiveNow": "This account is deactivated. Reactivate it first, then edit it.",
+    "taken": "This username or email is already used.",
+    "saved": "Changes saved.",
+    "state": "Status",
+    "active": "Active",
+    "inactive": "Inactive",
+    "deactivate": "Deactivate account",
+    "reactivate": "Reactivate account",
+    "deactivateTitle": "Deactivate “{{name}}”?",
+    "deactivated": "“{{name}}” is deactivated.",
+    "reactivated": "“{{name}}” is active again.",
+    "studentDeactivate": "The student is logged out and can't log in until you reactivate the account. None of their data is deleted.",
+    "adminDeactivate": "The admin is logged out and can't log in until you reactivate the account.",
+    "pages": "Pages of the list",
+    "page": "Page {{page}} of {{pages}}",
+    "previous": "Previous",
+    "next": "Next",
+    "password": {
+      "first": "Your password is temporary. Choose a new one to continue.",
+      "temporary": "Current (temporary) password",
+      "hint": "At least 8 characters, not only numbers, and not like your username.",
+      "again": "After you change it, you log in again on all your devices.",
+      "wrongTemporary": "Incorrect temporary password.",
+      "same": "Choose a password that is different from the current one.",
+      "short": "This password is too short. Use at least 8 characters.",
+      "common": "This password is common and easy to guess.",
+      "numeric": "Don't use only numbers. Add some letters.",
+      "likeName": "This password is too much like your username.",
+      "likeEmail": "This password is too much like your email.",
+      "other": "This password is weak. Choose another one."
+    },
+    "students": {
+      "search": "Search by name or email",
+      "clear": "Clear search",
+      "count": "Students: {{number}}",
+      "found": "Results: {{number}}",
+      "none": "No students yet.",
+      "noneFound": "No student matches “{{search}}”.",
+      "joined": "Joined {{date}}"
+    },
+    "student": {
+      "back": "Back to students",
+      "notFound": "We couldn't find this student.",
+      "edit": "Edit student",
+      "noPhone": "None",
+      "joined": "Joined",
+      "activeNote": "Deactivating the account stops the student from logging in. You can reactivate it at any time.",
+      "inactiveNote": "This account is deactivated. To edit it, reactivate it first."
+    },
+    "admins": {
+      "add": "Add admin",
+      "none": "No admins yet.",
+      "edit": "Edit name and email",
+      "permissions": "Change permissions",
+      "temporary": "Hasn't changed the temporary password yet",
+      "nameHint": "If you change the username, the admin is logged out and logs in with the new one.",
+      "lost": "We couldn't confirm that the admin was added. Close this window and look at the list. If they are there, their temporary password can't be shown: deactivate that account, then add them with a different username and email."
+    },
+    "permissions": {
+      "title": "Permissions",
+      "titleOf": "Permissions of “{{name}}”",
+      "none": "No permissions",
+      "comma": ", ",
+      "soon": "Coming soon",
+      "saved": "Permissions of “{{name}}” saved.",
+      "needsView": "Also add “{{view}}”: without it they can't see the list of students.",
+      "VIEW_STUDENTS": "View students",
+      "EDIT_STUDENTS": "Edit students",
+      "DELETE_STUDENTS": "Deactivate students",
+      "VIEW_COURSES": "View courses",
+      "CREATE_COURSES": "Add courses",
+      "EDIT_COURSES": "Edit courses",
+      "DELETE_COURSES": "Delete courses"
+    },
+    "temporary": {
+      "title": "Temporary password",
+      "text": "“{{name}}” is added. Send them this password. They choose their own at the first login.",
+      "once": "Copy it now. It can't be shown again after you close this window.",
+      "copy": "Copy password",
+      "copied": "Copied",
+      "copyFailed": "We couldn't copy it. The password is selected, so copy it yourself.",
+      "sure": "Did you save the password? If you close this window, you won't see it again.",
+      "back": "Go back",
+      "close": "I saved it, close"
+    }
+  }
+}

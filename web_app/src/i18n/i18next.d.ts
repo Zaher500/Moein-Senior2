@@ -1,6 +1,6 @@
 import 'i18next';
 import type { defaultNS, resources } from './index';
-// Type-only: these strings are typed here but bundled with their own chunk (the assistant, the quiz pages, progress, study plans, settings, the bell, recordings, the home page, the
+// Type-only: these strings are typed here but bundled with their own chunk (the assistant, the quiz pages, progress, study plans, settings, the bell, recordings, the home page, the admin panel, the
 // dev-only styleguide).
 import type assistantAr from '../features/assistant/locales/ar.json';
 import type quizzesAr from '../features/quizzes/locales/ar.json';
@@ -12,12 +12,13 @@ import type settingsAr from '../features/settings/locales/ar.json';
 import type notificationsAr from '../features/notifications/locales/ar.json';
 import type recordingsAr from '../features/recordings/locales/ar.json';
 import type homeAr from '../features/home/locales/ar.json';
+import type adminAr from '../features/admin/locales/ar.json';
 import type devAr from '../features/dev/locales/ar.json';
 
 // Type-checks translation keys: t('missing.key') is a compile error.
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: typeof defaultNS;
-    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof newPlanAr & typeof settingsAr & typeof notificationsAr & typeof recordingsAr & typeof homeAr & typeof devAr };
+    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof newPlanAr & typeof settingsAr & typeof notificationsAr & typeof recordingsAr & typeof homeAr & typeof adminAr & typeof devAr };
   }
 }

@@ -359,19 +359,19 @@ describe('login', () => {
 
   it('goes to ?next after login', async () => {
     const user = userEvent.setup();
-    const { router } = await renderApp('/login?next=%2Fadmin%3Ftab%3Dusers');
+    const { router } = await renderApp('/login?next=%2Fadmin%2Fstudents%3Fq%3Dsara');
     await logIn(user, ADMIN_LOGIN.username, ADMIN_LOGIN.password);
-    await screen.findByRole('heading', { name: t('admin.title') });
-    expect(router.state.location.pathname).toBe('/admin');
-    expect(router.state.location.search).toBe('?tab=users');
+    await screen.findByRole('heading', { name: t('admin.students') });
+    expect(router.state.location.pathname).toBe('/admin/students');
+    expect(router.state.location.search).toBe('?q=sara');
   });
 
-  it('an admin lands on the admin placeholder', async () => {
+  it('an admin lands on the students of the admin panel', async () => {
     const user = userEvent.setup();
     const { router } = await renderApp('/login');
     await logIn(user, ADMIN_LOGIN.username, ADMIN_LOGIN.password);
-    expect(await screen.findByRole('heading', { name: t('admin.title') })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/admin');
+    expect(await screen.findByRole('heading', { name: t('admin.students') })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/students');
   });
 
   it('a student lands home', async () => {

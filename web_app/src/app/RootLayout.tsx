@@ -42,6 +42,8 @@ function useFocusHeadingOnNavigation() {
   useEffect(() => {
     if (previous.current === page) return;
     previous.current = page;
+    // The first address of the visit only led on to this one (/admin): nobody has pressed anything, so no focus ring.
+    if (navigator.userActivation?.hasBeenActive === false) return;
     const heading = document.querySelector<HTMLElement>('h1');
     if (!heading) return;
     heading.tabIndex = -1;

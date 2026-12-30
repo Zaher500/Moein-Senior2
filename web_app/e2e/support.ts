@@ -95,6 +95,9 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('GET /api/quiz/mine/', (route) => json(route, 200, { success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } }));
   handlers.set('GET /api/quiz/attempts/in-progress/', (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
+  // The first page of the admin panel (adminSupport.ts has a whole service).
+  handlers.set('GET /api/admin/students/', (route) => json(route, 200, { count: 0, next: null, previous: null, results: [] }));
+
   // The home page asks for these too.
   handlers.set('GET /api/quiz/progress/', (route) => json(route, 200, { success: true, message: 'ok', data: { overview: { total_attempts: 0, unique_quizzes_completed: 0, average_score: 0 }, score_trend: [], lecture_performance: [], difficulty_progression: [] } }));
   handlers.set('GET /api/study-plans/', (route) => json(route, 200, { count: 0, plans: [] }));

@@ -94,7 +94,8 @@ web_app/
 │  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ recordings/      audio recordings: uploading, the list, one recording's text and summary
-│  │  ├─ settings/  home/  admin/
+│  │  ├─ settings/  home/
+│  │  ├─ admin/           the admin panel: students, admins, the admin's own account, the first password
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
 │  │  ├─ api/             request(), ApiError, error messages, QueryClient, query keys
@@ -258,8 +259,8 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 
   | Budget | Measured (card 6, Settings and the bell) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 159.3 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6) | 346.1 kB | 350 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 159.7 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6 and of card 7) | 359.5 kB | 385 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
   | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
@@ -273,6 +274,8 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
   | Recordings chunk (`recordingsChunk-*.js`) | 9.2 kB | 10.2 kB |
   | Home chunk (`homeChunk-*.js`) | 4.2 kB | 4.7 kB |
+  | Admin chunk (`adminChunk-*.js`; admins only) | 10.2 kB | 11 kB |
+  | Main admin chunk (`mainAdminChunk-*.js`; the main admin only) | 2.9 kB | 3.2 kB |
   | CSS | 18.1 kB | 20 kB |
 
   `scripts/page-size.mjs` adds up what a page needs before it can be shown (the entry file and its preloaded files). The limits are what it was in December 2026, and 3% more:
@@ -306,7 +309,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 - **Duplicate username/email** come back as DRF field errors (`{"username": ["user with this username already exists."]}`, confirmed live). They're matched by field + "already exists".
 - **Language switch.** On the auth pages and in Settings only, not in the shell header.
 - **Notifications bell.** See [Notifications](#notifications-card-6).
-- **Admins.** They land on a placeholder page; the admin console (including the forced password change) is a later card.
+- **Admins.** See [Admin panel](#admin-panel-card-7).
 - **Code splitting.**
   - The main chunk holds React, the router, Query, i18n, the session and the guards.
   - Auth pages, the student shell, Settings, admin and 404 are separate lazy chunks.
@@ -524,3 +527,13 @@ A plan spreads the topics of the chosen lectures over the days until each exam. 
 - **A new student** (the server says there are no courses) sees one card, "Add your first course". Never after an error.
 - **What loads first.** On the first load, the quizzes and the progress line are asked for after the tasks and courses, and after one second at the latest: they are further down, and like this the first text comes sooner (Lighthouse 88 → 92, medians of 9 runs). After a click inside the app everything is asked for at once.
 - The newest courses, not the newest lectures: those would need one request per course.
+
+## Admin panel (card 7)
+
+- **Students never download it.** The guards are in the main chunk and load the panel only once the role is known (`features/admin/adminRoute.tsx`); a route `lazy` would load it for everyone. The page of the admins is one more chunk, for the main admin only.
+- **First login.** While `must_change_password` is true, every /admin address leads to `/admin/password`. After the change the old token is dead, so the login page follows and says so.
+- **Permissions** (`permissions.ts`). `/api/me/` does not say what an admin may do, so everything is shown until the server says no.
+- **A 403 is never asked again**: the backend saves each one as a failed action. What was refused is hidden for the rest of that login, also after a reload and in other tabs (`moein.admin.refused` in `localStorage`; it names the login by user id and expiry, never by the token). Logging out or in forgets it. An ADMIN never calls the main admin's requests.
+- **The temporary password** is shown once and lives only in that dialog's state, never in the query cache, the storage or a log. Escape, Back and a press outside ask first (`asksFirst` in `Dialog`). It cannot be shown or made again: if it is lost, deactivate the admin and add another one with a different name and email.
+- **DELETE_STUDENTS only deactivates**, so the texts never say "delete". A deactivated student cannot be edited (409): reactivate first.
+- The four course permissions are marked "Coming soon", but they are really saved.

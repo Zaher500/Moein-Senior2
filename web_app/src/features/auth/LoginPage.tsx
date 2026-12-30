@@ -42,8 +42,8 @@ export function LoginPage() {
       return data;
     },
     onSuccess: (data) => {
-      // Seed /api/me/ so the app does not show a loader right after login.
-      queryClient.setQueryData(queryKeys.auth.me(data.user.user_id), { user: data.user, student: data.student });
+      // Seed /api/me/ so the app does not show a loader right after login. Not for admins: only /api/me/ may say what they are allowed to do.
+      if (data.student) queryClient.setQueryData(queryKeys.auth.me(data.user.user_id), { user: data.user, student: data.student });
       navigate(safeRedirect(params.get('next')), { replace: true });
     },
     onError: (error) => {
@@ -74,7 +74,8 @@ export function LoginPage() {
     mutation.mutate({ username: username.trim(), password });
   };
 
-  const deleted = getLastEndReason() === 'deleted';
+  const ended = getLastEndReason();
+  const deleted = ended === 'deleted';
   const showFormError = mutation.isError && Object.keys(errors).length === 0;
 
   return (
@@ -87,6 +88,7 @@ export function LoginPage() {
 
       {state?.verified && !mutation.isError && <Banner tone="success">{t('auth.login.verified')}</Banner>}
       {deleted && !mutation.isError && <Banner tone="success">{t('auth.login.deleted')}</Banner>}
+      {ended === 'passwordChanged' && !mutation.isError && <Banner tone="success">{t('auth.login.passwordChanged')}</Banner>}
       {showFormError && (
         <Banner tone="error">{errorText(describeError(mutation.error, { 401: 'errors.invalidCredentials' }))}</Banner>
       )}

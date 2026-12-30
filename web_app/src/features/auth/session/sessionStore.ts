@@ -3,7 +3,8 @@ import { decodeToken, isExpired, type TokenClaims } from './jwt';
 
 // The login session: one JWT in localStorage (24 h, no refresh endpoint, no logout endpoint).
 // Ends on: expiry (timer + re-check on focus/visibility, since timers drift while a laptop
-// sleeps), a 401 on an authenticated request, manual logout, logout in another tab, or a deleted account.
+// sleeps), a 401 on an authenticated request, manual logout, logout in another tab, a deleted account, or a new
+// password of an admin (the server then ends every session of theirs).
 
 export const SESSION_KEY = 'moein.session';
 
@@ -12,7 +13,7 @@ export interface Session {
   claims: TokenClaims;
 }
 
-export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab' | 'deleted';
+export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab' | 'deleted' | 'passwordChanged';
 
 let session: Session | null = null;
 let lastEndReason: EndReason | null = null;

@@ -14,6 +14,10 @@ export type TitleKey =
   | 'auth.signup.title'
   | 'auth.verify.title'
   | 'admin.title'
+  | 'admin.password'
+  | 'admin.students'
+  | 'admin.admins'
+  | 'admin.account'
   | 'notFound.title';
 
 /** Put on a route object as `handle`. */
