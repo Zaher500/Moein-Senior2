@@ -2,10 +2,12 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { getStudent, listAdmins, listStudents, type Student } from './api';
 import { useCan } from './permissions';
 
-const keys = {
+export const keys = {
   students: ['admin', 'students'] as const,
   list: (page: number, search: string) => ['admin', 'students', 'list', page, search] as const,
   one: (id: string) => ['admin', 'students', 'one', id] as const,
+  /** For the logs. Under `students`: asked for again after a change. */
+  name: (id: string) => ['admin', 'students', 'name', id] as const,
   admins: ['admin', 'admins'] as const,
 };
 

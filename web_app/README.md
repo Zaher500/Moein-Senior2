@@ -260,7 +260,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | Budget | Measured (card 6, Settings and the bell) | Limit |
   |---|---:|---:|
   | Entry chunk (`index-*.js`, loads on every page) | 159.7 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6 and of card 7) | 359.5 kB | 385 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6 and of card 7) | 367.3 kB | 385 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
   | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
@@ -274,8 +274,8 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
   | Recordings chunk (`recordingsChunk-*.js`) | 9.2 kB | 10.2 kB |
   | Home chunk (`homeChunk-*.js`) | 4.2 kB | 4.7 kB |
-  | Admin chunk (`adminChunk-*.js`; admins only) | 10.2 kB | 11 kB |
-  | Main admin chunk (`mainAdminChunk-*.js`; the main admin only) | 2.9 kB | 3.2 kB |
+  | Admin chunk (`adminChunk-*.js`; admins only) | 11.0 kB | 12.1 kB |
+  | Main admin chunk (`mainAdminChunk-*.js`; the main admin only: admins, logs) | 9.8 kB | 10.8 kB |
   | CSS | 18.1 kB | 20 kB |
 
   `scripts/page-size.mjs` adds up what a page needs before it can be shown (the entry file and its preloaded files). The limits are what it was in December 2026, and 3% more:
@@ -537,3 +537,9 @@ A plan spreads the topics of the chosen lectures over the days until each exam. 
 - **The temporary password** is shown once and lives only in that dialog's state, never in the query cache, the storage or a log. Escape, Back and a press outside ask first (`asksFirst` in `Dialog`). It cannot be shown or made again: if it is lost, deactivate the admin and add another one with a different name and email.
 - **DELETE_STUDENTS only deactivates**, so the texts never say "delete". A deactivated student cannot be edited (409): reactivate first.
 - The four course permissions are marked "Coming soon", but they are really saved.
+- **Courses are switched on in one place**, `features/admin/courses.ts`: put the page in `COURSES_PAGE`. It replaces "coming soon", and the permissions lose that mark.
+- **Logs** (`LogsPage.tsx`; main admin only, code and texts in the main admin's chunk). Three tabs; the tab, its filters and its page are in the address.
+  - *Admin actions*: one sentence per entry, with the old and the new values in our names. The backend does not name the target of a refused action, so the sentence says "a student", with a link.
+  - *Student uploads*: the answer has only student ids. `useStudentNames` asks for each different student once, at most 4 at a time, and keeps the names. A 404 means a deleted account.
+  - *Failed codes*: the last 50, from the Notification service. When only that is down, only this tab says so.
+  - `reason` and `failure_reason` are written for developers: `reasons.ts` maps the known ones to our texts, and everything else gets one general text. Never show them, a status code or an id.

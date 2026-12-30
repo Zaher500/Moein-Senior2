@@ -2,15 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { formatLongDate } from '../../i18n/formatDate';
-import { isApiError } from '../../shared/api/errors';
 import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { usePlace } from '../../shared/lib/usePlace';
-import { Button } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import { NameText } from '../../shared/ui/NameText';
 import { Spinner } from '../../shared/ui/Spinner';
-import { PAGE_SIZE, type Student } from './api';
+import type { Student } from './api';
+import { pageIn, Pages, useFirstPageIfGone } from './Pages';
 import { ActiveChip, CARD_CLASS, Loaded, PAGE_CLASS } from './parts';
 import { useCan } from './permissions';
 import { useStudents } from './queries';
@@ -23,23 +22,12 @@ export function StudentsPage() {
   const can = useCan()('VIEW_STUDENTS');
   const [params, setParams] = useSearchParams();
   const search = params.get('q') ?? '';
-  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
+  const page = pageIn(params);
   const query = useStudents(page, search);
+  useFirstPageIfGone(page, query.error);
   const { data } = query;
   usePlace(!!data);
   const enter = useContentEnter(!!data);
-  const pages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE_SIZE));
-
-  // A page that is no longer there (404 "Invalid page"): the first one.
-  const gone = page > 1 && isApiError(query.error) && query.error.status === 404;
-  useEffect(() => {
-    if (gone) setParams(search ? { q: search } : {}, { replace: true });
-  }, [gone, search, setParams]);
-
-  const goTo = (next: number) => {
-    setParams({ ...(search && { q: search }), ...(next > 1 && { page: String(next) }) });
-    window.scrollTo({ top: 0 });
-  };
 
   return (
     <div className={PAGE_CLASS}>
@@ -55,21 +43,7 @@ export function StudentsPage() {
             ))}
           </ul>
         )}
-        {pages > 1 && (
-          <nav aria-label={t('adminPanel.pages')} className="flex items-center justify-center gap-3">
-            <Button variant="secondary" disabled={page <= 1} onClick={() => goTo(page - 1)} className="min-h-11">
-              <Icon name="chevronLeft" />
-              {t('adminPanel.previous')}
-            </Button>
-            <span aria-live="polite" className="text-body-md text-on-surface">
-              {t('adminPanel.page', { page, pages })}
-            </span>
-            <Button variant="secondary" disabled={page >= pages} onClick={() => goTo(page + 1)} className="min-h-11">
-              {t('adminPanel.next')}
-              <Icon name="chevronRight" />
-            </Button>
-          </nav>
-        )}
+        <Pages count={data?.count} page={page} />
       </Loaded>
     </div>
   );

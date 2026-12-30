@@ -149,6 +149,8 @@
     "password": "Change password",
     "students": "Students",
     "admins": "Admins",
+    "courses": "Courses",
+    "logs": "Logs",
     "account": "My account"
   },
   "nav": {

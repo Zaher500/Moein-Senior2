@@ -22,6 +22,39 @@ export interface ServerStudent {
   is_active: boolean;
   created_at: string;
 }
+export interface ServerAction {
+  id: number;
+  action: string;
+  status: string;
+  actor_id: string;
+  actor_username: string;
+  actor_role: string;
+  target_type: string;
+  target_id: string | null;
+  target_username: string | null;
+  changes: Record<string, { before: unknown; after: unknown }>;
+  reason: string;
+  created_at: string;
+}
+export interface ServerUpload {
+  id: number;
+  user_id: string;
+  student_id: string;
+  service: string;
+  files: { name: string; size: number; content_type: string }[];
+  status: string;
+  status_code: number;
+  reason: string;
+  created_at: string;
+}
+export interface ServerFailedCode {
+  id: number;
+  email: string;
+  purpose: string;
+  retry_count: number;
+  failure_reason: string;
+  failed_at: string;
+}
 export interface AdminReply {
   status: number;
   body: unknown;
@@ -32,6 +65,7 @@ export const CODES = ['VIEW_STUDENTS', 'EDIT_STUDENTS', 'DELETE_STUDENTS', 'VIEW
 export const adminId = (n: number) => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const studentId = (n: number) => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const TEMPORARY = 'kq7TzX-3fVb_9LmWc2RdYh5NsPa8Ue1G';
+const ACTIONS = ['CREATE_ADMIN', 'LIST_ADMINS', 'EDIT_ADMIN', 'UPDATE_ADMIN_PERMISSIONS', 'DEACTIVATE_ADMIN', 'REACTIVATE_ADMIN', 'LIST_STUDENTS', 'VIEW_STUDENT_DETAILS', 'EDIT_STUDENT', 'DEACTIVATE_STUDENT', 'REACTIVATE_STUDENT'];
 const COMMON = ['password', 'password1', 'password123', 'qwerty123', 'iloveyou', '12345678'];
 
 export const makeAdmin = (n: number, more: Partial<ServerAdmin> = {}): ServerAdmin => ({
@@ -64,6 +98,12 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
     password,
     admins: [] as ServerAdmin[],
     students: [] as ServerStudent[],
+    /** Newest first, as the service sends them. */
+    actions: [] as ServerAction[],
+    uploads: [] as ServerUpload[],
+    codes: [] as ServerFailedCode[],
+    /** Only the Notification service (the failed codes) is down. */
+    codesDown: false,
     /** Every session of `me` is over. */
     ended: false,
     down: false,
@@ -151,6 +191,22 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
     return ok({ ...student });
   }
 
+  /** One page of a log, with the filters of audit_views.py and student_upload_audit_views.py. */
+  function forLog(url: URL, all: object[], filters: Record<string, readonly string[] | null>): AdminReply {
+    if (server.me.role !== 'MAIN_ADMIN') return no('Main Admin access required');
+    let found = all as Array<Record<string, unknown>>;
+    for (const [name, known] of Object.entries(filters)) {
+      const value = url.searchParams.get(name);
+      if (!value) continue;
+      if (known && !known.includes(value)) return bad({ error: `Invalid ${name} filter` });
+      found = found.filter((one) => one[name] === value);
+    }
+    const page = Number(url.searchParams.get('page') ?? 1);
+    if (page > Math.max(1, Math.ceil(found.length / 20))) return ok({ detail: 'Invalid page.' }, 404);
+    const at = `http://127.0.0.1:8000${url.pathname}?page=`;
+    return ok({ count: found.length, next: page * 20 < found.length ? at + (page + 1) : null, previous: page > 1 ? at + (page - 1) : null, results: found.slice((page - 1) * 20, page * 20) });
+  }
+
   function forAdmins(method: string, path: string, body: Body): AdminReply {
     if (server.me.role !== 'MAIN_ADMIN') return no('Main Admin access required');
     if (method === 'GET') return ok({ admins: server.admins.map((admin) => ({ ...admin, permissions: [...admin.permissions].sort() })) });
@@ -192,6 +248,13 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
     }
     if (path === '/api/admin/change-password/') return change(body);
     if (server.me.must_change_password) return no('Password change required');
+    if (path === '/api/notifications/failed-otps/') {
+      if (server.codesDown) return { status: 503, body: { error: 'Cannot connect to notification service' } };
+      return server.me.role === 'MAIN_ADMIN' ? ok(server.codes.slice(0, 50)) : { status: 403, body: { error: 'Main Admin access required' } };
+    }
+    const results = ['SUCCESS', 'FAILED'];
+    if (path === '/api/admin/audit-logs/') return forLog(url, server.actions, { action: ACTIONS, status: results });
+    if (path === '/api/admin/student-upload-audit-logs/') return forLog(url, server.uploads, { student_id: null, service: ['COURSE', 'CHATBOT', 'STT', 'QUIZ'], status: results });
     return path.startsWith('/api/admin/students/') ? forStudents(method, url, body) : forAdmins(method, path, body);
   }
   return server;
@@ -211,5 +274,54 @@ export function fillAdmin(server: AdminServer, count = 45) {
     const name = NAMES[i % NAMES.length];
     return makeStudent(i + 1, { username: i < NAMES.length ? name : `${name} ${Math.floor(i / NAMES.length) + 1}`, phone: i % 3 ? null : `09331234${String(i).padStart(2, '0')}`, is_active: i % 9 !== 4 });
   });
+  fillLogs(server);
   return server;
+}
+
+const HOUR = 3_600_000;
+const at = (hoursAgo: number) => new Date(Date.UTC(2026, 11, 30, 15, 20) - hoursAgo * HOUR).toISOString();
+export const makeAction = (n: number, more: Partial<ServerAction> = {}): ServerAction => ({
+  id: 1000 - n, action: 'EDIT_STUDENT', status: 'SUCCESS', actor_id: adminId(1), actor_username: 'هالة سعيد', actor_role: 'ADMIN',
+  target_type: 'STUDENT', target_id: studentId(1), target_username: 'سارة أحمد', changes: {}, reason: '', created_at: at(n * 5), ...more,
+});
+export const makeUpload = (n: number, more: Partial<ServerUpload> = {}): ServerUpload => ({
+  id: 1000 - n, user_id: `d${studentId(1).slice(1)}`, student_id: studentId(1), service: 'COURSE', files: [{ name: 'lecture.pdf', size: 204_800, content_type: 'application/pdf' }],
+  status: 'SUCCESS', status_code: 201, reason: '', created_at: at(n * 3), ...more,
+});
+export const makeFailedCode = (n: number, more: Partial<ServerFailedCode> = {}): ServerFailedCode => ({
+  id: 1000 - n, email: `person${n}@example.com`, purpose: 'REGISTRATION', retry_count: 3, failure_reason: 'SMTP_RECIPIENT_REFUSED', failed_at: at(n * 7), ...more,
+});
+
+/** Every kind of entry, over a few pages. */
+export function fillLogs(server: AdminServer) {
+  const boss = { actor_id: server.me.user_id, actor_username: server.me.username, actor_role: 'MAIN_ADMIN', target_type: 'ADMIN', target_id: adminId(2), target_username: 'sami_admin' };
+  const refused = { status: 'FAILED', actor_username: 'sami_admin', target_username: null, reason: 'Insufficient permissions' };
+  const was = (before: unknown, after: unknown) => ({ before, after });
+  const kinds: Partial<ServerAction>[] = [
+    { ...boss, action: 'UPDATE_ADMIN_PERMISSIONS', changes: { permissions: was(['VIEW_STUDENTS'], ['VIEW_COURSES', 'VIEW_STUDENTS']) } },
+    { ...refused, action: 'EDIT_STUDENT' },
+    { action: 'EDIT_STUDENT', changes: { email: was('sara.old@example.com', 'student1@example.com'), phone: was(null, '0933123400') } },
+    { action: 'DEACTIVATE_STUDENT', target_id: studentId(5), target_username: 'نور الدين علي', changes: { is_active: was(true, false) } },
+    { ...boss, action: 'CREATE_ADMIN', changes: { username: was(null, 'sami_admin'), email: was(null, 'sami@example.com'), role: was(null, 'ADMIN'), is_active: was(null, true), must_change_password: was(null, true), permissions: was(null, ['VIEW_STUDENTS']) } },
+    { ...refused, action: 'LIST_STUDENTS', target_id: null },
+    { action: 'REACTIVATE_STUDENT', target_id: studentId(2), target_username: 'omar_khaled', changes: { is_active: was(false, true) } },
+    { ...boss, action: 'EDIT_ADMIN', target_id: adminId(1), target_username: 'هالة', changes: { username: was('هالة', 'هالة سعيد') } },
+    { ...boss, action: 'DEACTIVATE_ADMIN', target_id: adminId(3), target_username: 'رنا قاسم', changes: { is_active: was(true, false) } },
+  ];
+  server.actions = Array.from({ length: 45 }, (_, n) => makeAction(n, kinds[n % kinds.length]));
+  const file = (name: string, size: number) => [{ name, size, content_type: '' }];
+  const failed = (status_code: number, reason: string) => ({ status: 'FAILED', status_code, reason });
+  const uploads: Partial<ServerUpload>[] = [
+    { files: file('المحاضرة الأولى - مقدمة في الشبكات.pdf', 2_516_582) },
+    { student_id: studentId(2), service: 'STT', files: file('Lecture 04 recording.m4a', 48_234_496) },
+    { student_id: studentId(3), service: 'QUIZ', files: file('chapter-2.docx', 734_003), ...failed(415, 'INVALID_FILE_TYPE') },
+    { student_id: studentId(4), service: 'CHATBOT', files: file('diagram.png', 91_022) },
+    { student_id: studentId(400), files: file('notes.pdf', 1_048_576) },
+    { student_id: studentId(2), files: file('كتاب المقرر كاملاً.pdf', 73_400_320), ...failed(413, 'FILE_TOO_LARGE') },
+    { student_id: studentId(6), service: 'CHATBOT', files: [], ...failed(400, 'INVALID_MULTIPART') },
+    { student_id: studentId(7), files: file('setup.pdf', 512_000), ...failed(422, 'MALICIOUS_FILE') },
+  ];
+  server.uploads = Array.from({ length: 45 }, (_, n) => makeUpload(n, uploads[n % uploads.length]));
+  const reasons = ['SMTP_RECIPIENT_REFUSED', 'EMAIL_SEND_TIMEOUT', 'SMTP_AUTHENTICATION_FAILED', 'SMTP_CONNECTION_FAILED', 'EMAIL_SEND_FAILED'];
+  server.codes = Array.from({ length: 60 }, (_, n) => makeFailedCode(n, { failure_reason: reasons[n % 5], purpose: n % 3 ? 'REGISTRATION' : 'PASSWORD_RESET' }));
 }

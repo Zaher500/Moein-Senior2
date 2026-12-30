@@ -73,7 +73,7 @@ describe('who may open what', () => {
     await heading(t('admin.students'));
     expect(screen.getByText('Admin panel')).toBeVisible();
     expect(screen.queryByText(t('app.tagline'))).toBeNull();
-    expect(within(screen.getByRole('navigation', { name: t('nav.label') })).getAllByRole('link').map((link) => link.textContent)).toEqual([t('admin.students'), t('admin.admins'), t('admin.account')]);
+    expect(within(screen.getByRole('navigation', { name: t('nav.label') })).getAllByRole('link').map((link) => link.textContent)).toEqual([t('admin.students'), t('admin.admins'), t('admin.courses'), t('admin.logs'), t('admin.account')]);
   });
 
   it('language and theme are in the header', async () => {
@@ -527,7 +527,7 @@ describe('permissions of an admin', () => {
 
     const again = await renderApp('/admin'); // the same token
     const user = userEvent.setup();
-    await heading(t('admin.account'));
+    await heading(t('admin.courses'));
     expect(screen.queryByRole('link', { name: t('admin.students') })).toBeNull();
     await act(() => again.router.navigate('/admin/students'));
     await said(t('adminPanel.denied'));

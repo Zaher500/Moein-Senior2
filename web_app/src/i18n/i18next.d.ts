@@ -13,12 +13,13 @@ import type notificationsAr from '../features/notifications/locales/ar.json';
 import type recordingsAr from '../features/recordings/locales/ar.json';
 import type homeAr from '../features/home/locales/ar.json';
 import type adminAr from '../features/admin/locales/ar.json';
+import type adminLogsAr from '../features/admin/locales/logs.ar.json';
 import type devAr from '../features/dev/locales/ar.json';
 
 // Type-checks translation keys: t('missing.key') is a compile error.
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: typeof defaultNS;
-    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof newPlanAr & typeof settingsAr & typeof notificationsAr & typeof recordingsAr & typeof homeAr & typeof adminAr & typeof devAr };
+    resources: { translation: (typeof resources)['ar']['translation'] & typeof assistantAr & typeof quizzesAr & typeof quizFormsAr & typeof progressAr & typeof plansAr & typeof newPlanAr & typeof settingsAr & typeof notificationsAr & typeof recordingsAr & typeof homeAr & typeof adminAr & typeof adminLogsAr & typeof devAr };
   }
 }

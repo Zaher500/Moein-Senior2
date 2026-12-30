@@ -50,7 +50,9 @@
       "noPhone": "None",
       "joined": "Joined",
       "activeNote": "Deactivating the account stops the student from logging in. You can reactivate it at any time.",
-      "inactiveNote": "This account is deactivated. To edit it, reactivate it first."
+      "inactiveNote": "This account is deactivated. To edit it, reactivate it first.",
+      "uploads": "Uploads",
+      "uploadsLink": "See the log"
     },
     "admins": {
       "add": "Add admin",
@@ -87,6 +89,10 @@
       "sure": "Did you save the password? If you close this window, you won't see it again.",
       "back": "Go back",
       "close": "I saved it, close"
+    },
+    "courses": {
+      "title": "Courses are coming soon",
+      "text": "You will add and edit courses on this page."
     }
   }
 }

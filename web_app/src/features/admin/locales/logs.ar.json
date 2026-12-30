@@ -1,0 +1,116 @@
+{
+  "adminLogs": {
+    "tabs": {
+      "label": "أقسام السجلات",
+      "actions": "إجراءات المسؤولين",
+      "uploads": "ملفات الطلاب",
+      "codes": "رموز لم تصل"
+    },
+    "when": "{{date}}، {{time}}",
+    "result": "النتيجة",
+    "all": "الكل",
+    "count": "عدد السجلات: {{number}}",
+    "none": "لا توجد سجلات بعد.",
+    "noneFound": "لا توجد سجلات بهذا الاختيار.",
+    "details": "التفاصيل",
+    "before": "قبل:",
+    "after": "بعد:",
+    "empty": "لا يوجد",
+    "yes": "نعم",
+    "no": "لا",
+    "openStudent": "عرض الطالب",
+    "done": "تمّ",
+    "refused": "رُفض",
+    "action": "الإجراء",
+    "tried": "{{name}} حاول {{what}}.",
+    "did": "{{name}} نفّذ إجراءً.",
+    "something": "تنفيذ إجراء",
+    "actions": {
+      "CREATE_ADMIN": "إضافة مسؤول",
+      "LIST_ADMINS": "عرض المسؤولين",
+      "EDIT_ADMIN": "تعديل بيانات مسؤول",
+      "UPDATE_ADMIN_PERMISSIONS": "تغيير صلاحيات مسؤول",
+      "DEACTIVATE_ADMIN": "تعطيل حساب مسؤول",
+      "REACTIVATE_ADMIN": "إعادة تفعيل حساب مسؤول",
+      "LIST_STUDENTS": "عرض الطلاب",
+      "VIEW_STUDENT_DETAILS": "عرض بيانات طالب",
+      "EDIT_STUDENT": "تعديل بيانات طالب",
+      "DEACTIVATE_STUDENT": "تعطيل حساب طالب",
+      "REACTIVATE_STUDENT": "إعادة تفعيل حساب طالب"
+    },
+    "sentences": {
+      "CREATE_ADMIN": "{{name}} أضاف المسؤول {{target}}.",
+      "LIST_ADMINS": "{{name}} عرض قائمة المسؤولين.",
+      "EDIT_ADMIN": "{{name}} عدّل بيانات المسؤول {{target}}.",
+      "UPDATE_ADMIN_PERMISSIONS": "{{name}} غيّر صلاحيات المسؤول {{target}}.",
+      "DEACTIVATE_ADMIN": "{{name}} عطّل حساب المسؤول {{target}}.",
+      "REACTIVATE_ADMIN": "{{name}} أعاد تفعيل حساب المسؤول {{target}}.",
+      "LIST_STUDENTS": "{{name}} عرض قائمة الطلاب.",
+      "VIEW_STUDENT_DETAILS": "{{name}} عرض بيانات الطالب {{target}}.",
+      "EDIT_STUDENT": "{{name}} عدّل بيانات الطالب {{target}}.",
+      "DEACTIVATE_STUDENT": "{{name}} عطّل حساب الطالب {{target}}.",
+      "REACTIVATE_STUDENT": "{{name}} أعاد تفعيل حساب الطالب {{target}}."
+    },
+    "fields": {
+      "username": "اسم المستخدم",
+      "email": "البريد الإلكتروني",
+      "phone": "رقم الجوال",
+      "role": "نوع الحساب",
+      "is_active": "الحالة",
+      "must_change_password": "عليه تغيير كلمة المرور",
+      "permissions": "الصلاحيات"
+    },
+    "roles": {
+      "STUDENT": "طالب",
+      "ADMIN": "مسؤول",
+      "MAIN_ADMIN": "المسؤول الرئيسي"
+    },
+    "reasons": {
+      "permission": "ليست لديه صلاحية لهذا.",
+      "main": "هذا للمسؤول الرئيسي فقط.",
+      "admins": "هذا للمسؤولين فقط.",
+      "other": "لم يُسمح بهذا الإجراء."
+    },
+    "uploads": {
+      "service": "مكان الرفع",
+      "COURSE": "المقررات",
+      "CHATBOT": "المساعد الذكي",
+      "STT": "التسجيلات",
+      "QUIZ": "الاختبارات",
+      "elsewhere": "مكان آخر",
+      "done": "رُفع",
+      "failed": "لم يُرفع",
+      "student": "الطالب:",
+      "gone": "حساب محذوف",
+      "noName": "تعذّر عرض الاسم الآن",
+      "noFile": "ملف من دون اسم",
+      "of": "ملفات {{name}}",
+      "ofOne": "ملفات طالب واحد",
+      "everyone": "عرض ملفات كل الطلاب"
+    },
+    "problems": {
+      "unsafe": "الملف غير آمن.",
+      "scan": "تعذّر التأكد من أن الملف آمن.",
+      "type": "نوع الملف غير مقبول.",
+      "size": "الملف أكبر من الحد المسموح.",
+      "empty": "الملف فارغ.",
+      "broken": "لم يصل الملف كاملاً.",
+      "other": "تعذّر رفع الملف."
+    },
+    "codes": {
+      "last": "تظهر هنا آخر 50 رسالة لم تصل، لا أكثر.",
+      "none": "لا توجد رسائل لم تصل.",
+      "noneFound": "لا توجد رسائل من هذا النوع بين آخر 50.",
+      "down": "هذه القائمة غير متاحة الآن. حاول بعد قليل.",
+      "purpose": "سبب الإرسال",
+      "REGISTRATION": "إنشاء حساب",
+      "PASSWORD_RESET": "استعادة كلمة المرور",
+      "unknown": "غير معروف",
+      "address": "العنوان غير موجود، أو لا يستقبل الرسائل.",
+      "slow": "تأخر الإرسال أكثر من اللازم.",
+      "connection": "انقطع الاتصال أثناء الإرسال.",
+      "account": "تعذّر الدخول إلى البريد الذي يرسل منه معين. راجع كلمة مروره.",
+      "other": "تعذّر إرسال الرسالة."
+    }
+  }
+}

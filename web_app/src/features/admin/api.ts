@@ -26,7 +26,7 @@ export interface Admin {
 export type PersonChanges = Partial<Record<'username' | 'email' | 'phone', string>>;
 
 /** The server writes every 403 into the admins' log as a failed action, so what it refused is not asked for again. */
-async function allowed<T>(permission: Permission | 'MAIN_ADMIN', path: string, options?: Parameters<typeof request>[1]): Promise<T> {
+export async function allowed<T>(permission: Permission | 'MAIN_ADMIN', path: string, options?: Parameters<typeof request>[1]): Promise<T> {
   try {
     return await request<T>(`/api/admin/${path}`, options);
   } catch (error) {

@@ -7,6 +7,7 @@ import { cn } from '../../shared/lib/cn';
 import { useContentEnter } from '../../shared/lib/usePageEnter';
 import { Button } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
+import { useCurrentUser } from '../auth/guards';
 import { editStudent, setStudentActive, type Student } from './api';
 import { EditPersonDialog } from './EditPersonDialog';
 import { ActiveChip, CARD_CLASS, Loaded, useSetActive } from './parts';
@@ -46,6 +47,7 @@ export function StudentPage() {
 function Details({ student }: { student: Student }) {
   const { t, i18n } = useTranslation();
   const can = useCan();
+  const { user } = useCurrentUser();
   const refresh = useRefresh();
   const [editing, setEditing] = useState(false);
   const { student_id: id, username, email, phone, is_active: active } = student;
@@ -77,6 +79,13 @@ function Details({ student }: { student: Student }) {
           <Fact name={t('adminPanel.state')}>
             <ActiveChip active={active} />
           </Fact>
+          {user.role === 'MAIN_ADMIN' && (
+            <Fact name={t('adminPanel.student.uploads')}>
+              <Link to={`/admin/logs?tab=uploads&student=${id}`} className="rounded-sm text-label-lg text-primary hover:underline">
+                {t('adminPanel.student.uploadsLink')}
+              </Link>
+            </Fact>
+          )}
         </dl>
       </section>
       {(can('DELETE_STUDENTS') || !active) && (

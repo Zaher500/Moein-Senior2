@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { TEMPORARY } from '../src/test/adminServer';
-import { adminTexts, mockAdmin, openAdmin } from './adminSupport';
+import { studentId, TEMPORARY } from '../src/test/adminServer';
+import { adminTexts, logTexts, mockAdmin, openAdmin } from './adminSupport';
 import { locales, makeToken, mockApi, prepare } from './support';
 
 const { ar } = locales;
@@ -139,7 +139,7 @@ for (const lang of ['ar', 'en'] as const) {
     const other = await context.newPage();
     mockAdmin(await mockApi(other), { role: 'ADMIN' });
     await other.goto('/admin');
-    await expect(other.getByRole('heading', { level: 1 })).toHaveText(locales[lang].admin.account);
+    await expect(other.getByRole('heading', { level: 1 })).toHaveText(locales[lang].admin.courses);
     await expect(students(other)).toHaveCount(0);
     await other.close();
     expect(service.refusals).toHaveLength(1);
@@ -152,5 +152,44 @@ for (const lang of ['ar', 'en'] as const) {
     await expect(page.locator('[data-active]').first()).toBeVisible();
     await expect(students()).toBeVisible();
     expect(service.refusals).toHaveLength(1);
+  });
+}
+
+test('logs: the tab, its choices and its page are in the address, and Back returns to them', async ({ page }) => {
+  const { service } = await openAdmin(page, '/admin/logs');
+  const logs = logTexts.ar;
+  const rows = page.locator('main li');
+  await expect(rows).toHaveCount(20);
+  await page.getByRole('tab', { name: logs.tabs.actions }).focus();
+  await page.keyboard.press('ArrowLeft'); // right to left: the next one
+  await expect(page.getByRole('tab', { name: logs.tabs.uploads })).toBeFocused();
+  await expect(page).toHaveURL(/logs\?tab=uploads$/);
+  await page.getByLabel(logs.result).selectOption('FAILED');
+  await expect(page).toHaveURL(/tab=uploads&status=FAILED$/);
+  await page.getByRole('button', { name: adminTexts.ar.next }).click();
+  await expect(page).toHaveURL(/tab=uploads&status=FAILED&page=2$/);
+  await page.getByRole('link', { name: 'لينا محمود' }).first().click();
+  await expect(page.getByRole('heading', { level: 2, name: 'لينا محمود' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=uploads&status=FAILED&page=2$/);
+  await expect(page.getByLabel(logs.result)).toHaveValue('FAILED');
+  // Each student once, also after coming back.
+  const asked = service.calls.filter((call) => call.startsWith('GET /api/admin/students/c'));
+  expect(asked.filter((call) => call.includes(studentId(7)))).toHaveLength(1);
+  await page.reload();
+  await expect(page.getByText(adminTexts.ar.page.replace('{{page}}', '2').replace('{{pages}}', '2'))).toBeVisible();
+});
+
+for (const lang of ['ar', 'en'] as const) {
+  test(`logs and courses fit on a phone of 320 px, ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openAdmin(page, '/admin/logs', { lang });
+    for (const [path, entries] of [['/admin/logs', 20], ['/admin/logs?tab=uploads', 20], ['/admin/logs?tab=codes', 50], ['/admin/courses', 0]] as const) {
+      await page.goto(path);
+      await expect(page.locator('main li')).toHaveCount(entries);
+      await page.waitForLoadState('networkidle');
+      if (path === '/admin/logs') await page.getByRole('main').getByRole('button', { name: logTexts[lang].details }).first().click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
+    }
   });
 }

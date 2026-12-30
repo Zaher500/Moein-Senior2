@@ -11,7 +11,14 @@ type Page = { [K in keyof Awaited<ReturnType<typeof adminChunk>>]: Awaited<Retur
 const page = (name: Page) => lazy(async () => ({ default: (await adminChunk())[name] as ComponentType }));
 const AdminShell = page('AdminShell');
 const FirstPassword = page('FirstPasswordPage');
-const Admins = lazy(async () => ({ default: (await import('./mainAdminChunk')).AdminsPage }));
+const mainPage = (name: 'AdminsPage' | 'LogsPage') => {
+  const Page = lazy(async () => ({ default: (await import('./mainAdminChunk'))[name] }));
+  return () => (
+    <RequireRole roles={['MAIN_ADMIN']} to="/admin">
+      <Page />
+    </RequireRole>
+  );
+};
 
 const PASSWORD_PATH = '/admin/password';
 
@@ -39,10 +46,8 @@ export const adminRoute: RouteObject = {
     route('students', 'admin.students', page('StudentsPage')),
     route('students/:studentId', 'admin.students', page('StudentPage')),
     route('account', 'admin.account', page('MyAccountPage')),
-    route('admins', 'admin.admins', () => (
-      <RequireRole roles={['MAIN_ADMIN']} to="/admin">
-        <Admins />
-      </RequireRole>
-    )),
+    route('courses', 'admin.courses', page('CoursesPage')),
+    route('admins', 'admin.admins', mainPage('AdminsPage')),
+    route('logs', 'admin.logs', mainPage('LogsPage')),
   ],
 };

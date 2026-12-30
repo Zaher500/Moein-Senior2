@@ -17,6 +17,8 @@ export type TitleKey =
   | 'admin.password'
   | 'admin.students'
   | 'admin.admins'
+  | 'admin.courses'
+  | 'admin.logs'
   | 'admin.account'
   | 'notFound.title';
 

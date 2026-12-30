@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Checkbox } from '../../shared/ui/Checkbox';
+import { COURSES_PAGE } from './courses';
 import { COURSE_PERMISSIONS, STUDENT_PERMISSIONS } from './permissions';
 
 interface PermissionFieldsProps {
@@ -27,7 +28,7 @@ export function PermissionFields({ value, onChange, disabled }: PermissionFields
               label={
                 <span className="flex flex-wrap items-center gap-x-2">
                   {t(`adminPanel.permissions.${code}`)}
-                  {(COURSE_PERMISSIONS as readonly string[]).includes(code) && <span className="rounded-sm bg-surface-container-high px-1.5 py-0.5 text-body-sm text-on-surface-variant">{t('adminPanel.permissions.soon')}</span>}
+                  {!COURSES_PAGE && (COURSE_PERMISSIONS as readonly string[]).includes(code) && <span className="rounded-sm bg-surface-container-high px-1.5 py-0.5 text-body-sm text-on-surface-variant">{t('adminPanel.permissions.soon')}</span>}
                 </span>
               }
             />

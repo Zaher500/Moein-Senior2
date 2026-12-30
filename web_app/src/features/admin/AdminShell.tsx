@@ -8,13 +8,16 @@ import { useCan } from './permissions';
 
 const STUDENTS: NavItem = { to: '/admin/students', titleKey: 'admin.students', icon: <AdminIcon name="students" /> };
 const ADMINS: NavItem = { to: '/admin/admins', titleKey: 'admin.admins', icon: <AdminIcon name="admins" /> };
+const COURSES: NavItem = { to: '/admin/courses', titleKey: 'admin.courses', icon: 'libraryBooks' };
+const LOGS: NavItem = { to: '/admin/logs', titleKey: 'admin.logs', icon: <AdminIcon name="logs" /> };
 const ACCOUNT: NavItem = { to: '/admin/account', titleKey: 'admin.account', icon: <AdminIcon name="account" /> };
 
 /** What the menu shows: nothing that the server refused. */
 function useSections() {
   const can = useCan();
   const { user } = useCurrentUser();
-  return [...(can('VIEW_STUDENTS') ? [STUDENTS] : []), ...(user.role === 'MAIN_ADMIN' ? [ADMINS] : [])];
+  const main = user.role === 'MAIN_ADMIN';
+  return [...(can('VIEW_STUDENTS') ? [STUDENTS] : []), ...(main ? [ADMINS] : []), COURSES, ...(main ? [LOGS] : [])];
 }
 
 const AdminSidebar = ({ onNavigate }: { onNavigate?: () => void }) => <SidebarContent items={useSections()} last={ACCOUNT} tagline="admin.title" onNavigate={onNavigate} />;
@@ -36,6 +39,6 @@ export function AdminShell() {
 
 /** /admin: the first page of the menu. */
 export function AdminIndex() {
-  const [first = ACCOUNT] = useSections();
+  const first = useSections()[0];
   return <Navigate to={first.to} replace />;
 }

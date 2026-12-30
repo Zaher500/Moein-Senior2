@@ -72,16 +72,16 @@
     "limit": "4.7 kB"
   },
   {
-    "name": "Admin chunk (the panel's frame, students, my account, first login; measured 10.0 kB, +10%)",
+    "name": "Admin chunk (the panel's frame, students, courses, my account, first login; measured 11.0 kB, +10%)",
     "path": "dist/assets/adminChunk-*.js",
     "gzip": true,
-    "limit": "11 kB"
+    "limit": "12.1 kB"
   },
   {
-    "name": "Main admin chunk (admins; measured 2.9 kB, +10%)",
+    "name": "Main admin chunk (admins, logs; measured 9.8 kB, +10%)",
     "path": "dist/assets/mainAdminChunk-*.js",
     "gzip": true,
-    "limit": "3.2 kB"
+    "limit": "10.8 kB"
   },
   {
     "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary, recording summary and assistant answers)",

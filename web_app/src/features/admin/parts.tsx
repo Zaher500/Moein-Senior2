@@ -50,11 +50,13 @@ interface LoadedProps {
   query: { data: unknown; error: unknown; failureCount: number; isFetching: boolean; refetch: () => unknown };
   /** False: the server said no, or would. */
   can: boolean;
+  /** Said when it does not load, in place of the general words. */
+  down?: string;
   children: ReactNode;
 }
 
 /** What a page shows until its data is there, or instead of it. */
-export function Loaded({ query, can, children }: LoadedProps) {
+export function Loaded({ query, can, down, children }: LoadedProps) {
   const { t } = useTranslation();
   const problem = useProblemText();
   if (!can) return <Banner tone="info">{t('adminPanel.denied')}</Banner>;
@@ -69,7 +71,7 @@ export function Loaded({ query, can, children }: LoadedProps) {
           </Button>
         }
       >
-        {query.error ? problem(query.error) : t('errors.serviceUnavailable')}
+        {down ?? (query.error ? problem(query.error) : t('errors.serviceUnavailable'))}
       </Banner>
     );
   return (

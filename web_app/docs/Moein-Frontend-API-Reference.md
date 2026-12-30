@@ -97,6 +97,10 @@ Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_
   - **GET `/api/admin/students/?page=&search=`** (`VIEW_STUDENTS`) → `{count,next,previous,results:[…]}`, 20 per page. Use `page` and `count` only. A page that does not exist → 404.
   - **GET `/api/admin/students/<student_id>/`** (`VIEW_STUDENTS`), **PATCH** the same address (`EDIT_STUDENTS`) `{username?,email?,phone?}`; an inactive student → 409.
   - **PATCH `/api/admin/students/<student_id>/deactivate/`** and **`/reactivate/`** (`DELETE_STUDENTS`).
+- Logs (MAIN_ADMIN only; newest first; the first two have 20 per page and answer `{count,next,previous,results}`):
+  - **GET `/api/admin/audit-logs/?page=&action=&status=`** → `{id,action,status:SUCCESS|FAILED,actor_username,actor_role,target_type:ADMIN|STUDENT,target_id,target_username,changes:{field:{before,after}},reason,created_at}`. `FAILED` = refused; then `target_username` is null and `changes` is empty. Unknown filter value → 400.
+  - **GET `/api/admin/student-upload-audit-logs/?page=&student_id=&service=COURSE|CHATBOT|STT|QUIZ&status=`** → `{id,student_id,service,files:[{name,size,content_type}],status,status_code,reason,created_at}`. No names of students; `files` can be empty.
+  - **GET `/api/notifications/failed-otps/`** (Notification service) → a plain array of the last 50: `{id,email,purpose:REGISTRATION|PASSWORD_RESET,retry_count,failure_reason,failed_at}`. No pages, no filters.
 
 Misc (public, mostly internal/debug): `GET /api/check-student/<student_id>/`, `GET /api/check-user/<user_id>/` → `{exists,user_id,student_id,username,is_active}` / 404; `GET /api/decode-token/` (debug, unverified decode). Internal only: `/api/internal/token/validate/`, `/api/internal/admin/authorize/`.
 

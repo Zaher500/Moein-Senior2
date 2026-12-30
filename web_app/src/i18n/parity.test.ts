@@ -23,7 +23,9 @@ import homeAr from '../features/home/locales/ar.json';
 import homeEn from '../features/home/locales/en.json';
 import adminAr from '../features/admin/locales/ar.json';
 import adminEn from '../features/admin/locales/en.json';
+import adminLogsAr from '../features/admin/locales/logs.ar.json';
 import devAr from '../features/dev/locales/ar.json';
+import adminLogsEn from '../features/admin/locales/logs.en.json';
 import devEn from '../features/dev/locales/en.json';
 
 function flatten(obj: object, prefix = ''): Record<string, unknown> {
@@ -37,8 +39,8 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
 }
 
 // Main strings plus the assistant's, the quiz pages', progress, study plans, settings, the bell's, recordings', the home page's and the dev-only styleguide's (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(settingsAr), ...flatten(notificationsAr), ...flatten(recordingsAr), ...flatten(homeAr), ...flatten(adminAr), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(settingsEn), ...flatten(notificationsEn), ...flatten(recordingsEn), ...flatten(homeEn), ...flatten(adminEn), ...flatten(devEn) };
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(settingsAr), ...flatten(notificationsAr), ...flatten(recordingsAr), ...flatten(homeAr), ...flatten(adminAr), ...flatten(adminLogsAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(settingsEn), ...flatten(notificationsEn), ...flatten(recordingsEn), ...flatten(homeEn), ...flatten(adminEn), ...flatten(adminLogsEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
