@@ -68,6 +68,33 @@ for (const [lost, name] of [['arrived', 'it is in the list: goes on as normal'],
   });
 }
 
+test('an Arabic file name that ends in a number: the number, then its ending, in both languages', async ({ page }) => {
+  for (const lang of ['ar', 'en'] as Lang[]) {
+    await setupRecordings(page, { lang });
+    await page.goto('/transcription');
+    for (const name of ['محاضرة 3.mp3', 'محاضرة_٣.mp3', 'محاضرة 3.10.mp3', 'شرح TCP 3.mp3']) {
+      await input(page).setInputFiles(file(name));
+      const shown = page.locator('[id$=-chosen] > bdi');
+      await expect(shown).toHaveText(name);
+      // Where each character of "3.mp3" stands: one after the other, left to right.
+      const lefts = await shown.evaluate((node, from) => {
+        const all: number[] = [];
+        const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+          for (let i = 0; i < texts.currentNode.nodeValue!.length; i++) {
+            const range = document.createRange();
+            range.setStart(texts.currentNode, i);
+            range.setEnd(texts.currentNode, i + 1);
+            all.push(range.getBoundingClientRect().left);
+          }
+        }
+        return all.slice(from);
+      }, name.search(/\p{Nd}/u));
+      expect(lefts, `${lang} ${name}`).toEqual([...lefts].sort((a, b) => a - b));
+    }
+  }
+});
+
 test('more than 100 MB is refused before it is sent', async ({ page }) => {
   const { api } = await setupRecordings(page);
   await page.goto('/transcription');

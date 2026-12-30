@@ -20,6 +20,19 @@ interface FileDropProps {
 const ICONS: Record<string, IconName> = { pdf: 'pictureAsPdf', pptx: 'slideshow', ...Object.fromEntries(['mp3', 'wav', 'm4a', 'ogg', 'opus', 'webm', 'flac'].map((ending) => [ending, 'graphicEq' as const])) };
 const iconOf = (name: string) => ICONS[/\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''] ?? 'description';
 
+// "محاضرة 3.mp3": after an Arabic word the number would change sides with the ending ("mp3.3").
+const NUMBER_AND_ENDING = /^(.*\p{Script=Arabic}[^\p{L}]*?)(\p{Nd}[\p{Nd}.,_-]*\.[^.\s]+)$/u;
+function FileName({ name }: { name: string }) {
+  const [, start, end] = NUMBER_AND_ENDING.exec(name) ?? [];
+  if (!end) return name;
+  return (
+    <>
+      {start}
+      <bdi dir="ltr">{end}</bdi>
+    </>
+  );
+}
+
 /** "340 kilobytes", "2.4 megabytes". */
 function sizeText(bytes: number, language: string) {
   const small = bytes < 1024 * 1024;
@@ -98,7 +111,9 @@ export function FileDrop({ label, hint, accept, file, onChoose, onSeveral, error
             </span>
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
               <p id={`${id}-chosen`} className="w-full text-body-md">
-                <bdi className="line-clamp-2 font-medium [overflow-wrap:anywhere] text-align-match-parent">{file.name}</bdi>{' '}
+                <bdi className="line-clamp-2 font-medium [overflow-wrap:anywhere] text-align-match-parent">
+                  <FileName name={file.name} />
+                </bdi>{' '}
                 <span className="text-body-sm text-on-surface-variant">{sizeText(file.size, i18n.language)}</span>
               </p>
               {/* For the mouse and the finger; with the keyboard it is the input itself. */}
