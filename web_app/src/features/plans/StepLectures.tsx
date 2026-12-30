@@ -107,7 +107,7 @@ function Course({ course, draft, open, full, onToggle, onChange }: CourseProps) 
           className="flex min-h-18 w-full items-center gap-3 rounded-md px-4 py-3 text-start transition-colors duration-(--motion-state) hover:bg-surface-container-low sm:px-6"
         >
           <span className="min-w-0 flex-1">
-            <bdi dir={dirOf(course.course_name)} className="block text-body-lg font-medium text-on-surface [overflow-wrap:anywhere]">{course.course_name}</bdi>
+            <bdi dir={dirOf(course.course_name)} className="block text-body-lg font-medium text-on-surface [overflow-wrap:anywhere] text-align-match-parent">{course.course_name}</bdi>
             <span className={cn('block text-body-md', chosen.length ? 'font-medium text-primary' : 'text-on-surface-variant')}>
               {chosen.length ? t('newPlan.lectures.chosen', { chosen: chosen.length, total: course.lecture_count }) : t('courses.lectureCount', { count: course.lecture_count })}
             </span>

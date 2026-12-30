@@ -89,7 +89,7 @@ export function SourceList({ sources, lectures, onOpen }: { sources: readonly So
           <Icon name="attachFile" size={16} />
           {t('assistant.sources.files')}:
           {files.map((file, i) => (
-            <bdi key={file.attachment_id} className="[overflow-wrap:anywhere]">
+            <bdi key={file.attachment_id} className="[overflow-wrap:anywhere] text-align-match-parent">
               {file.original_name}
               {i < files.length - 1 && ' ·'}
             </bdi>

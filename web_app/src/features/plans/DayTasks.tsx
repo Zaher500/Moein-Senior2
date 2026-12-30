@@ -48,10 +48,11 @@ export function DayTasks({ view: { plan, names, parts, today, onMark, late, onRe
 
 function ExamLine({ exam }: { exam: Exam }) {
   const { t } = useTranslation();
+  const text = usePlanText();
   return (
     <p className="flex items-start gap-2 border-b border-outline-variant bg-accent-container px-4 py-3 text-body-lg font-medium text-on-accent-container last:rounded-b-[calc(var(--radius-md)-1px)] last:border-b-0 sm:px-6">
       <Icon name="calendarToday" className="mt-1" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{t('studyPlans.exams.on', { course: exam.name })}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{t('studyPlans.exams.on', { course: text.courses([exam]) })}</span>
     </p>
   );
 }

@@ -372,7 +372,7 @@ describe('the page of a plan', () => {
     expect([...document.querySelectorAll('[data-course]')].map((row) => row.textContent)).toEqual([expect.stringMatching(/^Databases0 of 3 tasks.0%.*in 5 days$/), expect.stringMatching(/^Software Engineering2 of 5 tasks.40%.*in 9 days$/)]);
     expect(main.getByText(t('studyPlans.coming.gap', { from: written(2), to: written(3) }))).toBeInTheDocument();
     expect(main.getByText(t('studyPlans.coming.gapDay', { date: written(6) }))).toBeInTheDocument();
-    expect(main.getByText('Databases exam').closest('section')).toHaveAttribute('data-day', addDays(today, 5));
+    expect(main.getByText('\u2068Databases\u2069 exam', { selector: 'section[data-day] *' }).closest('section')).toHaveAttribute('data-day', addDays(today, 5));
     const facts = [...main.getByText(/Part 1 of 2/).closest('li')!.querySelectorAll('[data-fact]')].map((fact) => fact.textContent);
     expect(facts).toEqual(['Software Engineering', '30 min', 'Pages \u20665–7\u2069, \u206612\u2069', 'Part 1 of 2']);
     expect(main.getByText(/Part 2 of 2/)).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe('the page of a plan', () => {
   it('a day without tasks says when the next ones are; an exam today is said', async () => {
     await open(page, [plan({ courses: [['A', 0], ['B', 6]], tasks: [{ day: 3, course: 1 }] })]);
     expect(await screen.findByText(new RegExp(t('studyPlans.today.next', { date: written(3) })))).toHaveTextContent(t('studyPlans.today.none'));
-    expect(screen.getByText('A exam')).toBeInTheDocument();
+    expect(screen.getByText('\u2068A\u2069 exam', { selector: 'p > span' })).toBeInTheDocument();
     expect(overview().getAllByText('today')).toHaveLength(2);
   });
 
