@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { queryKeys } from '../../shared/api/queryClient';
 import { cn } from '../../shared/lib/cn';
 import { playPageEnter } from '../../shared/lib/usePageEnter';
 import { Banner } from '../../shared/ui/Banner';
@@ -19,6 +18,8 @@ import { formatDay } from './planDates';
 import { examsOf, progressOf } from './planProgress';
 import { isDailyTime, LONG_DAY_MINUTES, MAX_MINUTES, shortExams } from './planTime';
 import { usePlanText } from './planText';
+import { forgetGonePlan, reloadPlan } from './taskMarks';
+import { useSayLost } from './useMarkTask';
 import { checksWith, enoughDaily, replan, replanDate, replanOf, type ReplanOutcome } from './replan';
 
 const DEFAULT_MINUTES = 120;
@@ -27,21 +28,23 @@ const count = (tasks: Parameters<typeof progressOf>[0]) => progressOf(tasks).tot
 
 /**
  * Rearranging a plan, for the page of a plan and the current plan in the list. `area`: what changes with it, with
- * today's tasks in it (data-today).
+ * today's tasks in it (data-today). `ownPage`: on the page of the plan.
  */
-export function useReplan(plan: Plan | undefined, today: string, area: RefObject<HTMLElement | null>) {
+export function useReplan(plan: Plan | undefined, today: string, area: RefObject<HTMLElement | null>, ownPage = false) {
   const { t } = useTranslation();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const ask = useCallback(() => setAsking(true), []);
+  const sayLost = useSayLost(ownPage);
   const found = plan && replanOf(plan, today);
 
   // The new days come in gently, with today's in sight. Not when the plan was rearranged on another device.
   const mine = useRef(false);
   const times = plan?.replan_history?.length ?? 0;
-  const finish = (done: boolean) => {
+  const finish = (end?: 'done' | 'gone') => {
     setAsking(false);
-    if (!done) return;
+    if (end === 'gone') sayLost(end);
+    if (end !== 'done') return;
     mine.current = true;
     toast.show({ tone: 'success', message: t('studyPlans.replan.done') });
   };
@@ -108,7 +111,7 @@ export function LateTasks({ plan, today, late, area, onReplan, className }: { pl
   );
 }
 
-function ReplanDialog({ plan, today, onClose }: { plan: Plan; today: string; onClose: (done: boolean) => void }) {
+function ReplanDialog({ plan, today, onClose }: { plan: Plan; today: string; onClose: (end?: 'done' | 'gone') => void }) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const [minutes, setMinutes] = useState(plan.generation_parameters.daily_study_minutes || DEFAULT_MINUTES);
@@ -131,23 +134,22 @@ function ReplanDialog({ plan, today, onClose }: { plan: Plan; today: string; onC
   const showAnswer = () => void answer.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
   useEffect(() => showAnswer(), [outcome, short]);
 
-  const reload = () => {
-    for (const queryKey of [queryKeys.plans.detail(plan.plan_id), queryKeys.plans.list()]) void client.invalidateQueries({ queryKey, exact: true });
-  };
+  const reload = () => void reloadPlan(client, plan.plan_id);
   const send = async () => {
     if (!isDailyTime(minutes)) return setWrongTime(true);
     setBusy(true); // the answer of before stays until the next one, so the dialog keeps its height
-    const next = await replan(client, plan.plan_id, today, minutes, outcome === 'unsure');
+    const next = await replan(client, plan.plan_id, today, minutes, outcome === 'unsure').catch((error: unknown): ReplanOutcome => {
+      console.error(error); // nobody expected it: the dialog can be used again all the same
+      return 'failed';
+    });
     setBusy(false);
-    if (next === 'done') return onClose(true);
-    if (next === 'gone') {
-      reload();
-      return onClose(false);
-    }
+    if (next === 'gone') void forgetGonePlan(client, plan.plan_id);
+    if (next === 'done' || next === 'gone') return onClose(next);
     setOutcome(next);
-    setShort(typeof next === 'object' ? next.short : null);
+    const tooShort = typeof next === 'object' ? next.short : null;
+    setShort(tooShort);
     // The service may count with a newer plan (changed on another device): so do the numbers here then.
-    if (typeof next === 'object') reload();
+    if (tooShort) reload();
   };
   const take = (time: number) => {
     setMinutes(time);
@@ -155,7 +157,7 @@ function ReplanDialog({ plan, today, onClose }: { plan: Plan; today: string; onC
   };
   const close = () => {
     if (outcome === 'unsure') reload();
-    onClose(false);
+    onClose();
   };
 
   if (!moves.length) {

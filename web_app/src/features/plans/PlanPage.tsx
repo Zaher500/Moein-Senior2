@@ -51,7 +51,7 @@ function PlanById({ planId }: { planId: string }) {
   const text = usePlanText();
   const today = useToday();
   const days = useRef<HTMLDivElement>(null);
-  const { found, ask, dialog } = useReplan(plan.data, today, days);
+  const { found, ask, dialog } = useReplan(plan.data, today, days, true);
   const onMark = useMarkTask(true);
   const deleting = useSyncExternalStore(planDeletes.subscribe, planDeletes.getSnapshot).get(planId);
   const missing = !valid || isGone(plan.error);

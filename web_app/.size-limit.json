@@ -39,7 +39,7 @@
     "name": "Study plans chunk (the list, one plan, marking tasks, rearranging)",
     "path": "dist/assets/plansChunk-*.js",
     "gzip": true,
-    "limit": "17.6 kB"
+    "limit": "17.7 kB"
   },
   {
     "name": "New plan chunk (the three steps with the calendar, the waiting page, the message when it is ready)",

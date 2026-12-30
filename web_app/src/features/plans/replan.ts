@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { isApiError } from '../../shared/api/errors';
 import { queryKeys } from '../../shared/api/queryClient';
-import { getPlan, replanPlan, type Plan, type PlanTask, type ReplanCheck } from './api';
+import { isGone, getPlan, replanPlan, type Plan, type PlanTask, type ReplanCheck } from './api';
 import { addDays, daysBetween } from './planDates';
 import { MAX_MINUTES, MIN_MINUTES } from './planTime';
 import { minutesOf, tasksOf } from './planProgress';
@@ -13,8 +13,12 @@ import { changePlan, currentUser, marksSaved } from './taskMarks';
 /** Today, or the first day of a plan that has not begun. The service would take its own day, which may be another one. */
 export const replanDate = (plan: Pick<Plan, 'start_date'>, today: string) => (plan.start_date > today ? plan.start_date : today);
 
-const examOf = (plan: Plan) => new Map(plan.generation_parameters.courses.map((course) => [course.course_id, course.exam_date]));
 const unfinished = (task: PlanTask) => task.completion_status !== 'completed';
+/** Whether a task moves: it is not done, and its exam is after this day. */
+function movesFrom(plan: Plan, date: string) {
+  const exams = new Map(plan.generation_parameters.courses.map((course) => [course.course_id, course.exam_date]));
+  return (task: PlanTask) => unfinished(task) && (exams.get(task.course_id) ?? '') > date;
+}
 
 export interface Replan {
   /** What it would move. */
@@ -25,22 +29,19 @@ export interface Replan {
   tooLate: PlanTask[];
 }
 export function replanOf(plan: Plan, today: string): Replan {
-  const exams = examOf(plan);
-  const date = replanDate(plan, today);
-  const ahead = (task: PlanTask) => (exams.get(task.course_id) ?? '') > date;
+  const moving = movesFrom(plan, replanDate(plan, today));
   const past = plan.schedule.filter((day) => day.date < today).flatMap((day) => day.tasks);
   return {
-    moves: tasksOf(plan).filter((task) => unfinished(task) && ahead(task)),
-    late: past.filter((task) => unfinished(task) && ahead(task)),
-    tooLate: past.filter((task) => unfinished(task) && !ahead(task)),
+    moves: tasksOf(plan).filter(moving),
+    late: past.filter(moving),
+    tooLate: past.filter((task) => unfinished(task) && !moving(task)),
   };
 }
 
 /** What stays on a day (it is done, or its exam is over) takes its time from that day. For each check: so many minutes on each day until its exam. */
 function takenUntilExams(plan: Plan, date: string, checks: readonly ReplanCheck[]): number[][] {
-  const exams = examOf(plan);
-  const stays = (task: PlanTask) => !unfinished(task) || !((exams.get(task.course_id) ?? '') > date);
-  const taken = new Map(plan.schedule.map((day) => [day.date, minutesOf(day.tasks.filter(stays))]));
+  const moving = movesFrom(plan, date);
+  const taken = new Map(plan.schedule.map((day) => [day.date, minutesOf(day.tasks.filter((task) => !moving(task)))]));
   return checks.map((check) => Array.from({ length: Math.max(0, daysBetween(date, check.exam_date)) }, (_, i) => taken.get(addDays(date, i)) ?? 0));
 }
 const shortage = (check: ReplanCheck, taken: number[], minutes: number) => Math.max(0, check.required_minutes - taken.reduce((sum, used) => sum + Math.max(0, minutes - used), 0));
@@ -98,7 +99,7 @@ export async function replan(client: QueryClient, planId: string, today: string,
       if ((now.replan_history?.length ?? 0) <= (plan.replan_history?.length ?? 0)) return 'failed';
       return last?.replan_date === date && last.daily_study_minutes === minutes ? 'done' : 'changed';
     } catch (error) {
-      return isApiError(error) && error.status === 404 ? 'gone' : 'unsure';
+      return isGone(error) ? 'gone' : 'unsure';
     }
   };
   if (unsure) {
@@ -109,7 +110,8 @@ export async function replan(client: QueryClient, planId: string, today: string,
     await take(await replanPlan(planId, date, minutes));
     return 'done';
   } catch (error) {
-    if (!isApiError(error)) throw error;
+    // Not the service's: our own code failed, perhaps after the plan was saved. The plan knows.
+    if (!isApiError(error)) return lookUp();
     const { status, body } = error;
     if (status === 404) return 'gone';
     if (status === 409) {

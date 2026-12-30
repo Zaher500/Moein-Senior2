@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { takePlace } from '../../shared/lib/usePlace';
 import { makeToken } from '../../test/fixtures';
@@ -26,7 +26,10 @@ beforeEach(() => {
   setPreferences({ lang: 'en' });
   takePlace('default');
 });
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 async function open(path: string, plans: ServerPlan[], before?: Parameters<typeof planHandlers>[1]) {
   const mock = planHandlers(plans, before);
@@ -318,6 +321,30 @@ describe('rearranging', () => {
     await closed();
     expect(await screen.findByText(t('studyPlans.replan.done'))).toBeInTheDocument();
     expect(app.state.replans).toHaveLength(1);
+  });
+
+  it('an error nobody expected: the dialog says that it did not work, and can be used again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let broken = true;
+    // Not a list: our code fails on it.
+    const { user } = await open(PAGE, [late()], (call) => (broken && call === REPLAN ? HttpResponse.json({ deadline_checks: { odd: true } }, { status: 409 }) : undefined));
+    const box = await ask(user);
+    await confirm(user);
+    expect(await box.findByText(t('studyPlans.replan.failed'))).toBeInTheDocument();
+    broken = false;
+    await confirm(user);
+    await closed();
+    expect(await screen.findByText(t('studyPlans.replan.done'))).toBeInTheDocument();
+  });
+
+  it('deleted on another device, from the list: a short message, and the plan goes', async () => {
+    const app = await open('/study-plans', [late()], (call) => {
+      if (call === REPLAN) app.state.plans.length = 0;
+    });
+    await ask(app.user);
+    await confirm(app.user);
+    expect(await screen.findByText(t('studyPlans.lost.gone'))).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: t('studyPlans.empty.title') })).toBeInTheDocument();
   });
 
   it('deleted on another device: the page says so', async () => {
