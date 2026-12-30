@@ -1,7 +1,8 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { listenForBack } from '../shared/lib/backCloses';
 import { trackInAppNavigation } from '../shared/lib/usePageEnter';
-import { ADMIN_ROLES, RequireAuth, RequireGuest, RequireRole } from '../features/auth/guards';
+import { adminRoute } from '../features/admin/adminRoute';
+import { RequireAuth, RequireGuest } from '../features/auth/guards';
 import { PageChunkLoader } from './boot/FullPageLoader';
 import { RouteErrorPage } from './errors/ErrorPage';
 import { RootLayout } from './RootLayout';
@@ -112,20 +113,7 @@ export const routes: RouteObject[] = [
               },
             ],
           },
-          {
-            path: '/admin',
-            handle: handle('admin.title'),
-            lazy: async () => {
-              const { AdminPlaceholder } = await import('../features/admin/AdminPlaceholder');
-              return {
-                element: (
-                  <RequireRole roles={ADMIN_ROLES}>
-                    <AdminPlaceholder />
-                  </RequireRole>
-                ),
-              };
-            },
-          },
+          adminRoute,
         ],
       },
       ...devRoutes,

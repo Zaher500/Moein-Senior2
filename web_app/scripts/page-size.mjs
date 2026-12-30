@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 
 /** In kB (1000 bytes): what it was when the limit was set (December 2026), and 3% more. */
 const LIMITS = {
+  '/admin': 160, // the entry file only: the panel's code comes once the role is known
   '/transcription': 191,
   '/': 196.9,
   '/courses': 200,

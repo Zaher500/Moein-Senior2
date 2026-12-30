@@ -67,17 +67,17 @@ describe('RequireAuth', () => {
   it('5 parallel 401s: one logout, one toast, one redirect with the return path', async () => {
     server.use(http.get('*/api/data/', () => HttpResponse.json({ error: 'Token expired' }, { status: 401 })));
     const { router } = await renderApp('/admin', { token: makeToken({ role: 'ADMIN', username: 'boss' }) });
-    await screen.findByRole('heading', { name: t('admin.title') });
+    await screen.findByRole('heading', { name: t('admin.students') });
 
     await Promise.allSettled(Array.from({ length: 5 }, () => request('/api/data/')));
     await loginHeading();
     expect(screen.getAllByText(t('auth.sessionExpired'))).toHaveLength(1);
-    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/admin')}`);
+    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/admin/students')}`);
   });
 
   it('manual logout: no toast and no return path', async () => {
     const { router } = await renderApp('/admin', { token: makeToken({ role: 'ADMIN', username: 'boss' }) });
-    await screen.findByRole('heading', { name: t('admin.title') });
+    await screen.findByRole('heading', { name: t('admin.students') });
     await userEvent.setup().click(screen.getByRole('button', { name: t('auth.logout') }));
     await loginHeading();
     expect(router.state.location.search).toBe('');
@@ -86,10 +86,10 @@ describe('RequireAuth', () => {
 });
 
 describe('role routing', () => {
-  it.each(['ADMIN', 'MAIN_ADMIN'] as const)('%s at "/" goes to the admin placeholder', async (role) => {
+  it.each(['ADMIN', 'MAIN_ADMIN'] as const)('%s at "/" goes to the admin panel', async (role) => {
     const { router } = await renderApp('/', { token: makeToken({ role, username: 'boss' }) });
-    expect(await screen.findByRole('heading', { name: t('admin.title') })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/admin');
+    expect(await screen.findByRole('heading', { name: t('admin.students') })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/students');
   });
 
   it('a student at /admin goes home', async () => {
@@ -122,8 +122,8 @@ describe('RequireGuest', () => {
 
   it('follows a safe ?next and ignores an unsafe one', async () => {
     const first = await renderApp('/signup?next=%2Fadmin', { token: makeToken({ role: 'ADMIN', username: 'boss' }) });
-    await screen.findByRole('heading', { name: t('admin.title') });
-    expect(first.router.state.location.pathname).toBe('/admin');
+    await screen.findByRole('heading', { name: t('admin.students') });
+    expect(first.router.state.location.pathname).toBe('/admin/students');
     first.unmount();
 
     const second = await renderApp('/login?next=%2F%2Fevil.example', { token: student() });

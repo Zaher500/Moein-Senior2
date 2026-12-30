@@ -106,7 +106,8 @@
       "noAccount": "Don't have an account yet?",
       "createAccount": "Create an account",
       "verified": "Your email is confirmed. Log in to continue.",
-      "deleted": "Your account has been deleted."
+      "deleted": "Your account has been deleted.",
+      "passwordChanged": "Password changed. Log in again."
     },
     "signup": {
       "title": "Create an account",
@@ -144,9 +145,13 @@
     "unavailableBody": "You're still logged in. Try again in a moment."
   },
   "admin": {
-    "title": "Admin console",
-    "placeholder": "The admin console is coming soon.",
-    "signedInAs": "Signed in as {{username}}"
+    "title": "Admin panel",
+    "password": "Change password",
+    "students": "Students",
+    "admins": "Admins",
+    "courses": "Courses",
+    "logs": "Logs",
+    "account": "My account"
   },
   "nav": {
     "label": "Main menu",

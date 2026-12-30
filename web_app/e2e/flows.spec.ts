@@ -294,14 +294,14 @@ test.describe('at 768 px', () => {
   });
 });
 
-test('an admin lands on the admin placeholder', async ({ page }) => {
+test('an admin lands on the students of the admin panel', async ({ page }) => {
   await prepare(page);
   await page.goto('/login');
   await page.getByLabel(ar.auth.login.username).fill(ADMIN.username);
   await page.getByLabel(ar.auth.login.password, { exact: true }).fill(ADMIN.password);
   await page.getByRole('button', { name: ar.auth.login.submit }).click();
-  await expect(page.getByRole('heading', { level: 1, name: ar.admin.title })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/admin');
+  await expect(page.getByRole('heading', { level: 1, name: ar.admin.students })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/admin/students');
 });
 
 test.describe('at 375 px', () => {

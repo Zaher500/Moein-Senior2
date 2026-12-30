@@ -1,5 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { recordingId } from '../src/test/recordingServer';
+import { studentId, TEMPORARY } from '../src/test/adminServer';
+import { settingsTexts } from './accountSupport';
+import { adminTexts, logTexts, mockAdmin } from './adminSupport';
 import { homeTexts, mockHome } from './homeSupport';
 import { everyState, mockRecordings, recordingTexts } from './recordingSupport';
 import { expect, test, type Page } from '@playwright/test';
@@ -53,6 +56,61 @@ const mockCoursePage = (api: MockApi, lang: Lang) => {
   const courses = mockCourses(api, sampleCourses(lang));
   return mockLectures(api, courses, sampleLectures(lang, courses.courses[0].course_id));
 };
+
+const LOG_CASES: Array<Omit<PageCase, 'session' | 'viewport'>> = [
+  {
+    name: 'logs: actions, with details',
+    path: '/admin/logs',
+    mock: (api) => void mockAdmin(api),
+    setup: async (page, lang) => {
+      await page.getByRole('main').getByRole('button', { name: logTexts[lang].details }).first().click();
+      await expect(page.getByText(logTexts[lang].before).first()).toBeVisible();
+    },
+  },
+  { name: 'logs: uploads of one student', path: `/admin/logs?tab=uploads&student=${studentId(2)}`, mock: (api) => void mockAdmin(api), setup: (page) => expect(page.getByRole('main').getByRole('link', { name: 'omar_khaled' }).first()).toBeVisible() },
+  { name: 'logs: uploads', path: '/admin/logs?tab=uploads', mock: (api) => void mockAdmin(api), setup: (page, lang) => expect(page.getByText(logTexts[lang].uploads.gone).first()).toBeVisible() },
+  { name: 'logs: failed codes', path: '/admin/logs?tab=codes', mock: (api) => void mockAdmin(api), setup: (page) => expect(page.getByRole('main').getByRole('listitem')).toHaveCount(50) },
+  { name: 'logs: failed codes are down', path: '/admin/logs?tab=codes', mock: (api) => void (mockAdmin(api).codesDown = true), setup: (page, lang) => expect(page.getByText(logTexts[lang].codes.down)).toBeVisible() },
+  { name: 'courses', path: '/admin/courses', mock: (api) => void mockAdmin(api) },
+];
+
+// The admin panel, on a desktop and on a phone.
+const ADMIN_CASES: PageCase[] = [1440, 375, 320].flatMap((width) => {
+  const openMenu = (page: Page, lang: Lang, item: string) => page.getByRole('main').getByRole('listitem').getByRole('button').first().click().then(() => page.getByRole('menuitem', { name: item }).click());
+  const addAdmin = async (page: Page, lang: Lang) => {
+    await page.getByRole('button', { name: adminTexts[lang].admins.add }).click();
+    await page.locator('#new-admin-username').fill('nada');
+    await page.locator('#new-admin-email').fill('nada@example.com');
+  };
+  const cases: Array<Omit<PageCase, 'session' | 'viewport'>> = [
+    { name: 'students', path: '/admin/students', mock: (api) => void mockAdmin(api), setup: (page) => expect(page.locator('[data-active]')).toHaveCount(20) },
+    { name: 'no students', path: '/admin/students', mock: (api) => void mockAdmin(api, {}, 0), setup: (page, lang) => expect(page.getByText(adminTexts[lang].students.none)).toBeVisible() },
+    { name: 'students: not allowed', path: '/admin/students', mock: (api) => void mockAdmin(api, { role: 'ADMIN' }), setup: (page, lang) => expect(page.getByText(adminTexts[lang].denied)).toBeVisible() },
+    { name: 'a deactivated student', path: `/admin/students/${studentId(5)}`, mock: (api) => void mockAdmin(api), setup: (page, lang) => expect(page.getByText(adminTexts[lang].student.inactiveNote)).toBeVisible() },
+    { name: 'editing a student', path: `/admin/students/${studentId(1)}`, mock: (api) => void mockAdmin(api), setup: (page, lang) => page.getByRole('button', { name: settingsTexts[lang].edit }).click() },
+    { name: 'admins', path: '/admin/admins', mock: (api) => void mockAdmin(api), setup: (page) => expect(page.locator('[data-active]')).toHaveCount(3) },
+    { name: 'permissions', path: '/admin/admins', mock: (api) => void mockAdmin(api), setup: (page, lang) => openMenu(page, lang, adminTexts[lang].admins.permissions) },
+    { name: 'deactivating an admin', path: '/admin/admins', mock: (api) => void mockAdmin(api), setup: (page, lang) => openMenu(page, lang, adminTexts[lang].deactivate) },
+    { name: 'a new admin', path: '/admin/admins', mock: (api) => void mockAdmin(api), setup: addAdmin },
+    {
+      name: 'temporary password, asking before it closes',
+      path: '/admin/admins',
+      mock: (api) => void mockAdmin(api),
+      setup: async (page, lang) => {
+        await addAdmin(page, lang);
+        await page.getByRole('dialog').getByRole('button', { name: adminTexts[lang].admins.add }).click();
+        await expect(page.getByText(TEMPORARY)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByText(adminTexts[lang].temporary.sure)).toBeVisible();
+      },
+    },
+    { name: 'my account', path: '/admin/account', mock: (api) => void mockAdmin(api) },
+    { name: 'first login, with errors', path: '/admin', mock: (api) => void mockAdmin(api, { must_change_password: true }), setup: (page, lang) => page.getByRole('button', { name: settingsTexts[lang].password.save }).click() },
+  ];
+  cases.push(...LOG_CASES);
+  // 320 px: what came with the logs.
+  return (width === 320 ? LOG_CASES : cases).map((one): PageCase => ({ ...one, name: `admin: ${one.name}, ${width}`, session: 'admin', viewport: { width, height: 812 } }));
+});
 
 const CASES: PageCase[] = [
   { name: 'login', path: '/login' },
@@ -206,7 +264,7 @@ const CASES: PageCase[] = [
   ...planCases(),
   ...newPlanCases(),
   { name: 'settings', path: '/settings', session: 'student' },
-  { name: 'admin', path: '/admin', session: 'admin' },
+  ...ADMIN_CASES,
   { name: '404', path: '/no-such-page' },
   {
     name: 'account menu open',

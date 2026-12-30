@@ -1,0 +1,116 @@
+{
+  "adminLogs": {
+    "tabs": {
+      "label": "Parts of the logs",
+      "actions": "Admin actions",
+      "uploads": "Student uploads",
+      "codes": "Failed codes"
+    },
+    "when": "{{date}}, {{time}}",
+    "result": "Result",
+    "all": "All",
+    "count": "Entries: {{number}}",
+    "none": "Nothing here yet.",
+    "noneFound": "Nothing matches this choice.",
+    "details": "Details",
+    "before": "Before:",
+    "after": "After:",
+    "empty": "None",
+    "yes": "Yes",
+    "no": "No",
+    "openStudent": "View student",
+    "done": "Done",
+    "refused": "Refused",
+    "action": "Action",
+    "tried": "{{name}} tried to {{what}}.",
+    "did": "{{name}} did something.",
+    "something": "Do something",
+    "actions": {
+      "CREATE_ADMIN": "Add an admin",
+      "LIST_ADMINS": "View the admins",
+      "EDIT_ADMIN": "Edit an admin",
+      "UPDATE_ADMIN_PERMISSIONS": "Change an admin's permissions",
+      "DEACTIVATE_ADMIN": "Deactivate an admin",
+      "REACTIVATE_ADMIN": "Reactivate an admin",
+      "LIST_STUDENTS": "View the students",
+      "VIEW_STUDENT_DETAILS": "View a student",
+      "EDIT_STUDENT": "Edit a student",
+      "DEACTIVATE_STUDENT": "Deactivate a student",
+      "REACTIVATE_STUDENT": "Reactivate a student"
+    },
+    "sentences": {
+      "CREATE_ADMIN": "{{name}} added the admin {{target}}.",
+      "LIST_ADMINS": "{{name}} viewed the list of admins.",
+      "EDIT_ADMIN": "{{name}} edited the admin {{target}}.",
+      "UPDATE_ADMIN_PERMISSIONS": "{{name}} changed the permissions of the admin {{target}}.",
+      "DEACTIVATE_ADMIN": "{{name}} deactivated the admin {{target}}.",
+      "REACTIVATE_ADMIN": "{{name}} reactivated the admin {{target}}.",
+      "LIST_STUDENTS": "{{name}} viewed the list of students.",
+      "VIEW_STUDENT_DETAILS": "{{name}} viewed the student {{target}}.",
+      "EDIT_STUDENT": "{{name}} edited the student {{target}}.",
+      "DEACTIVATE_STUDENT": "{{name}} deactivated the student {{target}}.",
+      "REACTIVATE_STUDENT": "{{name}} reactivated the student {{target}}."
+    },
+    "fields": {
+      "username": "Username",
+      "email": "Email",
+      "phone": "Phone",
+      "role": "Account type",
+      "is_active": "Status",
+      "must_change_password": "Must change password",
+      "permissions": "Permissions"
+    },
+    "roles": {
+      "STUDENT": "Student",
+      "ADMIN": "Admin",
+      "MAIN_ADMIN": "Main admin"
+    },
+    "reasons": {
+      "permission": "They don't have permission for this.",
+      "main": "Only the main admin can do this.",
+      "admins": "Only admins can do this.",
+      "other": "This was not allowed."
+    },
+    "uploads": {
+      "service": "Uploaded in",
+      "COURSE": "Courses",
+      "CHATBOT": "Assistant",
+      "STT": "Recordings",
+      "QUIZ": "Quizzes",
+      "elsewhere": "Somewhere else",
+      "done": "Uploaded",
+      "failed": "Not uploaded",
+      "student": "Student:",
+      "gone": "Deleted account",
+      "noName": "We can't show the name right now",
+      "noFile": "File without a name",
+      "of": "Files of {{name}}",
+      "ofOne": "Files of one student",
+      "everyone": "Show files of all students"
+    },
+    "problems": {
+      "unsafe": "The file is not safe.",
+      "scan": "We couldn't make sure that the file is safe.",
+      "type": "This type of file is not accepted.",
+      "size": "The file is larger than allowed.",
+      "empty": "The file is empty.",
+      "broken": "The file didn't arrive complete.",
+      "other": "The file couldn't be uploaded."
+    },
+    "codes": {
+      "last": "Only the last 50 messages that didn't arrive are shown here.",
+      "none": "No failed messages.",
+      "noneFound": "None of the last 50 are of this kind.",
+      "down": "This list isn't available right now. Try again in a moment.",
+      "purpose": "Sent for",
+      "REGISTRATION": "Sign-up",
+      "PASSWORD_RESET": "Password reset",
+      "unknown": "Unknown",
+      "address": "The address doesn't exist or doesn't accept messages.",
+      "slow": "Sending took too long.",
+      "connection": "The connection was lost while sending.",
+      "account": "Moein couldn't log in to the email account it sends from. Check its password.",
+      "other": "The message couldn't be sent."
+    }
+  }
+}

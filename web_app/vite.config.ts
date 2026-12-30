@@ -88,6 +88,8 @@ function pdfjsAssets(): Plugin {
 // entry file has loaded and run: one more wait on a slow connection (README, "Page code preload").
 // The first path that matches wins; the shell is the frame of every page.
 const PAGE_CODE = [
+  // Nothing in advance: students can have this address too, and must not get the panel's code.
+  { path: '/admin', chunks: [] },
   { path: '/courses', chunks: ['shell', 'coursesChunk'] },
   { path: '/assistant', chunks: ['shell', 'assistantChunk'] },
   { path: '/quizzes', chunks: ['shell', 'quizzesChunk'] },

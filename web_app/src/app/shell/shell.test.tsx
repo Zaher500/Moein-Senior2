@@ -59,8 +59,8 @@ describe('app shell', () => {
 
   it('admins are sent from the student shell to /admin', async () => {
     const { router } = await renderApp('/settings', { token: makeToken({ role: 'ADMIN', username: 'boss' }) });
-    expect(await screen.findByRole('heading', { name: t('admin.title') })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/admin');
+    expect(await screen.findByRole('heading', { name: t('admin.students') })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/students');
   });
 });
 

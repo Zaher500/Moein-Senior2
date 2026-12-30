@@ -2,6 +2,11 @@
 import './settingsI18n';
 
 export { SettingsPage } from './SettingsPage';
+// For the admin panel (features/admin).
+export { CurrentPassword, ForManager } from './CurrentPassword';
+export { EditDialog, useSavedToast } from './EditDialog';
+export { ProfileDialog } from './ProfileDialog';
+export { AccountSection, AppearanceSection, type AccountRow } from './SettingsRows';
 
 // Not used here: with them, the small parts all areas share stay in one file (see quizzesChunk.ts).
 export { ConfirmDeleteDialog } from '../../shared/ui/ConfirmDeleteDialog';
