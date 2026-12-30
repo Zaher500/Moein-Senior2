@@ -25,15 +25,18 @@ const progressChunk = () => import('../features/progress/progressChunk');
 const plansChunk = () => import('../features/plans/plansChunk');
 const newPlanChunk = () => import('../features/plans/newPlanChunk');
 const settingsChunk = () => import('../features/settings/settingsChunk');
+const recordingsChunk = () => import('../features/recordings/recordingsChunk');
+const homeChunk = () => import('../features/home/homeChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
-// Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
-const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
+const navPages: Record<string, RouteObject['lazy']> = {
+  '/': async () => ({ Component: (await homeChunk()).HomePage }),
   '/courses': async () => ({ Component: (await coursesChunk()).MyCoursesPage }),
   '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
   '/quizzes': async () => ({ Component: (await quizzesChunk()).QuizzesPage }),
   '/progress': async () => ({ Component: (await progressChunk()).ProgressPage }),
   '/study-plans': async () => ({ Component: (await plansChunk()).PlansPage }),
+  '/transcription': async () => ({ Component: (await recordingsChunk()).RecordingsPage }),
 };
 
 // One route with and without a conversation: the page stays mounted when moving between them.
@@ -82,12 +85,7 @@ export const routes: RouteObject[] = [
                 (item): RouteObject => ({
                   path: routePaths[item.to] ?? item.to,
                   handle: handle(item.titleKey),
-                  lazy:
-                    featurePages[item.to] ??
-                    (async () => {
-                      const shell = await shellChunk();
-                      return { Component: item.comingSoon ? shell.ComingSoonPage : shell.HomePage };
-                    }),
+                  lazy: navPages[item.to],
                 }),
               ),
               { path: '/courses/:courseId', handle: handle('nav.courses'), lazy: async () => ({ Component: (await coursesChunk()).CoursePage }) },
@@ -106,6 +104,7 @@ export const routes: RouteObject[] = [
               { path: '/study-plans/new', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).NewPlanPage }) },
               { path: '/study-plans/jobs/:jobId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).JobPage }) },
               { path: '/study-plans/:planId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await plansChunk()).PlanPage }) },
+              { path: '/transcription/:jobId', handle: handle('nav.transcription'), lazy: async () => ({ Component: (await recordingsChunk()).RecordingPage }) },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),

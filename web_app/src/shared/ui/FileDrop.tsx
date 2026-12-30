@@ -17,7 +17,7 @@ interface FileDropProps {
   disabled?: boolean;
 }
 
-const ICONS: Record<string, IconName> = { pdf: 'pictureAsPdf', pptx: 'slideshow' };
+const ICONS: Record<string, IconName> = { pdf: 'pictureAsPdf', pptx: 'slideshow', ...Object.fromEntries(['mp3', 'wav', 'm4a', 'ogg', 'opus', 'webm', 'flac'].map((ending) => [ending, 'graphicEq' as const])) };
 const iconOf = (name: string) => ICONS[/\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''] ?? 'description';
 
 /** "340 kilobytes", "2.4 megabytes". */

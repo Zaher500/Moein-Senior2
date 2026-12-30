@@ -71,8 +71,8 @@ test('sign up → OTP → home', async ({ page }) => {
   await page.keyboard.type(OTP);
 
   await expect(h1(page)).toHaveText(ar.nav.home);
-  await expect(page.getByRole('heading', { level: 2 })).toContainText('newstudent');
-  expect(api.calls).toEqual(['POST /api/signup/', 'POST /api/verify-otp/', 'POST /api/login/']);
+  await expect(page.getByRole('heading', { level: 2 }).first()).toContainText('newstudent');
+  expect(api.calls.filter((call) => call.startsWith('POST'))).toEqual(['POST /api/signup/', 'POST /api/verify-otp/', 'POST /api/login/']);
 });
 
 test('a 401 on an authenticated request: one logout, one toast, back to login', async ({ page }) => {
@@ -180,8 +180,6 @@ test.describe('back-to-home arrow', () => {
       await prepare(page, { lang, token: makeToken(STUDENT.username) });
       await page.goto('/no-such-page');
       await check(page.getByRole('link', { name: locales[lang].notFound.backHome }));
-      await page.goto('/transcription');
-      await check(page.getByRole('link', { name: locales[lang].comingSoon.backHome }));
     });
   }
 });
@@ -230,7 +228,7 @@ test.describe('Arabic font preload', () => {
 });
 
 test.describe('Page code preload', () => {
-  for (const path of ['/', '/courses', '/assistant', '/quizzes', '/progress', '/study-plans', '/study-plans/new', '/settings']) {
+  for (const path of ['/', '/courses', '/assistant', '/quizzes', '/progress', '/study-plans', '/study-plans/new', '/transcription', '/settings']) {
     test(`${path}: its code is asked for before the entry file runs, all of it, and only once`, async ({ page }) => {
       await page.route(/\/api\/(?!me\/)/, (route) => route.fulfill({ status: 503, json: {} })); // the data does not matter here
       await prepare(page, { token: makeToken(STUDENT.username) });

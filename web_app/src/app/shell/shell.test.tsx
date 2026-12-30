@@ -36,7 +36,7 @@ describe('app shell', () => {
     await waitFor(() => expect(document.title).toBe(`${t('nav.home')} | ${t('app.name')}`));
   });
 
-  it('unbuilt sections share the "coming soon" page; focus moves to the new h1; title updates', async () => {
+  it('another section: focus moves to the new h1; title updates', async () => {
     const user = userEvent.setup();
     const { router } = await renderShell('/');
     const nav = screen.getByRole('navigation', { name: t('nav.label') });
@@ -44,7 +44,6 @@ describe('app shell', () => {
 
     const heading = await pageHeading('nav.transcription');
     expect(router.state.location.pathname).toBe('/transcription');
-    expect(screen.getByRole('heading', { level: 2, name: t('comingSoon.title') })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: t('nav.transcription') })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: t('nav.home') })).not.toHaveAttribute('aria-current');
     await waitFor(() => expect(heading).toHaveFocus());

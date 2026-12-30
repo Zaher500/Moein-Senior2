@@ -6,7 +6,8 @@ import { gzipSync } from 'node:zlib';
 
 /** In kB (1000 bytes): what it was when the limit was set (December 2026), and 3% more. */
 const LIMITS = {
-  '/': 167.5,
+  '/transcription': 191,
+  '/': 196.9,
   '/courses': 200,
   '/assistant': 201.8,
   '/quizzes': 211.9,

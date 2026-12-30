@@ -60,7 +60,19 @@
     "limit": "4.2 kB"
   },
   {
-    "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary and assistant answers)",
+    "name": "Recordings chunk (the upload and the list, one recording)",
+    "path": "dist/assets/recordingsChunk-*.js",
+    "gzip": true,
+    "limit": "10.2 kB"
+  },
+  {
+    "name": "Home chunk (today's tasks come from the study plans' file)",
+    "path": "dist/assets/homeChunk-*.js",
+    "gzip": true,
+    "limit": "4.7 kB"
+  },
+  {
+    "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary, recording summary and assistant answers)",
     "path": "dist/assets/Markdown-*.js",
     "gzip": true,
     "limit": "55 kB"
@@ -81,6 +93,6 @@
     "name": "CSS (measured 9.6 kB at the lecture page)",
     "path": "dist/assets/*.css",
     "gzip": true,
-    "limit": "18 kB"
+    "limit": "20 kB"
   }
 ]

@@ -212,8 +212,7 @@ for (const lang of ['ar', 'en'] as const) {
       for (const width of [320, 340, 361, 375]) {
         await page.setViewportSize({ width, height: 640 });
         const over = await title.evaluate((h1) => h1.scrollWidth - h1.clientWidth);
-        // Too long for a small phone in English even without the bell.
-        if (over > 0 && !(lang === 'en' && path === '/transcription')) cut.push(`${path} at ${width}: ${await title.textContent()} by ${over}`);
+        if (over > 0) cut.push(`${path} at ${width}: ${await title.textContent()} by ${over}`);
       }
     }
     expect(cut).toEqual([]);

@@ -6,7 +6,7 @@ import { readWaiting, removeOldResults, subscribeWaiting, unsavedAttempts } from
 import { isMaking, subscribeMaking } from '../../features/plans/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
 import { BellIcon } from '../../features/notifications/BellIcon';
-import { usePageEnter } from '../../shared/lib/usePageEnter';
+import { usePageEnter, whenSettled } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
 import { resetToastSpace } from '../../shared/ui/Toast';
 import { pageOf } from '../pageOf';
@@ -14,7 +14,6 @@ import { usePageTitleKey } from '../routeMeta';
 import { AccountMenu } from './AccountMenu';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
 import { SidebarContent } from './SidebarContent';
-import { whenSettled } from './whenSettled';
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 const MAIN_ID = 'main-content';

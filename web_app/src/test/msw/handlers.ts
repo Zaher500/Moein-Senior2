@@ -13,6 +13,10 @@ export const handlers = [
   // No quizzes yet (lecture and course pages ask); quizzes.ts has a whole Quiz service.
   http.get('*/api/quiz/mine/', () => HttpResponse.json({ success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } })),
   http.get('*/api/quiz/attempts/in-progress/', () => HttpResponse.json({ success: true, message: 'ok', data: [] })),
+  // The home page asks for these too.
+  http.get('*/api/quiz/progress/', () => HttpResponse.json({ success: true, message: 'ok', data: { overview: { total_attempts: 0, unique_quizzes_completed: 0, average_score: 0 }, score_trend: [], lecture_performance: [], difficulty_progression: [] } })),
+  http.get('*/api/study-plans/', () => HttpResponse.json({ count: 0, plans: [] })),
+  http.get('*/stt/jobs/', () => HttpResponse.json({ jobs: [] })),
   // The bell asks on every page.
   http.get('*/api/notifications/user-notifications/', () => HttpResponse.json([])),
   http.post('*/api/login/', async ({ request }) => {

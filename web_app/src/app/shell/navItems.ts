@@ -5,8 +5,6 @@ export interface NavItem {
   to: string;
   titleKey: TitleKey;
   icon: IconName;
-  /** Not built yet: rendered by the shared "coming soon" page. */
-  comingSoon?: boolean;
 }
 
 /** Student navigation, in sidebar order. The router builds its shell routes from this list. */
@@ -17,7 +15,7 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/quizzes', titleKey: 'nav.quizzes', icon: 'quiz' },
   { to: '/progress', titleKey: 'nav.progress', icon: 'monitoring' },
   { to: '/study-plans', titleKey: 'nav.studyPlans', icon: 'calendarToday' },
-  { to: '/transcription', titleKey: 'nav.transcription', icon: 'graphicEq', comingSoon: true },
+  { to: '/transcription', titleKey: 'nav.transcription', icon: 'graphicEq' },
 ];
 
 export const SETTINGS_NAV: NavItem = { to: '/settings', titleKey: 'nav.settings', icon: 'settings' };

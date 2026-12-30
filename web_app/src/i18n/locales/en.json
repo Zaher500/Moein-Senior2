@@ -33,10 +33,6 @@
     "langAr": "العربية",
     "langEn": "English"
   },
-  "home": {
-    "welcome": "Welcome, {{username}}",
-    "placeholder": "The home page is under construction."
-  },
   "ui": {
     "showPassword": "Show password",
     "hidePassword": "Hide password"
@@ -160,7 +156,7 @@
     "quizzes": "Quizzes",
     "progress": "My progress",
     "studyPlans": "Study plans",
-    "transcription": "Audio transcription",
+    "transcription": "Transcription",
     "settings": "Settings"
   },
   "shell": {
@@ -169,11 +165,6 @@
     "closeMenu": "Close menu",
     "accountMenu": "Account menu",
     "loadingPage": "Loading page…"
-  },
-  "comingSoon": {
-    "title": "This page is under construction",
-    "body": "We are building this section. It will be available soon.",
-    "backHome": "Back to home"
   },
   "notFound": {
     "title": "Page not found",

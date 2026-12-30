@@ -21,6 +21,8 @@ export interface ProgressData {
   overview: {
     total_attempts: number;
     unique_quizzes_completed: number;
+    /** Over every attempt. */
+    average_score: number;
     best_score: number;
     latest_score: number;
     total_questions: number;

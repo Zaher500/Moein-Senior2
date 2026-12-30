@@ -111,7 +111,7 @@ async function fromMenu(name: string, item: string) {
 const progress = () => screen.getByRole('list', { name: t('lecture.progress.label') });
 
 // The bell of the shell waits for an idle moment too: not what these tests count.
-vi.mock('../../app/shell/whenSettled', () => ({ whenSettled: () => () => {} }));
+vi.mock('../../shared/lib/usePageEnter', async (load) => ({ ...(await load<object>()), whenSettled: () => () => {} }));
 
 describe('Lecture page: states', () => {
   it('renders from the course list while the lecture detail call (status check) hangs', async () => {

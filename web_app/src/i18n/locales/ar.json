@@ -33,10 +33,6 @@
     "langAr": "العربية",
     "langEn": "English"
   },
-  "home": {
-    "welcome": "أهلاً {{username}}",
-    "placeholder": "الواجهة الرئيسية قيد الإنشاء."
-  },
   "ui": {
     "showPassword": "إظهار كلمة المرور",
     "hidePassword": "إخفاء كلمة المرور"
@@ -169,11 +165,6 @@
     "closeMenu": "إغلاق القائمة",
     "accountMenu": "قائمة الحساب",
     "loadingPage": "جارٍ تحميل الصفحة…"
-  },
-  "comingSoon": {
-    "title": "هذه الصفحة قيد الإنشاء",
-    "body": "نعمل على هذا القسم، وسيكون متاحاً قريباً.",
-    "backHome": "العودة إلى الرئيسية"
   },
   "notFound": {
     "title": "الصفحة غير موجودة",

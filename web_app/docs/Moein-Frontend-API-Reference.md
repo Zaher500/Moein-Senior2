@@ -203,7 +203,7 @@ Summary text is **Markdown** (headings, lists, tables) in the lecture's language
 - **POST `/stt/upload/`** multipart field `audio` (no type/size validation in code. The gateway's `DATA_UPLOAD_MAX_MEMORY_SIZE` = 100 MB does **not** apply to file uploads (Django excludes them), but since PR #46 its upload check refuses a recording over 100 MB (section 2); the 60 s timeout is a read timeout, see §4) → 202 `{message, job_id, user_id, student_id}`.
 - **GET `/stt/stt-status/<job_id>/`** → full job doc: `{job_id, student_id, user_id, original_file_name, local_file_path, status: queued|processing|completed|failed, raw_transcript, cleaned_transcript, error_message, summary, summary_status, summary_error_message, summary_updated_at, created_at, updated_at}`; 404.
 - **GET `/stt/summary/<job_id>/`** → `{job_id, summary_status: not_started|queued|processing|completed|failed, summary? (when completed), message?}`.
-Flow: upload → poll status until `completed` (show `cleaned_transcript`) → summary is queued automatically → poll summary. Notifications type `transcribe`. **No "list my jobs" endpoint** → store job_ids on the client. Not linked to courses/lectures.
+Flow: upload → poll status until `completed` (show `cleaned_transcript`) → summary is queued automatically → poll summary. Notifications type `transcribe`. **GET `/stt/jobs/`** lists the student's recordings, newest first: `{jobs: [{job_id, original_file_name, status, summary_status, created_at}]}` (UTC without a zone). **DELETE `/stt/jobs/<job_id>/`** → 200; 404; 409 while it is still being worked on; 503/500. Not linked to courses/lectures.
 
 ---
 
