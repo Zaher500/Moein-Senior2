@@ -181,16 +181,40 @@ def change_admin_password(request):
 
 
 @api_view(['PUT', 'PATCH'])
+@transaction.atomic
 def edit_account(request):
     """
     Edit authenticated user's account
     Requires: Authorization: Bearer <token>
     """
-    user = get_user_from_token(request)
 
-    if not user:
-        return Response({'error': 'Authentication required'}, status=status.HTTP_401_UNAUTHORIZED)
+    authenticated_user = get_user_from_token(request)
 
+    if not authenticated_user:
+        return Response(
+            {'error': 'Authentication required'},
+            status=401,
+        )
+
+    try:
+        user = User.objects.select_for_update().get(
+            user_id=authenticated_user.user_id,
+        )
+
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'User not found'},
+            status=401,
+        )
+
+    if (
+        not user.is_active
+        or user.token_version != authenticated_user.token_version
+    ):
+        return Response(
+            {'error': 'Token invalid or revoked'},
+            status=401,
+        )
     # Enforce password change before admin account editing.
     if user.role in (User.Role.ADMIN, User.Role.MAIN_ADMIN):
         if user.must_change_password:
@@ -437,7 +461,6 @@ def register_initiate(request):
     """
     Step 1: Start registration (send OTP)
     """
-    print("Received registration initiation request with data:", request.data)
     serializer = UserSignupSerializer(data=request.data)
 
     if not serializer.is_valid():

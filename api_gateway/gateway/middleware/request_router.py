@@ -46,6 +46,9 @@ class RequestRouterMiddleware:
             '/api/admin/list/': 'account',
             '/api/admin/': 'account',
 
+            '/api/forgot-password/': 'account',
+            '/api/reset-password/': 'account',
+
             '/api/media': 'course',
             '/api/media/': 'course',
             '/api/courses': 'course',

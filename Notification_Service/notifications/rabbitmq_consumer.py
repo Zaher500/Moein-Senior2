@@ -43,6 +43,7 @@ def record_failed_otp(data, error):
             email=data["email"],
             retry_count=data.get("retry_count", 0),
             failure_reason=get_failure_reason(error),
+            purpose=data.get("purpose", FailedOTP.Purpose.REGISTRATION),
         )
 
     except Exception:
@@ -59,11 +60,18 @@ def callback(ch, method, properties, body):
         email = data.get("email")
         otp = data.get("otp")
         retry_count = data.get("retry_count", 0)
+        purpose = data.get(
+            "purpose", FailedOTP.Purpose.REGISTRATION
+        )
+
+        if purpose not in FailedOTP.Purpose.values:
+            ch.basic_ack(delivery_tag=method.delivery_tag)
+            return
 
         print(f"Received OTP for {email} | Retry: {retry_count}")
 
         try:
-            send_email_otp(email, otp)
+            send_email_otp(email, otp, purpose=purpose)
         except Exception as error:
             email_send_error = error
             raise
@@ -71,10 +79,10 @@ def callback(ch, method, properties, body):
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
     except Exception as e:
-        print("Error:", str(e))
+        print("OTP processing failed.")
 
         if not isinstance(data, dict):
-            print("Invalid OTP message format. Message discarded.")
+            print("OTP processing failed.")
             ch.basic_ack(delivery_tag=method.delivery_tag)
             return
 
@@ -92,10 +100,19 @@ def callback(ch, method, properties, body):
             print(f"Retrying... ({retry_count + 1})")
 
         else:
+            failed_data = data
+
+            if data.get("purpose") == FailedOTP.Purpose.PASSWORD_RESET:
+                failed_data = {
+                    "email": data.get("email"),
+                    "purpose": FailedOTP.Purpose.PASSWORD_RESET,
+                    "retry_count": retry_count,
+                }
+
             ch.basic_publish(
                 exchange="",
                 routing_key="send_otp_failed_queue",
-                body=json.dumps(data),
+                body=json.dumps(failed_data),
             )
 
             print("Sent to Dead Letter Queue")

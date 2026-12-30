@@ -62,6 +62,7 @@ class FailedOTPAPITests(TestCase):
             {
                 "id",
                 "email",
+                "purpose",
                 "retry_count",
                 "failure_reason",
                 "failed_at",

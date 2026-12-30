@@ -1,37 +1,40 @@
-import random
+import secrets
 import requests
 from django.conf import settings
 from .rabbitmq_publisher import publish_otp  #AR
 
 def generate_otp():
-    return str(random.randint(100000, 999999))
+    return str(secrets.randbelow(900000) + 100000)
 
 
-def send_otp(email, otp, username):
-    #  1. نحاول RabbitMQ أولاً
+def send_otp(email, otp, username, purpose="REGISTRATION"):
     try:
-        publish_otp(email, otp)
+        publish_otp(email, otp, purpose=purpose)
+
         print("OTP sent via RabbitMQ")
 
-        #  إذا نجح، لا نستخدم HTTP
         return {"message": "OTP sent via RabbitMQ"}
 
-    except Exception as e:
-        print("RabbitMQ failed, fallback to HTTP:", str(e))
-
-    #  2. fallback إلى HTTP فقط إذا فشل RabbitMQ
-    url = settings.NOTIFICATION_SERVICE_URL
+    except Exception:
+        print("RabbitMQ failed, fallback to HTTP")
 
     payload = {
         "email": email,
         "otp": otp,
-        "username": username
+        "username": username,
+        "purpose": purpose,
     }
 
     try:
-        response = requests.post(url, json=payload, timeout=30)
+        response = requests.post(
+            settings.NOTIFICATION_SERVICE_URL,
+            json=payload,
+            timeout=30,
+        )
+
         response.raise_for_status()
         return response.json()
-    except Exception as e:
-        print("HTTP also failed:", str(e))
+
+    except Exception:
+        print("HTTP OTP delivery failed")
         return {"error": "Failed to send OTP"}

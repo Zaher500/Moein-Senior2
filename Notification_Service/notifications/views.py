@@ -19,36 +19,32 @@ class SendOTPEmailAPIView(APIView):
         serializer = SendOTPSerializer(data=request.data)
 
         if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         data = serializer.validated_data
 
         email = data["email"]
         otp = data["otp"]
         username = data.get("username", "User")
-
-        subject = "Your OTP Code"
-        message = f"""
-Hello {username},
-
-Your OTP code is: {otp}
-
-This code will expire soon.
-"""
+        purpose = data["purpose"]
 
         try:
-            send_email_otp(email, otp, username)
-        except Exception as e:
+            send_email_otp(email, otp, username, purpose=purpose)
+
+        except Exception:
             return Response(
-                {"error": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                {"error": "Failed to send OTP"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
         return Response(
             {"message": "OTP email sent successfully"},
             status=status.HTTP_200_OK,
         )
-    
+
 
 
 #AYO

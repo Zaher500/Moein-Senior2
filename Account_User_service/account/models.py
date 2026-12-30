@@ -254,3 +254,23 @@ class StudentUploadAuditLog(models.Model):
     class Meta:
         db_table = "StudentUploadAuditLog"
         ordering = ["-created_at", "-id"]
+
+
+class PasswordResetOTP(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="password_reset_otp",
+    )
+
+    otp_hash = models.CharField(max_length=255, blank=True)
+    otp_expires_at = models.DateTimeField()
+    otp_sent_at = models.DateTimeField()
+    otp_attempts = models.PositiveSmallIntegerField(default=0)
+
+    account_updated_at = models.DateTimeField()
+
+    send_window_started_at = models.DateTimeField()
+    send_count = models.PositiveSmallIntegerField(default=1)
+
+    used_at = models.DateTimeField(null=True, blank=True)
