@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result and the progress page.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, and the first two steps of a new plan.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -47,7 +47,11 @@ const CONVERSATION_URL = `/assistant/${CONVERSATION_IDS[0]}`;
 const QUIZ_ID = '60000000-0000-4000-8000-000000000001';
 const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
 const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
-const PAGE_LABELS = { '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
+const PLAN_IDS = [1, 2, 3].map((n) => `90000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+const PLAN_URL = `/study-plans/${PLAN_IDS[0]}`;
+// The second step of a new plan, with the choices of the first one kept from before (see startSeededChrome).
+const TIME_URL = '/study-plans/new?step=2';
+const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [TIME_URL]: 'new-plan-time', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -218,6 +222,46 @@ const TOPICS = ['المتطلبات غير الوظيفية', 'أصحاب الم
   topic, scope_type: 'course', scope_id: COURSE_ID, incorrect_answers: 6 - (i >> 1), unanswered_questions: 0, evaluated_questions: 8, priority: i < 3 ? 'HIGH' : 'MEDIUM',
 }));
 
+// Three plans of two courses: four weeks with tasks on most days, the first one still running.
+const dayFromNow = (n) => {
+  const date = new Date();
+  date.setDate(date.getDate() + n);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const PLANS = PLAN_IDS.map((plan_id, p) => {
+  const start = -7 - p * 40;
+  const done = (day) => day < -1 || p > 0; // yesterday's are left: the page offers to rearrange them
+  const schedule = Array.from({ length: 28 }, (_, i) => start + i)
+    .filter((day) => day % 4 !== 3)
+    .map((day) => ({
+      date: dayFromNow(day),
+      total_minutes: 90,
+      tasks: [0, 1].map((i) => {
+        const task_id = `7000${p}000-0000-4000-8000-${String((day - start) * 10 + i).padStart(12, '0')}`;
+        return { type: 'study', course_id: COURSE_ID, course_name: 'هندسة البرمجيات', lecture_id: LECTURE_IDS[i], topic: TOPICS[(day - start + i) % TOPICS.length].topic, duration_minutes: 45, page_numbers: [1, 2, 3], source_task_id: task_id, task_id, completion_status: done(day) ? 'completed' : 'pending' };
+      }),
+    }));
+  const all = schedule.flatMap((day) => day.tasks);
+  const completed = all.filter((task) => task.completion_status === 'completed').length;
+  return {
+    plan_id,
+    status: 'ready',
+    start_date: dayFromNow(start),
+    total_courses: 1,
+    courses: [{ course_id: COURSE_ID, course_name: 'هندسة البرمجيات', exam_date: dayFromNow(start + 29) }],
+    created_at: new Date(Date.UTC(2026, 10, 9 - p, 9)).toISOString(),
+    progress: { total_tasks: all.length, completed_tasks: completed, pending_tasks: all.length - completed, missed_tasks: 0, completion_percentage: Math.round((completed / all.length) * 10_000) / 100 },
+    schedule,
+    generation_parameters: { courses: [{ course_id: COURSE_ID, course_name: 'هندسة البرمجيات', lecture_ids: LECTURE_IDS.slice(0, 2), exam_date: dayFromNow(start + 29) }] },
+  };
+});
+
+const DRAFT = {
+  start: null,
+  minutes: 120,
+  courses: [{ id: COURSE_ID, name: 'هندسة البرمجيات', lectures: LECTURE_IDS.map((id, n) => ({ id, name: LECTURE_NAMES[n] })), exam: dayFromNow(12), level: 'intermediate' }],
+};
+
 function startMockGateway(pdf) {
   const server = http.createServer((req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
@@ -243,6 +287,9 @@ function startMockGateway(pdf) {
       if (url.pathname === '/api/chat/sessions/') return send(CONVERSATION_IDS.map((_, n) => sessionOut(n)));
       if (url.pathname === `/api/chat/sessions/${CONVERSATION_IDS[0]}/`) return send({ session: sessionOut(0), messages: messagesOut() });
       if (url.pathname === `/api/quiz/${QUIZ_ID}/`) return send({ success: true, message: 'ok', data: QUIZ });
+      if (url.pathname === '/api/study-plans/') return send({ count: PLANS.length, plans: PLANS.map((plan) => ({ ...plan, schedule: undefined, generation_parameters: undefined })) });
+      const plan = PLANS.find((other) => url.pathname === `/api/study-plans/${other.plan_id}/`);
+      if (plan) return send(plan);
       if (url.pathname === '/api/quiz/progress/') return send({ success: true, message: 'ok', data: PROGRESS });
       if (url.pathname === '/api/quiz/review-topics/') return send({ success: true, message: 'ok', data: { topic_performance: TOPICS } });
       if (url.pathname === '/api/quiz/mine/') {
@@ -283,7 +330,7 @@ async function waitFor(url, timeoutMs = 60_000) {
 // app files load, so the measured load is still cold), then point Lighthouse at that Chrome by
 // its debugging port. (Passing --user-data-dir through lhci's chromeFlags did not work: the
 // launched Chrome came up without the seeded storage.)
-async function startSeededChrome(token) {
+async function startSeededChrome(token, url) {
   const dir = mkdtempSync(path.join(tmpdir(), 'moein-lh-'));
   const chrome = spawn(CHROME, [...LAUNCH_FLAGS, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank'], {
     stdio: 'ignore',
@@ -308,10 +355,11 @@ async function startSeededChrome(token) {
       route.fulfill({ contentType: 'text/html', headers: { 'Cache-Control': 'no-store' }, body: '<!doctype html><title>seed</title>' }),
     );
     await page.goto(`${BASE}/__seed`);
-    await page.evaluate((t) => {
+    await page.evaluate(([t, draft]) => {
       localStorage.setItem('moein.session', t);
+      if (draft) localStorage.setItem('moein.plan.draft.lh-1', draft);
       localStorage.setItem('moein.prefs', JSON.stringify({ lang: 'ar', theme: 'light' }));
-    }, token);
+    }, [token, url === TIME_URL ? JSON.stringify(DRAFT) : null]);
     await page.close();
     await browser.close(); // disconnects Playwright; Chrome keeps running for Lighthouse
     return { port, stop };
@@ -338,8 +386,9 @@ function printScores() {
   const byUrl = new Map();
   for (const file of readdirSync(dir).filter((f) => /^lhr-.*\.json$/.test(f))) {
     const lhr = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
-    const url = new URL(lhr.requestedUrl).pathname;
-    const final = new URL(lhr.finalDisplayedUrl).pathname;
+    const pageOf = (address) => new URL(address).pathname + new URL(address).search;
+    const url = pageOf(lhr.requestedUrl);
+    const final = pageOf(lhr.finalDisplayedUrl);
     if (final !== url) throw new Error(`${url} ended on ${final}: the run did not measure the intended page`);
     const api = lhr.audits['network-requests'].details.items.filter((item) => new URL(item.url).pathname.startsWith('/api/'));
     const bad = api.filter((item) => item.statusCode !== 200);
@@ -349,7 +398,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
+    const needed = { '/study-plans': '/api/study-plans/', '/study-plans/new': '/api/courses/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({
@@ -367,7 +416,7 @@ function printScores() {
     const url = PAGE_LABELS[pathname] ?? pathname;
     const m = (key) => median(runs.map((r) => r[key]));
     console.log(
-      `  ${url.padEnd(12)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
+      `  ${url.padEnd(13)} performance ${Math.round(m('performance') * 100)}  accessibility ${Math.round(m('accessibility') * 100)}  best practices ${Math.round(m('bestPractices') * 100)}  | LCP ${Math.round(m('lcp'))} ms  TBT ${Math.round(m('tbt'))} ms  CLS ${m('cls').toFixed(3)}  (runs: ${runs.map((r) => Math.round(r.performance * 100)).join('/')})`,
     );
   }
 }
@@ -389,7 +438,7 @@ try {
   if (PAGES.includes('/login') && (await lhci(['collect', '--additive', `--url=${BASE}/login`, `--numberOfRuns=${RUNS}`])) !== 0) throw new Error('collect /login failed');
   for (const page of PAGES.filter((p) => p !== '/login')) {
     for (let i = 0; i < RUNS; i += 1) {
-      const chrome = await startSeededChrome(makeToken('sara'));
+      const chrome = await startSeededChrome(makeToken('sara'), page);
       let code;
       try {
         code = await lhci(['collect', '--additive', `--url=${BASE}${page}`, '--numberOfRuns=1', '--settings.disableStorageReset=true', `--settings.port=${chrome.port}`]);

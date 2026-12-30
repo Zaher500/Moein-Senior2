@@ -8,6 +8,10 @@ import { RootLayout } from './RootLayout';
 import type { RouteHandle } from './routeMeta';
 import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 
+// Not used here. The menu and the calendar share it, in two chunks: from here it is in the entry file, and not one
+// more small request for every page (Lighthouse 95 instead of 96 on the home page).
+export { trapTab } from '../shared/lib/focusable';
+
 // Pages load lazily, one chunk per area, so the login page does not download the shell and the
 // shell does not download the auth forms. Guards, session and API code stay in the main chunk.
 const authChunk = () => import('../features/auth/pages');
@@ -16,6 +20,8 @@ const coursesChunk = () => import('../features/courses/coursesChunk');
 const assistantChunk = () => import('../features/assistant/assistantChunk');
 const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
 const progressChunk = () => import('../features/progress/progressChunk');
+const plansChunk = () => import('../features/plans/plansChunk');
+const newPlanChunk = () => import('../features/plans/newPlanChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
@@ -24,6 +30,7 @@ const featurePages: Partial<Record<string, RouteObject['lazy']>> = {
   '/assistant': async () => ({ Component: (await assistantChunk()).AssistantPage }),
   '/quizzes': async () => ({ Component: (await quizzesChunk()).QuizzesPage }),
   '/progress': async () => ({ Component: (await progressChunk()).ProgressPage }),
+  '/study-plans': async () => ({ Component: (await plansChunk()).PlansPage }),
 };
 
 // One route with and without a conversation: the page stays mounted when moving between them.
@@ -93,6 +100,9 @@ export const routes: RouteObject[] = [
                 handle: handle('nav.quizzes'),
                 lazy: async () => ({ Component: (await quizzesChunk()).ResultPage }),
               },
+              { path: '/study-plans/new', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).NewPlanPage }) },
+              { path: '/study-plans/jobs/:jobId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await newPlanChunk()).JobPage }) },
+              { path: '/study-plans/:planId', handle: handle('nav.studyPlans'), lazy: async () => ({ Component: (await plansChunk()).PlanPage }) },
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),

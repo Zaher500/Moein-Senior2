@@ -98,7 +98,7 @@ export function FileDrop({ label, hint, accept, file, onChoose, onSeveral, error
             </span>
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
               <p id={`${id}-chosen`} className="w-full text-body-md">
-                <bdi className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{file.name}</bdi>{' '}
+                <bdi className="line-clamp-2 font-medium [overflow-wrap:anywhere] text-align-match-parent">{file.name}</bdi>{' '}
                 <span className="text-body-sm text-on-surface-variant">{sizeText(file.size, i18n.language)}</span>
               </p>
               {/* For the mouse and the finger; with the keyboard it is the input itself. */}

@@ -296,6 +296,28 @@ dialog[open] {
 dialog[open].dialog-sheet {
   animation-name: sheet-in;
 }
+/* Its buttons stay at its lower edge and the rest scrolls behind them, fading out just above. Not in a very low
+   window (the keyboard is open), where they would take the room of the field. */
+@media (height >= 25rem) {
+  .dialog-sheet {
+    scroll-padding-block: 5rem 6rem;
+  }
+  .dialog-sheet .dialog-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -1.5rem -1.5rem;
+    padding: 0.5rem 1.5rem 1.5rem;
+    background: var(--color-surface);
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -1rem 0 100%;
+      background: linear-gradient(to top, var(--color-surface), transparent);
+      pointer-events: none;
+    }
+  }
+}
 @keyframes sheet-in {
   from {
     transform: translateY(100%);
@@ -312,6 +334,7 @@ dialog[open]::backdrop {
 }
 
 /* A "⋯" menu opens from the corner next to its button (top right, top left in RTL). */
+.date-popover,
 .menu-panel {
   animation: menu-in var(--motion-enter) var(--ease-enter);
   transform-origin: top right;
@@ -372,6 +395,15 @@ dialog[open]::backdrop {
     transform: scale(0.6);
   }
 }
+/* Study plans: the mark grows out of the ring, which stays. Nothing fades, so no frame is empty. */
+.check-grow {
+  animation: check-grow var(--motion-enter) var(--ease-enter);
+}
+@keyframes check-grow {
+  from {
+    transform: scale(0.3);
+  }
+}
 .summary-reveal {
   animation: summary-reveal calc(var(--motion-enter) * 2) var(--ease-enter);
 }
@@ -380,6 +412,22 @@ dialog[open]::backdrop {
     opacity: 0;
     transform: translateY(0.75rem);
   }
+}
+
+/* The steps of a new study plan: the page fills the window, so the bar with "Next" is always at its lower edge. */
+.plan-steps {
+  min-height: calc(100dvh - 5.8125rem);
+}
+@media (width >= 64rem) {
+  .plan-steps {
+    min-height: calc(100dvh - 6.3125rem);
+  }
+}
+html:has(.plan-steps) main {
+  padding-bottom: 0;
+}
+html:has(.plan-steps) .toast-region {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
 
 /* Assistant page. The page itself scrolls; the title bar sticks under the shell's header (4.3125rem),

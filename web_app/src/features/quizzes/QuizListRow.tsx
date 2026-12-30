@@ -53,7 +53,7 @@ export const QuizListRow = memo(function QuizListRow({ row, lecture, courseName,
           data-quiz-link={quizId}
           aria-label={t('quiz.page.actionLabel', { action, name: title })}
           dir={dirOf(title)}
-          className="block w-fit max-w-full text-body-lg font-medium text-on-surface transition-colors duration-(--motion-state) [overflow-wrap:anywhere] group-hover:text-primary focus-visible:outline-none after:absolute after:inset-0 group-last:after:rounded-b-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+          className="block w-fit max-w-full text-align-match-parent text-body-lg font-medium text-on-surface transition-colors duration-(--motion-state) [overflow-wrap:anywhere] group-hover:text-primary focus-visible:outline-none after:absolute after:inset-0 group-last:after:rounded-b-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
         >
           {title}
         </Link>
@@ -71,7 +71,7 @@ export const QuizListRow = memo(function QuizListRow({ row, lecture, courseName,
         {state.kind === 'open' ? (
           <div className="flex w-full max-w-52 flex-col gap-1.5">
             <span className="text-label-md text-primary">{progress}</span>
-            <ProgressBar label={progress} value={(state.answered / state.total) * 100} className="h-1.5" />
+            <ProgressBar label={progress} value={(state.answered / state.total) * 100} height="h-1.5" />
           </div>
         ) : (
           <span className={cn('inline-flex items-center gap-1.5 text-label-md', state.kind === 'failed' ? 'text-error' : state.kind === 'new' ? 'text-primary' : 'text-on-surface-variant')}>

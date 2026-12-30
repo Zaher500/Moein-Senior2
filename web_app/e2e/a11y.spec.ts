@@ -23,6 +23,8 @@ import {
 } from './support';
 import { begin, DONT_KNOW, mockQuizzes, quizTexts, quizUrl, resultUrl, sampleQuiz, fillProgress, progressTexts } from './quizSupport';
 import { attemptId, quizId, type ServerQuiz } from '../src/test/quizServer';
+import { jobId, makePlan, planId, samplePlan, shiftDay } from '../src/test/planServer';
+import { keep, KEPT, localToday, mockNewPlan, mockPlans, newPlanTexts, planTexts, readyDraft, type PlanControl } from './planSupport';
 
 // WCAG 2.2 A/AA plus axe best practices; the goal is zero violations on every page.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -37,6 +39,8 @@ interface PageCase {
   setup?: (page: Page, lang: Lang) => Promise<void>;
   /** Extra API mocks, set before the page loads. */
   mock?: (api: MockApi, lang: Lang) => void;
+  /** What the browser has kept from the last time. */
+  kept?: (lang: Lang) => Record<string, object>;
 }
 
 // The first sample course, with one lecture per status (or none).
@@ -52,7 +56,7 @@ const CASES: PageCase[] = [
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
   { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/study-plans', session: 'student' },
+  { name: 'coming soon', path: '/transcription', session: 'student' },
   { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
   { name: 'my courses (empty)', path: '/courses', session: 'student' },
   {
@@ -169,6 +173,8 @@ const CASES: PageCase[] = [
   ...lectureCases(),
   ...quizCases(),
   ...creatingCases(),
+  ...planCases(),
+  ...newPlanCases(),
   { name: 'settings', path: '/settings', session: 'student' },
   { name: 'admin', path: '/admin', session: 'admin' },
   { name: '404', path: '/no-such-page' },
@@ -287,6 +293,223 @@ function lectureCases(): PageCase[] {
   ];
 }
 
+function planCases(): PageCase[] {
+  const today = localToday();
+  const path = `/study-plans/${planId(3)}`;
+  const over = (n: number) => makePlan({ n, today, start: -20, courses: [['Networks', -2]], tasks: [{ day: -9, status: 'missed' }] });
+  const all = (lang: Lang) => [samplePlan(lang, today, 3), over(2), over(1)];
+  return [
+    { name: 'study plans (none)', path: '/study-plans', session: 'student', mock: (api, lang) => mockPlans(api, lang, []), setup: async (page, lang) => expect(page.getByText(planTexts[lang].empty.title)).toBeVisible() },
+    {
+      name: 'study plans: others, and the days of the current one could not be loaded',
+      path: '/study-plans',
+      session: 'student',
+      mock: (api, lang) => mockPlans(api, lang, all(lang)).fail.push(planId(3)),
+      setup: async (page, lang) => expect(page.getByText(planTexts[lang].planError)).toBeVisible(),
+    },
+    { name: 'study plans: none running', path: '/study-plans', session: 'student', mock: (api, lang) => mockPlans(api, lang, [over(2)]), setup: async (page, lang) => expect(page.getByText(planTexts[lang].noCurrent)).toBeVisible() },
+    {
+      name: 'a study plan: past days open, one task being saved, a deleted lecture, the menu open',
+      path,
+      session: 'student',
+      mock: (api, lang) => Object.assign(mockPlans(api, lang, all(lang)), { deleted: [11], saveMs: 60_000 }),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: planTexts[lang].past.title }).click();
+        await page.locator('[data-task] > button').nth(1).click();
+        await page.locator('[data-task] [aria-haspopup]').first().click();
+        await expect(page.getByRole('menu')).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan on a phone: the progress and the exams open',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: (api, lang) => mockPlans(api, lang, all(lang)),
+      setup: async (page, lang) => {
+        await page.getByRole('region', { name: planTexts[lang].progress.title }).getByRole('button').click();
+        await expect(page.locator('[data-course]').last()).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan: a task that could not be saved',
+      path,
+      session: 'student',
+      mock: (api, lang) => Object.assign(mockPlans(api, lang, all(lang)), { failSaves: true }),
+      setup: async (page) => {
+        await page.locator('[data-task] > button').nth(1).click();
+        await expect(page.locator('[data-toast]')).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan: the past days open, and the menu of a task that is left',
+      path,
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: (api, lang) => mockPlans(api, lang, [makePlan({ n: 3, today, start: -4, courses: [['Networks', 5]], tasks: [{ day: -2 }, { day: 0 }] })]),
+      setup: async (page, lang) => {
+        await page.getByRole('button', { name: planTexts[lang].past.title }).click();
+        await page.locator('[data-task] [aria-haspopup]').last().click();
+        await expect(page.getByRole('menuitem', { name: planTexts[lang].replan.offer })).toBeVisible();
+      },
+    },
+    {
+      name: 'study plans: the question before a delete',
+      path: '/study-plans',
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: (api, lang) => mockPlans(api, lang, all(lang)),
+      setup: async (page, lang) => {
+        await page.locator('[data-plan] [aria-haspopup]').last().click();
+        await page.getByRole('menuitem', { name: planTexts[lang].delete.action }).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+      },
+    },
+    {
+      name: 'a study plan that is being deleted: its page, with Undo there and in the message',
+      path,
+      session: 'student',
+      mock: (api, lang) => mockPlans(api, lang, all(lang)),
+      setup: async (page, lang) => {
+        await page.locator('main [aria-haspopup]').first().click();
+        await page.getByRole('menuitem', { name: planTexts[lang].delete.action }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
+        await expect(page).toHaveURL(/\/study-plans$/);
+        await page.goBack();
+        await expect(page.getByRole('main').getByRole('button', { name: locales[lang].lectures.delete.undo })).toBeVisible();
+      },
+    },
+    ...[
+      { name: 'the days before are not finished: the question', minutes: 60, width: 1440, text: (lang: Lang) => planTexts[lang].replan.stays },
+      { name: 'the days before are not finished: too little time', minutes: 900, width: 375, press: true, text: (lang: Lang) => planTexts[lang].replan.enoughLong.split('{{time}}')[1] },
+      { name: 'the days before are not finished: a time that is enough', minutes: 900, width: 375, press: true, take: true, text: (lang: Lang) => planTexts[lang].replan.fitsLong.split('{{time}}')[1] },
+      { name: 'the days before are not finished: no time is enough', minutes: 3000, width: 1440, press: true, text: (lang: Lang) => planTexts[lang].replan.never },
+    ].map(
+      ({ name, minutes, width, press: pressed, take, text }): PageCase => ({
+        name: `a study plan: ${name}`,
+        path,
+        session: 'student',
+        viewport: { width, height: 812 },
+        mock: (api, lang) => mockPlans(api, lang, [makePlan({ n: 3, today, start: -4, courses: [['Networks', 2], ['Databases', -1]], tasks: [{ day: -2, minutes }, { day: -3, course: 1 }, { day: 0 }] })]),
+        setup: async (page, lang) => {
+          await page.getByRole('button', { name: planTexts[lang].replan.offer }).first().click();
+          if (pressed) await page.getByRole('dialog').getByRole('button', { name: planTexts[lang].replan.confirm, exact: true }).click();
+          if (take) await page.getByRole('alert').getByRole('button').click();
+          await expect(page.getByRole('dialog').getByText(text(lang))).toBeVisible();
+        },
+      }),
+    ),
+  ];
+}
+
+/** A new plan: the steps, what can be missing or refused, and every state of the wait. */
+function newPlanCases(): PageCase[] {
+  const today = localToday();
+  const NEW = '/study-plans/new';
+  const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+  const start = (set?: (control: PlanControl, lang: Lang) => void) => (api: MockApi, lang: Lang) => {
+    const control = mockPlans(api, lang, []);
+    mockNewPlan(api, lang, control);
+    set?.(control, lang);
+  };
+  const draft = (change?: object) => (lang: Lang) => ({ [KEPT.draft]: readyDraft(lang, change) });
+  const without = (lang: Lang) => readyDraft(lang).courses.map((course, i) => (i ? { ...course, exam: '' } : course));
+  const askFor = (control: PlanControl, lang: Lang) =>
+    control.server.handle('POST', '/api/study-plans/generate/', { start_date: today, daily_study_minutes: 120, courses: readyDraft(lang).courses.map((course) => ({ course_id: course.id, lecture_ids: course.lectures.map((lecture) => lecture.id), exam_date: course.exam, knowledge_level: course.level })) });
+  /** Asked for so many minutes ago; `job`: what the service says about it. */
+  const waiting = (name: string, minutes: number, job: object, text: (lang: Lang) => string): PageCase => ({
+    name: `a new study plan: ${name}`,
+    path: `/study-plans/jobs/${jobId(1)}`,
+    session: 'student',
+    mock: start((control, lang) => {
+      askFor(control, lang);
+      Object.assign(control.server.state.jobs[0], job);
+    }),
+    kept: (lang) => ({ ...draft()(lang), [KEPT.making]: { jobId: jobId(1), at: Date.now() - minutes * 60_000, lectures: 3, start: today, courseIds: [], before: [] } }),
+    setup: async (page, lang) => expect(page.getByText(text(lang), { exact: true })).toBeVisible(),
+  });
+  const short = (days: number, required: number, missing: number) => ({ exam_date: shiftDay(today, days), required_minutes: required, available_minutes: required - missing, missing_minutes: missing });
+  return [
+    {
+      name: 'a new study plan: the lectures, every course open, nothing chosen though Next was pressed',
+      path: NEW,
+      session: 'student',
+      mock: start(),
+      setup: async (page, lang) => {
+        for (const i of [0, 1, 2, 3]) await page.locator('[data-course] h3 button').nth(i).click();
+        await press(page, newPlanTexts[lang].next);
+        await expect(page.getByText(newPlanTexts[lang].missing.lectures)).toBeVisible();
+      },
+    },
+    { name: 'a new study plan: the choices from last time', path: NEW, session: 'student', mock: start(), kept: draft(), setup: async (page, lang) => expect(page.getByText(newPlanTexts[lang].kept.title)).toBeVisible() },
+    {
+      name: 'a new study plan: the time, with an own time out of range and an exam missing',
+      path: `${NEW}?step=2`,
+      session: 'student',
+      viewport: { width: 375, height: 812 },
+      mock: start(),
+      kept: (lang) => draft({ minutes: 3, courses: without(lang) })(lang),
+      setup: async (page, lang) => {
+        await press(page, newPlanTexts[lang].next);
+        await expect(page.getByText(newPlanTexts[lang].time.examProblems.missing)).toBeVisible();
+      },
+    },
+    ...[1440, 375].map(
+      (width): PageCase => ({
+        name: `a new study plan: the calendar at ${width} px, with days that cannot be chosen`,
+        path: `${NEW}?step=2`,
+        session: 'student',
+        viewport: { width, height: 812 },
+        mock: start(),
+        kept: draft(),
+        setup: async (page, lang) => {
+          await page.getByLabel(newPlanTexts[lang].time.start).click();
+          await expect(page.getByRole('dialog').locator('[data-cursor]:not([inert] *)')).toBeVisible();
+        },
+      }),
+    ),
+    {
+      name: 'a new study plan: the months of a year',
+      path: `${NEW}?step=2`,
+      session: 'student',
+      mock: start(),
+      kept: draft(),
+      setup: async (page, lang) => {
+        await page.getByLabel(newPlanTexts[lang].time.exam).first().click();
+        await page.getByRole('dialog').locator('[aria-live]').click();
+        await expect(page.getByRole('dialog').getByRole('button', { pressed: true })).toBeVisible();
+      },
+    },
+    { name: 'a new study plan: the review', path: `${NEW}?step=3`, session: 'student', mock: start(), kept: draft(), setup: async (page, lang) => expect(page.getByRole('heading', { name: newPlanTexts[lang].review.title })).toBeVisible() },
+    {
+      name: 'a new study plan: a lecture is not ready',
+      path: `${NEW}?step=3`,
+      session: 'student',
+      mock: start((control, lang) => void control.server.state.notReady.push(readyDraft(lang).courses[0].lectures[0].id)),
+      kept: draft(),
+      setup: async (page, lang) => {
+        await press(page, newPlanTexts[lang].create);
+        await expect(page.getByRole('button', { name: newPlanTexts[lang].notReady.without })).toBeVisible();
+      },
+    },
+    waiting('waiting', 1, { status: 'processing' }, (lang) => newPlanTexts[lang].waiting.started),
+    waiting('waiting for half an hour', 31, { status: 'processing' }, (lang) => newPlanTexts[lang].waiting.again),
+    waiting('it could not be made', 1, { status: 'failed', error: 'x' }, (lang) => newPlanTexts[lang].failed.title),
+    waiting('not enough time', 1, { status: 'insufficient_time', deadline_checks: [short(7, 1270, 430), short(12, 1500, 60)] }, (lang) => newPlanTexts[lang].noTime.title),
+    waiting('the plan was deleted', 1, { status: 'completed', plan_id: planId(99) }, (lang) => newPlanTexts[lang].job.deleted),
+    {
+      name: 'a new study plan: the message on another page that it is ready',
+      path: '/settings',
+      session: 'student',
+      mock: start((control, lang) => {
+        askFor(control, lang);
+        control.server.finish();
+      }),
+      kept: waiting('', 1, {}, () => '').kept,
+      setup: async (page) => expect(page.locator('[data-toast]')).toBeVisible(),
+    },
+  ];
+}
 function quizCases(): PageCase[] {
   const path = quizUrl(sampleQuiz('en'));
   const withAnswers = (answers: string[], submitted = false) => (api: MockApi, lang: Lang) => {
@@ -597,6 +820,7 @@ async function scan(page: Page, c: PageCase, lang: Lang, theme: Theme) {
     // Simulate a deploy that removed an old chunk: the lazy 404 page cannot load.
     await page.route('**/assets/NotFoundPage-*.js', (route) => route.abort());
   }
+  for (const [key, value] of Object.entries(c.kept?.(lang) ?? {})) await keep(page, key, value);
   await page.goto(c.path);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   if (c.name.startsWith('error page')) {

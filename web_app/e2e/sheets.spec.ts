@@ -175,7 +175,7 @@ test('while it saves the sheet only gives a little; Back and a tap outside do no
 
 test('pulled down while the quiz is being created: it goes on, is sent once, and the choices were kept', async ({ page }) => {
   const s = await setup(page, 'ar');
-  s.control.createDelayMs = 1500;
+  s.control.createDelayMs = 4000; // still on its way when the sheet is pulled down, also on a busy machine
   await page.goto(lectureUrl(s.lectures[0]));
   const open = () => page.getByRole('button', { name: s.m.lecture.quiz.action }).tap();
   await open();
@@ -187,7 +187,7 @@ test('pulled down while the quiz is being created: it goes on, is sent once, and
   await sheet(page).getByRole('button', { name: s.t.create.submit }).tap();
   await drag(page, await risen(page), 220);
   await expect(sheet(page)).toHaveCount(0);
-  await expect(page.locator('[data-toast]')).toContainText(s.t.create.started, { timeout: 6000 });
+  await expect(page.locator('[data-toast]')).toContainText(s.t.create.started, { timeout: 10_000 });
   expect(s.control.quiz.state.created).toEqual([['existing', expect.objectContaining({ num_questions: 20 })]]);
 });
 

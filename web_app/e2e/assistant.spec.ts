@@ -557,7 +557,9 @@ for (const lang of ['ar', 'en'] as const) {
 test('phone panel: it shows the choice, closes, and the conversation has the focus', async ({ page }) => {
   await setup(page, 'en');
   await page.setViewportSize(PHONE);
-  await page.goto(urlOf(1));
+  // With the conversations there: opened before them, the focus is on the panel's X.
+  await Promise.all([page.waitForResponse('**/api/chat/sessions/'), page.goto(urlOf(1))]);
+  await expect(page.locator('.assistant-thread [data-answer]')).toBeVisible();
   await page.getByRole('button', { name: en.assistant.conversations }).click();
   const panel = page.getByRole('dialog', { name: en.assistant.conversations });
   await expect(row(page, 1)).toBeFocused(); // the list opens where the student is

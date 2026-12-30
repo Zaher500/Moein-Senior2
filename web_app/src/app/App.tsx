@@ -4,7 +4,7 @@ import { AppProviders } from './AppProviders';
 import { AppErrorBoundary } from './errors/ErrorPage';
 import { createAppRouter } from './router';
 
-const queryClient = createQueryClient();
+export const queryClient = createQueryClient();
 const router = createAppRouter();
 
 export function App() {

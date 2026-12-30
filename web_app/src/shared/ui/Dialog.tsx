@@ -119,7 +119,7 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
       className={cn(
         'overflow-y-auto overscroll-contain border border-outline-variant',
         sheet
-          ? 'dialog-sheet mt-auto mr-(--scrollbar-gap) mb-0 ml-auto max-h-[85dvh] w-[calc(100%-var(--scrollbar-gap,0px))] max-w-lg sm:mx-auto rounded-t-lg border-b-0 pb-[env(safe-area-inset-bottom)]'
+          ? 'dialog-sheet mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-none rounded-t-lg border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] sm:max-w-lg sm:border-x'
           : cn('m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-lg', wide ? 'max-w-lg' : 'max-w-md'),
         'bg-surface p-0 text-on-surface shadow-overlay backdrop:bg-scrim',
       )}
@@ -144,7 +144,7 @@ export function Dialog({ title, onClose, busy = false, alert = false, describedB
   );
 }
 
-/** The button row at the bottom of a dialog (Cancel first, the main action last). */
+/** The button row at the bottom of a dialog (Cancel first, the main action last). In a sheet it is always in sight (index.css). */
 export function DialogActions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-end gap-3 pt-2">{children}</div>;
+  return <div className="dialog-actions flex flex-wrap items-center justify-end gap-3 pt-2">{children}</div>;
 }

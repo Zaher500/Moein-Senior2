@@ -1,0 +1,168 @@
+{
+  "newPlan": {
+    "title": "New plan",
+    "next": "Next",
+    "back": "Back",
+    "create": "Create the plan",
+    "toReview": "Done",
+    "steps": {
+      "lectures": "Lectures",
+      "time": "Time",
+      "review": "Check"
+    },
+    "missing": {
+      "lectures": "Choose at least one lecture.",
+      "start": "Choose the first day of the plan.",
+      "startPast": "Choose today or a later day as the first day.",
+      "minutes": "Choose a study time each day, from 5 minutes to 24 hours.",
+      "exam": "Choose the exam date of {{name}}.",
+      "examEarly": "Choose an exam date for {{name}} after the first day of the plan."
+    },
+    "kept": {
+      "title": "These are your choices from last time.",
+      "startAgain": "Start over",
+      "sure": "Start over?",
+      "sureBody": "The lectures and dates you chose for this plan are cleared. Your lectures and your other plans stay as they are.",
+      "dates": "Some dates have passed. Choose them again.",
+      "deleted_zero": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
+      "deleted_one": "{{names}} was deleted, so we took it out of the plan.",
+      "deleted_two": "2 lectures were deleted, so we took them out of the plan: {{names}}.",
+      "deleted_few": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
+      "deleted_many": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
+      "deleted_other": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
+      "unready_zero": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_one": "{{names}} isn't ready, so we took it out of the plan.",
+      "unready_two": "2 lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_few": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_many": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_other": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}."
+    },
+    "lectures": {
+      "title": "What will you study?",
+      "limits": "Choose up to {{lectures}} lectures, from {{courses}} courses at most.",
+      "count": "{{chosen}} of {{max}} lectures chosen",
+      "chosen": "{{chosen}} of {{total}} chosen",
+      "noCourses": "No courses yet",
+      "noCoursesBody": "Add a course and upload its lectures first, then create your plan.",
+      "toCourses": "Open My courses",
+      "coursesError": "We couldn't load your courses.",
+      "error": "We couldn't load the lectures of this course.",
+      "empty": "This course has no lectures yet.",
+      "toCourse": "Open the course",
+      "reading": "Moein is still reading this lecture. You can choose it when it's done.",
+      "failed": "Moein couldn't read this lecture. Try uploading it again.",
+      "full": "You reached {{max}} lectures, the most a plan can have.",
+      "fullCourses": "You reached {{max}} courses, the most a plan can have.",
+      "room_zero": "No room for more lectures.",
+      "room_one": "Room for 1 more lecture.",
+      "room_two": "Room for 2 more lectures.",
+      "room_few": "Room for {{count}} more lectures.",
+      "room_many": "Room for {{count}} more lectures.",
+      "room_other": "Room for {{count}} more lectures.",
+      "all": "Select all",
+      "clear": "Clear all"
+    },
+    "levels": {
+      "beginner": "New to me",
+      "intermediate": "I know some",
+      "advanced": "I know it well"
+    },
+    "time": {
+      "title": "When will you study?",
+      "start": "First day of the plan",
+      "today": "Today, {{date}}",
+      "startProblems": {
+        "missing": "Choose the first day.",
+        "past": "Choose today or a later day."
+      },
+      "startNote": "The plan can't start before today.",
+      "examNote": "The exam must be after the first day of the plan ({{date}}).",
+      "exams": "Courses and exams",
+      "examsHint": "An exam must be after the first day of the plan. A course that is new to you gets more time.",
+      "exam": "Exam date",
+      "examProblems": {
+        "missing": "Choose the exam date.",
+        "early": "Choose a date after the first day of the plan."
+      },
+      "level": "How well do you know it?"
+    },
+    "review": {
+      "title": "Check your choices",
+      "body": "Then create the plan. Preparing it takes a few minutes.",
+      "edit": "Edit",
+      "editTime": "Edit the time and exams",
+      "editLectures": "Edit the lectures",
+      "time": "Time and exams",
+      "daily": "Every day",
+      "lectures": "Lectures ({{total}})"
+    },
+    "notReady": {
+      "text": "This lecture can't be added right now:",
+      "without": "Continue without it",
+      "others": "Choose other lectures"
+    },
+    "problems": {
+      "notSent": "We couldn't connect, and nothing was sent. Your choices are saved.",
+      "refused": "The plan wasn't created. Check your choices and try again."
+    },
+    "waiting": {
+      "title": "Preparing your plan",
+      "titleLost": "We're not sure your request arrived",
+      "titleReady": "Your plan is ready",
+      "steps": {
+        "sent": "Request received",
+        "making": "Reading your lectures and spreading them over the days",
+        "done": "Plan ready"
+      },
+      "stepDone": "(done)",
+      "received": "It will start soon.",
+      "started": "This usually takes a few minutes.",
+      "late": "This is taking longer than usual. The plan isn't ready yet.",
+      "stuck": "More than half an hour has passed, and the plan isn't ready. If you create it again, two plans may appear. You can delete one of them.",
+      "ready": "Opening it now.",
+      "lost": "The connection was lost before we got an answer. If your request arrived, the plan will open here when it's ready.",
+      "lostLong": "The plan hasn't appeared yet. If you create it again, two plans may appear. You can delete one of them.",
+      "again": "Create it again",
+      "leave": "You can leave this page. We'll tell you when it's ready.",
+      "leaveLater": "You can leave this page and come back later."
+    },
+    "job": {
+      "missing": "We couldn't find this plan",
+      "missingBody": "The link may be an old one.",
+      "error": "We couldn't check on this plan.",
+      "deleted": "This plan was ready, and then deleted",
+      "deletedBody": "You can create a new plan whenever you like."
+    },
+    "failed": {
+      "title": "We couldn't prepare the plan",
+      "body": "No plan was created. Your choices are saved, and you can try again.",
+      "bodyGone": "No plan was created. You can create a new one.",
+      "change": "Change the choices"
+    },
+    "noTime": {
+      "title": "There isn't enough time before the exams",
+      "body": "The plan isn't created yet. This is what is missing:",
+      "missing": "{{time}} short",
+      "exam": "Until the exam",
+      "ways": "What would help?",
+      "daily": "{{time}} every day",
+      "dailyBody": "That is enough for every exam.",
+      "dailyLong": "Enough, but a lot for one day.",
+      "fewer": "Fewer lectures",
+      "fewerBody": "Leave out what matters less for the exam.",
+      "dates": "Another exam date",
+      "datesSooner": "An earlier start, or another exam date",
+      "datesBody": "Only if the date can really change.",
+      "kept": "All your choices are saved.",
+      "again": "Choose again",
+      "againBody": "With more time each day, or fewer lectures."
+    },
+    "watch": {
+      "ready": "Your study plan is ready",
+      "open": "Open the plan",
+      "noTime": "There isn't enough time for your study plan",
+      "failed": "We couldn't create your study plan",
+      "show": "Show"
+    }
+  }
+}

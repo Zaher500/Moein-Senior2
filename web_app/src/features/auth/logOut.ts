@@ -1,3 +1,4 @@
+import { writeDraft } from '../plans/deviceStorage';
 import { clearQuizStorage, unsavedAttempts } from '../quizzes/deviceStorage';
 import { getSession, signOut } from './session';
 
@@ -7,11 +8,13 @@ export function setLogoutStep(step: typeof askFirst) {
   askFirst = step;
 }
 
-/** Ends the session. What this browser keeps of the student's quizzes goes too, unless `keep`. */
+/** Ends the session. What this browser keeps of the student's quizzes goes too, unless `keep`; and the choices for a new study plan. */
 export function finishLogout({ keep = false } = {}) {
   const userId = getSession()?.claims.userId;
   signOut('manual');
-  if (userId && !keep) clearQuizStorage(userId);
+  if (!userId) return;
+  writeDraft(userId, null);
+  if (!keep) clearQuizStorage(userId);
 }
 
 /** The student pressed "Log out". Answers that were not sent yet get one more try first. */

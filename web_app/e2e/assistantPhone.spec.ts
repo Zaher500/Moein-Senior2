@@ -393,13 +393,16 @@ test('the greeting never slides through starters that can still be read', async 
 
 test('loading: the greeting does not wait for the code that draws answers', async ({ page }) => {
   await setup(page, 'ar');
-  const asked: number[] = [];
-  page.on('request', (request) => /\/Markdown-/.test(request.url()) && asked.push(Date.now()));
+  // Both by the clock of the page: beside other tests, Playwright may see the greeting only much later.
+  await page.addInitScript(() => {
+    const look = () => void (document.querySelector('[data-room] h2') ? performance.mark('greeting') : requestAnimationFrame(look));
+    look();
+  });
   await page.goto('/assistant');
   await expect(page.locator('[data-room] h2')).toBeVisible();
-  const shown = Date.now();
-  await expect.poll(() => asked.length, { timeout: 5000 }).toBe(1); // it still comes before a first answer can
-  expect(asked[0] - shown).toBeGreaterThan(500);
+  const asked = () => page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /\/Markdown-/.test(name)).map(({ startTime }) => startTime - performance.getEntriesByName('greeting')[0].startTime));
+  await expect.poll(async () => (await asked()).length, { timeout: 5000 }).toBe(1); // it still comes before a first answer can
+  expect((await asked())[0]).toBeGreaterThan(500);
 });
 
 /** Opens a conversation whose code comes a moment after its messages: the ms from the code to the answers. */

@@ -1,6 +1,7 @@
 import { useId, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
+import { dirOf } from '../../shared/lib/textDirection';
 import { usePhone } from '../../shared/lib/usePhone';
 import { Dialog } from '../../shared/ui/Dialog';
 import { Icon } from '../../shared/ui/Icon';
@@ -105,7 +106,7 @@ export function QuizFilters({ search, onSearch, input, choices, course, onCourse
                   }}
                   className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-start text-body-lg', choice.id === course ? 'font-medium text-primary' : 'text-on-surface hover:bg-surface-container-low')}
                 >
-                  <bdi className="min-w-0 flex-1 [overflow-wrap:anywhere]">{choice.name}</bdi>
+                  <bdi dir={dirOf(choice.name)} className="min-w-0 flex-1 [overflow-wrap:anywhere] text-align-match-parent">{choice.name}</bdi>
                   {choice.id === course && <Icon name="check" size={20} />}
                 </button>
               </li>

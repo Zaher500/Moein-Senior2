@@ -82,6 +82,8 @@ interface ToastApi {
   dismiss: (id: number, reason?: ToastCloseReason) => void;
 }
 
+/** Of the page, not of a provider: who keeps the id of a toast never meets another one with it. */
+let nextId = 1;
 const ToastContext = createContext<ToastApi | null>(null);
 /** At most 3 toasts, one on phones; a newer one pushes the oldest out ('replaced'). */
 const maxVisible = () => (window.matchMedia?.('(width < 40rem)').matches ? 1 : 3);
@@ -131,7 +133,6 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   // The list also lives in a ref, so onClose runs outside React's state updaters (exactly once).
   const list = useRef<ToastItem[]>([]);
-  const nextId = useRef(1);
   const nextRun = useRef(1);
   // On-screen elements, for the exit animation (a fading copy; the toast itself goes at once).
   const nodes = useRef(new Map<number, HTMLElement>());
@@ -158,7 +159,7 @@ export function ToastProvider({ children, dismissLabel, secondsLabel = (s) => `$
   }, []);
 
   const show = useCallback((options: ToastOptions) => {
-    const id = nextId.current++;
+    const id = nextId++;
     const tone = options.tone ?? 'info';
     const item: ToastItem = {
       id,
@@ -469,4 +470,22 @@ export function useToast(): ToastApi {
   const api = useContext(ToastContext);
   if (!api) throw new Error('useToast must be used inside <ToastProvider>');
   return api;
+}
+
+/** Not over an open dialog (it would be behind it), and on phones, which show one toast, not in the place of an Undo. */
+const fits = () =>
+  !document.querySelector('dialog:modal') && !(window.matchMedia?.('(width < 40rem)').matches && document.querySelector('.toast-countdown, [data-testid="toast-seconds"]'));
+
+/** Runs `tell` now, or as soon as a toast can be seen. Returns how to stop waiting. */
+export function whenToastFits(tell: () => void): () => void {
+  if (fits()) {
+    tell();
+    return () => {};
+  }
+  const timer = setInterval(() => {
+    if (!fits()) return;
+    clearInterval(timer);
+    tell();
+  }, 1000);
+  return () => clearInterval(timer);
 }
