@@ -7,6 +7,11 @@ class SendOTPSerializer(serializers.Serializer):
     otp = serializers.CharField(max_length=10)
     username = serializers.CharField(required=False, allow_blank=True)
 
+    purpose = serializers.ChoiceField(
+    choices=FailedOTP.Purpose.choices,
+    default=FailedOTP.Purpose.REGISTRATION,
+)
+
 
 class FailedOTPSerializer(serializers.ModelSerializer):
     class Meta:
@@ -14,6 +19,7 @@ class FailedOTPSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "email",
+            "purpose",
             "retry_count",
             "failure_reason",
             "failed_at",
