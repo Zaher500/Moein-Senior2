@@ -74,17 +74,19 @@ export function LoginPage() {
     mutation.mutate({ username: username.trim(), password });
   };
 
+  const deleted = getLastEndReason() === 'deleted';
   const showFormError = mutation.isError && Object.keys(errors).length === 0;
 
   return (
     <AuthCard>
       <div className="flex flex-col gap-1.5">
         <h1 className="font-headline text-headline-lg text-on-surface">{t('auth.login.title')}</h1>
-        <p className="text-body-md text-on-surface-variant">{t('auth.login.subtitle')}</p>
+        {/* "Welcome back" is no word for someone who has just deleted the account. */}
+        {!deleted && <p className="text-body-md text-on-surface-variant">{t('auth.login.subtitle')}</p>}
       </div>
 
       {state?.verified && !mutation.isError && <Banner tone="success">{t('auth.login.verified')}</Banner>}
-      {getLastEndReason() === 'deleted' && !mutation.isError && <Banner tone="success">{t('auth.login.deleted')}</Banner>}
+      {deleted && !mutation.isError && <Banner tone="success">{t('auth.login.deleted')}</Banner>}
       {showFormError && (
         <Banner tone="error">{errorText(describeError(mutation.error, { 401: 'errors.invalidCredentials' }))}</Banner>
       )}

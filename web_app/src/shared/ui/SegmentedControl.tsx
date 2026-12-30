@@ -51,8 +51,8 @@ export function SegmentedControl<T extends string>({
                 checked={selected}
                 onChange={() => onChange(option.value)}
               />
-              {/* On narrow phones only the words, so each stays on one line. */}
-              {option.icon && <Icon name={option.icon} size={18} className="max-[22.5rem]:hidden" />}
+              {/* On phones only the words, so each stays on one line, beside the name of the control (Settings). */}
+              {option.icon && <Icon name={option.icon} size={18} className="max-sm:hidden" />}
               {option.label}
             </label>
           );

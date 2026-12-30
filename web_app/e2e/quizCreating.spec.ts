@@ -366,7 +366,7 @@ test('ready while the student is elsewhere: one message, also after logging out 
   const s = await setup(page, 'ar', { quizzes: [quiz] });
   await waitFor(page, quiz, 1);
   await page.goto('/settings');
-  await page.locator('main').getByRole('button', { name: s.m.auth.logout }).click();
+  await page.getByRole('button', { name: s.m.auth.logout }).click();
   await expect(page).toHaveURL(/login/);
   await page.getByLabel(s.m.auth.login.username).fill('sara');
   await page.getByLabel(s.m.auth.login.password, { exact: true }).fill('secret1');

@@ -10,7 +10,8 @@ import { Fold } from '../../shared/ui/Fold';
 import { useCurrentUser } from '../auth/guards';
 import { deleteWithPassword, whetherDeleted, WrongPassword } from './account';
 import { CurrentPassword, ForManager, type PasswordProblem } from './CurrentPassword';
-import { Section } from './Section';
+import { useSavedToast } from './EditDialog';
+import { LoneRow } from './Section';
 
 const ID = 'settings-delete';
 
@@ -20,12 +21,10 @@ export function DeleteSection() {
   // Also after the dialog was closed: opened again, it still has to be found out.
   const [unknown, setUnknown] = useState(false);
   return (
-    <Section id={ID} title={t('settings.delete.title')} hint={t('settings.delete.hint')}>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        {t('settings.delete.open')}
-      </Button>
+    <>
+      <LoneRow id={ID} label={t('settings.delete.title')} action={t('settings.delete.open')} onAction={() => setOpen(true)} danger />
       {open && <DeleteDialog unknown={unknown} setUnknown={setUnknown} onClose={() => setOpen(false)} />}
-    </Section>
+    </>
   );
 }
 
@@ -33,11 +32,13 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
+  const toast = useSavedToast();
   const { user } = useCurrentUser();
   const textId = useId();
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<PasswordProblem | null>(null);
-  const [checking, setChecking] = useState(false);
+  /** The delete is on its way, or we are looking whether it was done: the same to the student. */
+  const [deleting, setDeleting] = useState(false);
 
   /** At once, and not only when the button is drawn again: a second press sends nothing. */
   const running = useRef(false);
@@ -45,7 +46,7 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
   const remove = useMutation({
     networkMode: 'always',
     gcTime: 0,
-    mutationFn: () => (unknown ? whetherDeleted() : deleteWithPassword(queryClient, password, () => setChecking(true))),
+    mutationFn: () => (unknown ? whetherDeleted() : deleteWithPassword(queryClient, password, () => setDeleting(true))),
     onSuccess: (result) => setUnknown(result === 'unknown'),
     onError: (error) => {
       if (!(error instanceof WrongPassword)) return;
@@ -54,11 +55,10 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
     },
     onSettled: () => {
       running.current = false;
-      setChecking(false);
+      setDeleting(false);
     },
   });
   const busy = remove.isPending;
-  const asking = !unknown && !checking;
 
   // The password field, or the button, had the focus and went away while it ran.
   const submit = useRef<HTMLButtonElement>(null);
@@ -69,13 +69,14 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (running.current) return;
-    if (unknown) setChecking(true);
+    if (unknown) setDeleting(true);
     else if (!password) {
       setProblem('required');
       document.getElementById(`${ID}-current`)?.focus();
       return;
     }
     running.current = true;
+    toast.saving();
     remove.mutate();
   };
 
@@ -86,10 +87,10 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
     <Dialog title={t('settings.delete.title')} onClose={onClose} busy={busy} alert describedBy={textId}>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <p id={textId} aria-live="polite" className="text-body-md text-on-surface-variant">
-          {t(checking ? 'settings.delete.checking' : unknown ? 'settings.delete.unknown' : 'settings.delete.text')}
+          {t(unknown ? 'settings.delete.unknown' : 'settings.delete.text')}
         </p>
         {/* It folds, so the dialog does not jump to its new size. Folded it takes no room, nor the space before it. */}
-        <Fold open={asking} className="-mx-1 -mt-4">
+        <Fold open={!unknown} className="-mx-1 -mt-4">
           <div className="px-1 pt-4 pb-1">
             <ForManager username={user.username} />
             <CurrentPassword
@@ -101,12 +102,18 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
                 setProblem(null);
               }}
               problem={problem}
-              disabled={!asking}
-              autofocus={asking}
+              disabled={unknown}
+              readOnly={busy}
+              autofocus={!unknown}
             />
           </div>
         </Fold>
-        {asking && failed && !busy && <Banner tone="error">{failed}</Banner>}
+        {!unknown && failed && !busy && <Banner tone="error">{failed}</Banner>}
+        <Fold open={deleting} className="-mt-4">
+          <p role="status" className="pt-4 text-body-md text-on-surface">
+            {deleting && t('settings.delete.deleting')}
+          </p>
+        </Fold>
         <DialogActions>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {t(unknown ? 'common.close' : 'common.cancel')}

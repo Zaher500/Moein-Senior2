@@ -48,7 +48,7 @@
     "limit": "18.6 kB"
   },
   {
-    "name": "Settings chunk (personal data, password, appearance, log out, delete account)",
+    "name": "Settings chunk (the rows and their dialogs, delete account)",
     "path": "dist/assets/settingsChunk-*.js",
     "gzip": true,
     "limit": "5.6 kB"

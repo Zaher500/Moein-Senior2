@@ -9,6 +9,7 @@ async function open(page: Page, { lang = 'en', theme = 'light', path = '/setting
   const api = await mockApi(page);
   const account = mockAccount(api);
   account.user.username = username;
+  if (username !== STUDENT.username) account.user.email = `${username}.with.more.names@students.a-long-university-name.example.com`;
   await prepare(page, { lang, theme, token: makeToken(STUDENT.username) });
   await page.goto(path);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -20,6 +21,7 @@ async function open(page: Page, { lang = 'en', theme = 'light', path = '/setting
   };
   return { api, account, s, button, openDelete, confirmDelete: () => button(s.delete.confirm).click() };
 }
+const openRow = (page: Page, name: 'username' | 'email' | 'phone' | 'password') => page.locator(`#settings-row-${name}-button`).click();
 const session = (page: Page) => page.evaluate(() => localStorage.getItem('moein.session'));
 
 for (const lang of ['ar', 'en'] as const) {
@@ -35,15 +37,32 @@ for (const lang of ['ar', 'en'] as const) {
         };
         await check('as it opens');
         // Two lines in one button once cut off Arabic letters.
-        const heights = await page.locator('fieldset label').evaluateAll((labels) => labels.map((label) => Math.round(label.getBoundingClientRect().height)));
-        expect(Math.max(...heights), `one line each: ${heights.join()}`).toBeLessThan(40);
+        const heights = await page.locator('fieldset label, main button').evaluateAll((all) => all.map((node) => Math.round(node.getBoundingClientRect().height)));
+        expect(Math.max(...heights), `one line each: ${heights.join()}`).toBeLessThan(46);
+        // Long values stay beside their buttons, which are all at the same edge.
+        const edges = await page.locator('main [id^=settings-row] + * , main [id$=-button]').evaluateAll((all) => all.filter((node) => node.id.endsWith('-button')).map((node) => Math.round(document.dir === 'rtl' ? node.getBoundingClientRect().left : node.getBoundingClientRect().right)));
+        expect(new Set(edges).size, edges.join()).toBe(1);
 
+        await openRow(page, 'username');
         await field(page, 'username').fill('');
-        await field(page, 'email').fill('new@example.com');
-        await button(s.personal.save).click();
-        await button(s.password.save).click();
+        await button(s.save).click();
+        await expect(field(page, 'username')).toBeFocused();
+        await check('the username dialog with an error');
+        await page.keyboard.press('Escape');
+        await openRow(page, 'email');
+        await field(page, 'email').fill('new@');
+        await button(s.save).click();
+        await check('the email dialog with two errors');
+        await page.keyboard.press('Escape');
+        await openRow(page, 'phone');
+        await check('the phone dialog');
+        await page.keyboard.press('Escape');
+        await openRow(page, 'password');
+        await field(page, 'password-password').fill('123');
+        await page.keyboard.press('Enter');
         await expect(field(page, 'password-current')).toBeFocused();
-        await check('with errors, and the password for a new email');
+        await check('the password dialog with errors');
+        await page.keyboard.press('Escape');
 
         await openDelete('');
         await check('the delete dialog');
@@ -66,50 +85,80 @@ for (const lang of ['ar', 'en'] as const) {
 test('a wrong current password keeps the session, and the right one changes it', async ({ page }) => {
   const { account, s, button } = await open(page);
   const before = await session(page);
+  await openRow(page, 'password');
   await field(page, 'password-current').fill('wrong-one');
   await field(page, 'password-password').fill('secret2');
   await field(page, 'password-confirm').fill('secret2');
-  await button(s.password.save).click();
+  await page.keyboard.press('Enter');
   await expect(page.getByText(s.wrongPassword)).toBeVisible();
   await expect(field(page, 'password-current')).toBeFocused();
   await expect(page).toHaveURL(/\/settings$/);
 
   await field(page, 'password-current').fill(STUDENT.password);
   await page.keyboard.press('Enter');
-  await expect(page.getByText(s.password.others)).toBeVisible();
-  await expect(field(page, 'password-password')).toHaveValue('');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(s.password.saved)).toBeVisible();
+  await expect(button(`${s.change} ${locales.en.auth.signup.password}`)).toBeFocused();
   expect(account.password).toBe('secret2');
   expect(await session(page)).toBe(before);
 });
 
-test('a new name shows in the header and the assistant at once; the token still has the old one', async ({ page }) => {
+test('a new name shows in the row, the header and the assistant at once; the token still has the old one', async ({ page }) => {
   const { account, s, button } = await open(page);
-  await expect(button(s.personal.save)).toBeDisabled();
+  await openRow(page, 'username');
+  await expect(field(page, 'username')).toBeFocused();
+  await expect(button(s.save)).toBeDisabled();
   await field(page, 'username').fill('sara_new');
-  await button(s.personal.save).click();
-  await expect(page.getByText(s.personal.saved).first()).toBeVisible();
+  await button(s.save).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('main').getByText('sara_new')).toBeVisible();
+  await expect(page.locator('[data-toast]')).toHaveCount(1);
   expect(account.edits).toEqual([{ username: 'sara_new' }]);
   await expect(page.getByRole('button', { name: `sara_new ${locales.en.shell.accountMenu}` })).toBeVisible();
   await page.getByRole('link', { name: locales.en.nav.assistant }).first().click();
   await expect(page.getByRole('heading', { level: 2, name: /sara_new/ })).toBeVisible();
 });
 
-test('a new email: the password opens under it, and folds away when the old one is back', async ({ page }) => {
+test('a new email is saved with the password', async ({ page }) => {
   const { account, s } = await open(page);
-  await expect(field(page, 'current')).toBeHidden();
-  await field(page, 'email').fill('new@example.com');
-  await expect(field(page, 'current')).toBeVisible();
-  await expect(page.getByText(s.personal.emailHint)).toBeVisible();
-  await field(page, 'email').fill(STUDENT.email);
-  await expect(field(page, 'current')).toBeHidden();
+  await openRow(page, 'email');
+  await expect(page.getByText(s.emailHint)).toBeVisible();
   await field(page, 'email').fill('new@example.com');
   await field(page, 'current').fill(STUDENT.password);
   await page.keyboard.press('Enter');
-  await expect(field(page, 'current')).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('main').getByText('new@example.com')).toBeVisible();
   expect(account.edits).toEqual([{ email: 'new@example.com' }]);
-  // The field that had the focus is gone: it is at the title, not lost.
-  await expect(page.getByRole('heading', { name: s.personal.title })).toBeFocused();
 });
+
+test('the message of an earlier save is not there beside the error of the next one', async ({ page }) => {
+  const { account, s, button } = await open(page);
+  await openRow(page, 'username');
+  await field(page, 'username').fill('sara_new');
+  await button(s.save).click();
+  await expect(page.locator('[data-toast]')).toHaveCount(1);
+  account.taken = ['omar'];
+  await openRow(page, 'username');
+  await field(page, 'username').fill('omar');
+  await button(s.save).click();
+  await expect(page.getByText(locales.en.errors.usernameTaken)).toBeVisible();
+  await expect(page.locator('[data-toast]')).toHaveCount(0);
+});
+
+for (const [place, width] of [['sidebar', 1440], ['drawer', 375], ['account menu', 375]] as const) {
+  test(`log out, which Settings does not have, is in the ${place}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await open(page);
+    const { shell, auth, nav } = locales.en;
+    await expect(page.locator('main').getByText(auth.logout)).toHaveCount(0);
+    if (place === 'drawer') await page.getByRole('button', { name: shell.openMenu }).click();
+    if (place === 'account menu') await page.getByRole('button', { name: new RegExp(shell.accountMenu) }).click();
+    const area = place === 'sidebar' ? page.getByRole('navigation', { name: nav.label }) : place === 'drawer' ? page.getByRole('dialog') : page.locator('header');
+    await area.getByRole('button', { name: auth.logout }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await session(page)).toBeNull();
+  });
+}
 
 test.describe('delete account', () => {
   test('ends at the login page with a message; nothing of the student stays, also with answers that were not sent', async ({ page }) => {
@@ -123,6 +172,7 @@ test.describe('delete account', () => {
     await confirmDelete();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByText(locales.en.auth.login.deleted)).toBeVisible();
+    await expect(page.getByText(locales.en.auth.login.subtitle)).toHaveCount(0); // no "welcome back"
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) => key.startsWith('moein.')))).toEqual(['moein.prefs']);
   });
@@ -142,7 +192,8 @@ test.describe('delete account', () => {
     account.trouble['DELETE /api/delete/'] = 'offline';
     await openDelete();
     await confirmDelete();
-    await expect(page.getByText(s.delete.checking)).toBeVisible();
+    await expect(page.getByText(s.delete.deleting)).toBeVisible();
+    await expect(page.getByText(s.delete.text)).toBeVisible(); // nothing else changes
     for (let i = 0; i < 8; i++) {
       await page.clock.runFor(3000);
       await page.waitForTimeout(50);
@@ -151,7 +202,7 @@ test.describe('delete account', () => {
     expect(await session(page)).not.toBeNull();
   });
 
-  test('the answer is lost, and we cannot ask either: "Check again"', async ({ page }) => {
+  test('the answer is lost, and we cannot ask either: "Try again"', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const { account, s, button, openDelete, confirmDelete } = await open(page);
     account.trouble['DELETE /api/delete/'] = 'lost';

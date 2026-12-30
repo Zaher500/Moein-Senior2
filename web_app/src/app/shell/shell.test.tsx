@@ -166,11 +166,14 @@ describe('Settings → Appearance', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light'); // the test OS theme is light
   });
 
-  it('has a logout button', async () => {
+  // Settings has no button for it.
+  it.each(['sidebar', 'drawer', 'account menu'])('log out is in the %s', async (place) => {
     const user = userEvent.setup();
     await renderShell('/settings');
-    const account = screen.getByRole('region', { name: t('auth.logout') });
-    await user.click(within(account).getByRole('button', { name: t('auth.logout') }));
+    if (place === 'drawer') await user.click(screen.getByRole('button', { name: t('shell.openMenu') }));
+    if (place === 'account menu') await user.click(screen.getByRole('button', { name: new RegExp(t('shell.accountMenu')) }));
+    const area = place === 'sidebar' ? screen.getByRole('navigation', { name: t('nav.label') }) : place === 'drawer' ? screen.getByRole('dialog') : screen.getByRole('button', { name: new RegExp(t('shell.accountMenu')) }).parentElement!;
+    await user.click(within(area).getByRole('button', { name: t('auth.logout') }));
     await screen.findByRole('heading', { name: t('auth.login.title') });
   });
 });

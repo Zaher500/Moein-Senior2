@@ -71,21 +71,19 @@ function whileLoggedIn() {
   return () => token !== undefined && getSession()?.token === token;
 }
 
-/** Asks for the password first (see checkPassword). `onLost`: the answer did not come, so we look whether it was deleted. */
-export async function deleteWithPassword(queryClient: QueryClient, password: string, onLost: () => void): Promise<DeleteResult> {
+/** Asks for the password first (see checkPassword). `onSent`: the password is right, and the delete is on its way. */
+export async function deleteWithPassword(queryClient: QueryClient, password: string, onSent: () => void): Promise<DeleteResult> {
   const loggedIn = whileLoggedIn();
   await checkPassword(queryClient, password);
   if (!loggedIn()) return 'kept'; // logged out meanwhile, in another tab: nothing was sent
   sentAt = Date.now();
   expectDeleted(true);
+  onSent();
   try {
     await deleteAccount();
   } catch (error) {
     if (!loggedIn()) return 'gone'; // a 401, to this request or to another one
-    if (isLost(error)) {
-      onLost();
-      return whetherDeleted();
-    }
+    if (isLost(error)) return whetherDeleted();
     expectDeleted(false);
     return 'kept';
   }

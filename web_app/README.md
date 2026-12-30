@@ -223,7 +223,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The quizzes page (`quizzesPage.spec.ts`): the list by state, more pages, a new quiz from a lecture or a file, a refused file, deleting with Undo, a failed delete, a quiz deleted on another device.
   - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
-  - Settings (`settings.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; a wrong password keeps the session; a new name shows at once; deleting, with the three ends of a lost answer. The mock (`src/test/accountServer.ts`) is shared with the unit tests.
+  - Settings (`settings.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; every row and its dialog (closed only when nothing is being saved, focus back on the row's button); long names and emails; a wrong password keeps the session; a new name shows at once; deleting, with the three ends of a lost answer; log out in the sidebar, the drawer and the account menu. The mock (`src/test/accountServer.ts`) is shared with the unit tests.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen), a result with its questions, `/progress`, `/study-plans`, a plan, the first two steps of a new plan and `/settings`, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
@@ -263,7 +263,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
   | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.6 kB | 17.7 kB |
   | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.9 kB | 18.6 kB |
-  | Settings chunk (`settingsChunk-*.js`) | 5.1 kB | 5.6 kB |
+  | Settings chunk (`settingsChunk-*.js`) | 5.3 kB | 5.6 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
@@ -335,15 +335,16 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 
 ## Settings (card 6)
 
-- **One page, five parts:** personal data, password, appearance, log out, delete account. Its texts are in its own chunk (`features/settings/locales`).
-- **The rules** for username, email, phone and password are in `auth/accountRules.ts`, and the three fields in `auth/ProfileFields.tsx`. Sign-up uses the same ones.
+- **One row per item:** its name, its value and one button, which opens a dialog (a sheet on phones) with only that item (`EditDialog.tsx`, `ProfileDialog.tsx`, `PasswordDialog.tsx`). Theme and language are changed in their rows. Log out is not here: it is in the sidebar, the drawer and the account menu. The page's texts are in its own chunk (`features/settings/locales`).
+- **Texts say what it means for the student and what to do**, never what did or did not reach us (no answers, requests, servers or checks).
+- **The rules** for username, email, phone and password are in `auth/accountRules.ts`, and one field in `auth/ProfileFields.tsx`. Sign-up uses the same ones.
 - **The name comes from `/api/me/`** (`useCurrentUser()`), never from the token: the token keeps the old name after a change.
 - **Checking the current password** (`settings/account.ts`): the backend has no request for it, and does not ask for it on a change or a delete. So the app asks `/api/me/` for the name as it is now, then sends a login. The token that comes back is not used or kept. A 401 there is a wrong password and does not end the session.
   - Asked for a new email, a new password and the delete. This protects an open laptop, not the API.
 - **A lost answer** (no response, or a 5xx) is never taken as a failure: personal data are compared with `/api/me/`, and a new password is tried.
 - **Deleting the account.**
   - From the moment the request is sent, a 401 to any request means that the account is gone (`expectDeleted()` in the session store). The session then ends as `deleted`: the login page says so, and everything this browser kept for the student is removed (`forgetStudent()` in `auth/logOut.ts`). **A new key in `localStorage` or `sessionStorage` that belongs to a student must be removed there too.**
-  - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Check again"). "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
+  - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Try again", which only asks again and never sends a second delete). "Deleting your account…" stays on the screen through all of it. "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
   - The courses are deleted by another service, and the account goes even if that fails (`courses_deleted: false`). Files, quizzes, plans and conversations stay on the server. The text says so.
 
 ## Courses and lectures (card 2)

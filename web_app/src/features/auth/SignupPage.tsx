@@ -11,7 +11,7 @@ import { PasswordField } from '../../shared/ui/PasswordField';
 import { checkAccount, focusFirstError, serverErrors, type AccountErrors, type AccountField, type AccountValues } from './accountRules';
 import { signup } from './api';
 import { AuthCard } from './AuthLayout';
-import { ProfileFields } from './ProfileFields';
+import { ProfileInput } from './ProfileFields';
 import { RESEND_COOLDOWN_MS, rememberCredentials, savePendingSignup } from './pendingSignup';
 
 export function SignupPage() {
@@ -80,7 +80,9 @@ export function SignupPage() {
       {formError && <Banner tone="error">{formError}</Banner>}
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <ProfileFields form="signup" values={values} errors={errors} onChange={update} />
+        {(['username', 'email', 'phone'] as const).map((field) => (
+          <ProfileInput key={field} field={field} form="signup" value={values[field]} error={errors[field]} onChange={(value) => update(field, value)} />
+        ))}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <PasswordField
             id="signup-password"
