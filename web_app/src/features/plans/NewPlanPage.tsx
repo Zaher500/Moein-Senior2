@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { cn } from '../../shared/lib/cn';
+import { dirOf } from '../../shared/lib/textDirection';
 import { playPageEnter } from '../../shared/lib/usePageEnter';
 import { usePlace } from '../../shared/lib/usePlace';
 import { Banner } from '../../shared/ui/Banner';
@@ -15,8 +16,7 @@ import { firstOpenStep, firstProblem, lecturesIn, MAX_LECTURES, NEW_DRAFT, timeP
 import { holdsBack, useMaking, waitingPath } from './making';
 import { PAGE_CLASS } from './PlanFrame';
 import { useToday } from './planDates';
-import { coursesQuery } from './newPlanApi';
-import { lectureNamesQuery } from './queries';
+import { chosenLecturesQuery, coursesQuery } from './newPlanApi';
 import { StepLectures } from './StepLectures';
 import { StepReview } from './StepReview';
 import { StepTime } from './StepTime';
@@ -25,6 +25,8 @@ import { useMakePlan } from './useMakePlan';
 const STEPS = ['lectures', 'time', 'review'] as const;
 /** Longer than between the two taps of a double tap. */
 const REST_MS = 500;
+const NOTHING_REMOVED = { deleted: [] as string[], unready: [] as string[] };
+const NO_NOTES = { kept: false, dates: false, ...NOTHING_REMOVED };
 
 /** What an entry of the history knows about its step. */
 export interface StepState {
@@ -58,21 +60,21 @@ export function NewPlanPage() {
   const [draft, setDraft] = useState<PlanDraft>(() => (saved ? withoutPastDates(saved, today) : NEW_DRAFT));
   useEffect(() => writeDraft(user.user_id, draft === NEW_DRAFT ? null : draft), [user.user_id, draft]);
   /** What is said about the choices of the last time, until the next step. That they are from then: only until the first change. */
-  const [notes, setNotes] = useState(() => ({ kept: !!saved?.courses.length && !taken && !fixing && !notReady && !place.returned, dates: !!saved && draft !== saved, deleted: [] as string[] }));
+  const [notes, setNotes] = useState(() => ({ kept: !!saved?.courses.length && !taken && !fixing && !notReady && !place.returned, dates: !!saved && draft !== saved, ...NOTHING_REMOVED }));
   const change = (next: PlanDraft) => {
     forgetProblem();
     if (notes.kept) setNotes({ ...notes, kept: false });
     setDraft(next);
   };
-  // A lecture may have been deleted or renamed since.
-  const [ids] = useState(() => (saved?.courses ?? []).flatMap((course) => course.lectures.map((lecture) => lecture.id)).sort());
-  const known = useQuery({ ...lectureNamesQuery(ids), enabled: ids.length > 0 });
+  // A lecture may have been deleted or renamed since, or was chosen when that did not need a ready one.
+  const [earlier] = useState(() => saved?.courses ?? []);
+  const known = useQuery({ ...chosenLecturesQuery(earlier), enabled: earlier.length > 0 });
   const [checked, setChecked] = useState(false);
   if (known.data && !checked) {
     setChecked(true);
-    const now = withKnownLectures(draft, ids, known.data);
-    setDraft(now.draft);
-    if (now.deleted.length) setNotes({ ...notes, deleted: now.deleted });
+    const { draft: left, deleted, notReady: unready } = withKnownLectures(draft, earlier.flatMap((course) => course.lectures.map((lecture) => lecture.id)), known.data);
+    setDraft(left);
+    if (deleted.length || unready.length) setNotes({ ...notes, deleted, unready });
   }
 
   // ---- The step ---------------------------------------------------------------------------------
@@ -94,7 +96,7 @@ export function NewPlanPage() {
   const complain = (tried === step || asked > step) && open === step;
 
   const go = (to: Step, state?: StepState) => {
-    setNotes({ kept: false, dates: false, deleted: [] });
+    setNotes(NO_NOTES);
     setTried(null);
     void navigate(`/study-plans/new?step=${to}`, { state: { ...state, taken: taken + 1 } satisfies StepState });
   };
@@ -163,7 +165,7 @@ export function NewPlanPage() {
     setStartingOver(false);
     change(NEW_DRAFT);
     setTried(null);
-    setNotes({ kept: false, dates: false, deleted: [] });
+    setNotes(NO_NOTES);
     if (asked > 1) void navigate('/study-plans/new?step=1', { replace: true, state: { taken } satisfies StepState });
   };
 
@@ -209,9 +211,9 @@ export function NewPlanPage() {
         ))}
       </ol>
       <div ref={body} className="flex flex-1 flex-col gap-4 sm:gap-6">
-        {(notes.dates || notes.deleted.length > 0) && (
+        {(notes.dates || notes.deleted.length > 0 || notes.unready.length > 0) && (
           <Banner tone="info">
-            {notes.deleted.length > 0 && <p>{t('newPlan.kept.deleted', { count: notes.deleted.length, names: notes.deleted.map((name) => `\u2068${name}\u2069`).join(t('studyPlans.comma')) })}</p>}
+            {(['deleted', 'unready'] as const).map((why) => notes[why].length > 0 && <p key={why}>{t(`newPlan.kept.${why}`, { count: notes[why].length, names: notes[why].map((name) => `\u2068${name}\u2069`).join(t('studyPlans.comma')) })}</p>)}
             {notes.dates && <p>{t('newPlan.kept.dates')}</p>}
           </Banner>
         )}
@@ -224,8 +226,10 @@ export function NewPlanPage() {
         <div className="mx-auto flex max-w-[70rem] flex-col gap-3">
           {refused && (
             <Banner tone="warning">
-              <p className="[overflow-wrap:anywhere]">{t('newPlan.notReady.text', { name: `\u2068${refused.name}\u2069` })}</p>
-              {!refused.nothingLeft && refused.lostCourse && <p className="[overflow-wrap:anywhere]">{t('newPlan.notReady.course', { name: `\u2068${refused.lostCourse}\u2069` })}</p>}
+              <p>{t('newPlan.notReady.text')}</p>
+              <p dir={dirOf(refused.name)} className="font-medium [overflow-wrap:anywhere] text-align-match-parent">
+                {refused.name}
+              </p>
             </Banner>
           )}
           {step === 3 && !sending && !away && !refused && problem && <Banner tone="error">{t(`newPlan.problems.${problem}`)}</Banner>}
@@ -266,5 +270,5 @@ function withoutRefused(draft: PlanDraft, lectureId: string | undefined) {
   const course = draft.courses.find((other) => other.lectures.some((lecture) => lecture.id === lectureId));
   if (!course) return null;
   const rest = withoutLecture(draft, lectureId!);
-  return { name: course.lectures.find((lecture) => lecture.id === lectureId)!.name, rest, nothingLeft: !rest.courses.length, lostCourse: rest.courses.length < draft.courses.length ? course.name : null };
+  return { name: course.lectures.find((lecture) => lecture.id === lectureId)!.name, rest, nothingLeft: !rest.courses.length };
 }

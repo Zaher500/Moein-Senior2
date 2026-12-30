@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseLectures, enoughMinutes, firstOpenStep, firstProblem, NEW_DRAFT, requestOf, timeProblems, withKnownLectures, withoutLecture, withoutPastDates, type PlanDraft } from './draft';
 import { againAfter, holdsBack, lateAfter } from './making';
 import { madeBy } from './makePlan';
-import { usability } from './StepLectures';
+import { stateOf } from './newPlanApi';
 
 const today = '2026-12-29';
 const lecture = (id: string) => ({ id, name: id.toUpperCase() });
@@ -25,8 +25,15 @@ describe('the choices', () => {
     expect(withoutLecture(draft(), 'c').courses.map((course) => course.id)).toEqual(['c1']);
   });
 
+  it('lectures that are not ready are taken out, and told apart from deleted ones', () => {
+    const found = [['a', 'READY'], ['b', 'PROCESSING'], ['c', 'FAILED']].map(([lecture_id, summary_status]) => ({ lecture_id, lecture_name: lecture_id.toUpperCase(), summary_status, created_at: '' }));
+    const now = withKnownLectures(draft(), ['a', 'b', 'c', 'gone'], found);
+    expect([now.notReady, now.deleted]).toEqual([['B', 'C'], []]);
+    expect(now.draft.courses.flatMap((course) => course.lectures.map((one) => one.id))).toEqual(['a']);
+  });
+
   it('deleted lectures are taken out, new names are taken over', () => {
-    const found = [{ lecture_id: 'a', lecture_name: 'New name' }];
+    const found = [{ lecture_id: 'a', lecture_name: 'New name', summary_status: 'READY', created_at: '' }];
     const now = withKnownLectures(draft(), ['a', 'c'], found);
     expect(now.deleted).toEqual(['C']);
     expect(now.draft.courses).toHaveLength(1);
@@ -110,9 +117,6 @@ describe('a plan that is being made', () => {
   });
 });
 
-it('which lectures can be chosen', () => {
-  const now = Date.parse('2026-12-29T10:00:00Z');
-  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-  const of = (summary_status: string, minutes: number) => usability({ summary_status, created_at: at(minutes) }, now);
-  expect([of('READY', 0), of('PROCESSING', 9), of('PENDING', 9), of('PROCESSING', 11), of('PENDING', 11), of('FAILED', 0)]).toEqual(['ready', 'preparing', 'preparing', 'unsure', 'unsure', 'unsure']);
+it('which lectures can be chosen: only ready ones, however old the others are', () => {
+  expect(['READY', 'PROCESSING', 'PENDING', 'FAILED', 'SOMETHING_NEW'].map(stateOf)).toEqual(['ready', 'reading', 'reading', 'failed', 'reading']);
 });

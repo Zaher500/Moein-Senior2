@@ -162,41 +162,51 @@ describe('the three steps', () => {
 });
 
 describe('which lectures', () => {
-  it('ready ones; one that failed or takes too long with a note; one that is being prepared not yet, until it is ready', async () => {
+  it('only ready ones. The others say why; one that is being read can be chosen as soon as it is ready', async () => {
     const course = makeCourse({ course_name: 'Databases' });
     seedCourses([course]);
     const now = new Date().toISOString();
     const lectures = [
       makeLecture(course, { lecture_name: 'Ready' }),
       makeLecture(course, { lecture_name: 'Failed', summary_status: 'FAILED', created_at: now }),
-      makeLecture(course, { lecture_name: 'Stuck', summary_status: 'PROCESSING', created_at: new Date(Date.now() - 11 * 60_000).toISOString() }),
+      makeLecture(course, { lecture_name: 'Old', summary_status: 'PROCESSING', created_at: new Date(Date.now() - 60 * 60_000).toISOString() }),
       makeLecture(course, { lecture_name: 'New', summary_status: 'PENDING', created_at: now }),
     ];
     seedLectures(lectures);
     const { queryClient } = await open(NEW); // the only course is open already
     const box = (name: string) => screen.findByRole('checkbox', { name });
     expect(await box('Ready')).toBeEnabled();
-    for (const name of ['Failed', 'Stuck']) {
-      expect(await box(name)).toBeEnabled();
-      expect(await box(name)).toHaveAccessibleDescription(t('newPlan.lectures.unsure'));
+    expect(await box('Failed')).toBeDisabled();
+    expect(await box('Failed')).toHaveAccessibleDescription(t('newPlan.lectures.failed'));
+    expect(screen.getByRole('link', { name: t('newPlan.lectures.toCourse') })).toHaveAttribute('href', `/courses/${course.course_id}`);
+    for (const name of ['Old', 'New']) {
+      expect(await box(name)).toBeDisabled();
+      expect(await box(name)).toHaveAccessibleDescription(t('newPlan.lectures.reading'));
     }
-    expect(await box('New')).toBeDisabled();
-    expect(await box('New')).toHaveAccessibleDescription(t('newPlan.lectures.preparing'));
     setStoredStatus(lectures[3].lecture_id, 'READY');
     await act(() => queryClient.refetchQueries({ queryKey: ['lectures'] }));
     await waitFor(async () => expect(await box('New')).toBeEnabled());
+    expect(await box('New')).not.toHaveAccessibleDescription();
   });
 
-  it.each([
-    ['no lectures', [], 'empty'],
-    ['all being prepared', ['PROCESSING', 'PENDING'], 'allPreparing'],
-  ] as const)('a course with %s says why, and links to it', async (_, statuses, text) => {
+  it('a course without lectures says so, and links to it', async () => {
     const course = makeCourse({ course_name: 'Databases' });
     seedCourses([course]);
-    seedLectures(statuses.map((summary_status) => makeLecture(course, { summary_status, created_at: new Date().toISOString() })));
     await open(NEW);
-    expect(await screen.findByText(t(`newPlan.lectures.${text}`))).toBeInTheDocument();
+    expect(await screen.findByText(t('newPlan.lectures.empty'))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: t('newPlan.lectures.toCourse') })).toHaveAttribute('href', `/courses/${course.course_id}`);
+  });
+
+  it('the line above the lectures takes no room without a button or a note', async () => {
+    const [one, two] = [makeCourse({ course_name: 'One' }), makeCourse({ course_name: 'Two' })];
+    seedCourses([one, two]);
+    seedLectures([makeLecture(one, { lecture_name: 'Only' }), ...[1, 2].map((n) => makeLecture(two, { lecture_name: `Two ${n}` }))]);
+    const { user } = await open(NEW);
+    const line = async (name: string) => (await screen.findByRole('checkbox', { name })).closest('fieldset')!.querySelector('legend + div')!;
+    await user.click(await button(/^One/));
+    expect(await line('Only')).toHaveClass('h-0');
+    await user.click(await button(/^Two/));
+    expect(await line('Two 1')).toHaveClass('h-auto');
   });
 
   it('no courses at all: where to add one', async () => {
@@ -294,6 +304,27 @@ describe('the choices are kept', () => {
     expect(screen.getByText('2 of 20 lectures chosen')).toBeInTheDocument();
   });
 
+  it('kept from before: a lecture that is not ready is taken out and named; one that is ready by now stays', async () => {
+    const seeded = seed();
+    const kept = fullDraft(seeded);
+    setStoredStatus(seeded.lectures[0].lecture_id, 'FAILED');
+    setStoredStatus(seeded.lectures[4].lecture_id, 'PROCESSING');
+    writeDraft(USER, kept);
+    await open(`${NEW}?step=3`);
+    expect(await screen.findByText(/^2 lectures aren't ready.*DB 1.*Net 1/)).toBeInTheDocument();
+    expect(readDraft(USER)!.courses.map((course) => course.lectures.map((lecture) => lecture.name))).toEqual([['DB 2']]);
+  });
+
+  it('the course of a kept lecture was deleted: its lectures too', async () => {
+    const seeded = seed();
+    writeDraft(USER, fullDraft(seeded));
+    seedCourses([seeded.databases]);
+    seedLectures(seeded.lectures.slice(0, 4));
+    await open(NEW);
+    expect(await screen.findByText(/Net 1.* was deleted/)).toBeInTheDocument();
+    expect(screen.getByText('2 of 20 lectures chosen')).toBeInTheDocument();
+  });
+
   it('logging out removes the choices, not the plan that is being made', async () => {
     writeDraft(USER, fullDraft(seed()));
     writeMaking(USER, making());
@@ -358,10 +389,10 @@ describe('creating', () => {
     const { user, state, sent } = await open(review);
     state.notReady.push(seeded.lectures[0].lecture_id, seeded.lectures[4].lecture_id);
     await user.click(await button(t('newPlan.create')));
-    expect(await screen.findByText(/DB 1.* isn't ready yet/)).toBeInTheDocument();
+    const said = async (name: string) => expect((await screen.findByText(t('newPlan.notReady.text'))).nextElementSibling).toHaveTextContent(new RegExp(`^${name}$`));
+    await said('DB 1');
     await user.click(await button(t('newPlan.notReady.without')));
-    expect(await screen.findByText(/Net 1.* isn't ready yet/)).toBeInTheDocument();
-    expect(screen.getByText(/no other lecture from.*Networks/)).toBeInTheDocument();
+    await waitFor(() => said('Net 1'));
     await user.click(await button(t('newPlan.notReady.without')));
     await screen.findByRole('heading', { name: t('newPlan.waiting.title') });
     expect(sent()).toBe(3);

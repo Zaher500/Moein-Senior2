@@ -29,7 +29,13 @@
       "deleted_two": "2 lectures were deleted, so we took them out of the plan: {{names}}.",
       "deleted_few": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
       "deleted_many": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
-      "deleted_other": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}."
+      "deleted_other": "{{count}} lectures were deleted, so we took them out of the plan: {{names}}.",
+      "unready_zero": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_one": "{{names}} isn't ready, so we took it out of the plan.",
+      "unready_two": "2 lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_few": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_many": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}.",
+      "unready_other": "{{count}} lectures aren't ready, so we took them out of the plan: {{names}}."
     },
     "lectures": {
       "title": "What will you study?",
@@ -42,10 +48,9 @@
       "coursesError": "We couldn't load your courses.",
       "error": "We couldn't load the lectures of this course.",
       "empty": "This course has no lectures yet.",
-      "allPreparing": "Moein is still reading the lectures of this course. You can choose them in a few minutes.",
       "toCourse": "Open the course",
-      "preparing": "Moein is still reading this lecture. You can choose it in a few minutes.",
-      "unsure": "Moein didn't finish reading this lecture, so it may not be possible to add it to the plan.",
+      "reading": "Moein is still reading this lecture. You can choose it when it's done.",
+      "failed": "Moein couldn't read this lecture. Try uploading it again.",
       "full": "You reached {{max}} lectures, the most a plan can have.",
       "fullCourses": "You reached {{max}} courses, the most a plan can have.",
       "room_zero": "No room for more lectures.",
@@ -92,8 +97,7 @@
       "lectures": "Lectures ({{total}})"
     },
     "notReady": {
-      "text": "“{{name}}” isn't ready yet, so it can't be in the plan now.",
-      "course": "You chose no other lecture from {{name}}, so that course leaves the plan too.",
+      "text": "This lecture can't be added right now:",
       "without": "Continue without it",
       "others": "Choose other lectures"
     },

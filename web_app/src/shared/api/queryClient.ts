@@ -68,6 +68,8 @@ export const queryKeys = {
     /** One plan with its days and tasks. */
     detail: (planId: string) => ['plans', 'detail', planId] as const,
     lectureNames: (ids: readonly string[]) => ['plans', 'lectureNames', ...ids] as const,
+    /** The lectures chosen for a new plan, by their ids. */
+    chosen: (ids: readonly string[]) => ['plans', 'chosen', ...ids] as const,
     /** A plan that is being made. */
     job: (jobId: string) => ['plans', 'job', jobId] as const,
   },

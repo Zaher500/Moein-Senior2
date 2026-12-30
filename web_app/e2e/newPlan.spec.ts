@@ -57,10 +57,10 @@ for (const lang of LANGS) {
       await expect(page.getByText(like(t.lectures.limits))).toBeVisible();
       await expectGoodLayout(page);
       for (const course of [0, 2, 3]) await page.locator(`[data-course="${study.courses[course].course_id}"] h3 button`).click();
-      await expect(page.getByText(t.lectures.allPreparing)).toBeVisible();
       await expect(page.getByText(t.lectures.empty)).toBeVisible();
-      await expect(page.getByText(t.lectures.unsure)).toBeVisible();
-      await expect(page.getByText(t.lectures.preparing)).toBeVisible();
+      await expect(page.getByText(t.lectures.reading)).toHaveCount(2);
+      await expect(page.getByText(t.lectures.failed)).toBeVisible();
+      await expect(page.getByRole('link', { name: t.lectures.toCourse })).toHaveCount(2); // of the failed lecture, and of the empty course
       for (const l of [0, 2]) await page.getByRole('checkbox', { name: study.lectures[l].lecture_name }).check();
       await expectGoodLayout(page);
       await press(page, t.next);
@@ -105,11 +105,12 @@ for (const lang of LANGS) {
       await keep(page, KEPT.draft, readyDraft(lang));
       await page.goto('/study-plans/new?step=3');
       await press(page, t.create);
-      await expect(page.getByText(like(t.notReady.text))).toContainText(study.lectures[0].lecture_name);
+      const refused = page.locator('[data-step-bar]');
+      await expect(refused).toContainText(t.notReady.text);
+      await expect(refused.getByText(study.lectures[0].lecture_name, { exact: true })).toBeVisible();
       await expectGoodLayout(page);
       await press(page, t.notReady.without);
-      await expect(page.getByText(like(t.notReady.text))).toContainText(study.lectures[5].lecture_name);
-      await expect(page.getByText(like(t.notReady.course))).toBeVisible();
+      await expect(refused.getByText(study.lectures[5].lecture_name, { exact: true })).toBeVisible();
       await expectGoodLayout(page);
       await press(page, t.notReady.without);
       await expect(page).toHaveURL(new RegExp(`/jobs/${jobId(1)}$`));
@@ -331,11 +332,50 @@ test('two quick taps never go two steps, and never create a plan without its rev
   control.server.state.notReady.push(study.lectures[0].lecture_id);
   const box = (await page.getByRole('button', { name: t.create }).boundingBox())!;
   await press(page, t.create);
-  await page.getByText(like(t.notReady.text)).waitFor();
+  await page.getByText(t.notReady.text).waitFor();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(700);
   expect(sent(control)).toBe(0);
   await press(page, t.notReady.without);
   await expect(page).toHaveURL(/\/jobs\//);
   expect(sent(control)).toBe(1);
+});
+
+test.describe('with motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('above the lectures there is only room for what is there, and a note that comes does not make them jump @speed', async ({ page }) => {
+    const { study } = await setupNewPlan(page, 'en');
+    // Twenty lectures, as many as a plan can have, in the first course, and a single one in the second.
+    const [many, one] = study.courses;
+    const sample = study.lectures[0];
+    const names = Array.from({ length: 21 }, (_, i) => ({ ...sample, lecture_id: sample.lecture_id.replace(/.{3}$/, String(500 + i)), lecture_name: `Lecture ${i + 1}`, course_id: (i < 20 ? many : one).course_id }));
+    await page.route('**/api/courses/*/lectures/', (route) => {
+      const id = new URL(route.request().url()).pathname.split('/')[3];
+      return route.fulfill({ json: { lectures: names.filter((lecture) => lecture.course_id === id) } });
+    });
+    await page.goto('/study-plans/new');
+    const course = (id: string) => page.locator(`[data-course="${id}"]`);
+    await course(one.course_id).locator('h3 button').click();
+    await course(many.course_id).locator('h3 button').click();
+    const above = () => course(one.course_id).evaluate((node) => node.querySelector('fieldset li')!.getBoundingClientRect().top - node.querySelector('fieldset')!.getBoundingClientRect().top);
+    await expect(course(many.course_id).getByRole('checkbox')).toHaveCount(20);
+    await page.waitForTimeout(500);
+    expect(await above()).toBeLessThan(12);
+    const all = course(many.course_id).getByRole('button', { name: newPlanTexts.en.lectures.all, exact: true });
+    const steps = await all.evaluate(async (button, id) => {
+      const [box, first] = ['fieldset', 'fieldset li'].map((part) => document.querySelector(`[data-course="${id}"] ${part}`)!);
+      const seen: number[] = [];
+      (button as HTMLButtonElement).click();
+      for (const start = performance.now(); performance.now() - start < 700; ) {
+        await new Promise(requestAnimationFrame);
+        seen.push(first.getBoundingClientRect().top - box.getBoundingClientRect().top);
+      }
+      return seen;
+    }, one.course_id);
+    await expect(course(one.course_id).getByText(like(newPlanTexts.en.lectures.full))).toBeVisible();
+    expect(steps.at(-1)! - steps[0]).toBeGreaterThan(30);
+    expect(Math.max(...steps.slice(1).map((at, i) => at - steps[i]))).toBeLessThan(25);
+    expect(steps.every((at, i) => i === 0 || at >= steps[i - 1] - 0.5), 'never back').toBe(true);
+  });
 });

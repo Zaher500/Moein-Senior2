@@ -1,5 +1,4 @@
-import type { LectureName } from './api';
-import type { DeadlineCheck, Level, PlanRequest } from './newPlanApi';
+import { stateOf, type DeadlineCheck, type LectureRow, type Level, type PlanRequest } from './newPlanApi';
 import { daysBetween } from './planDates';
 import { isDailyTime, MAX_MINUTES, MIN_MINUTES } from './planTime';
 
@@ -48,14 +47,21 @@ export function withoutLecture(draft: PlanDraft, lectureId: string): PlanDraft {
   return { ...draft, courses: courses.filter((course) => course.lectures.length) };
 }
 
-/** `found`: what the server knows of the lectures `asked` for. The others were deleted; a new name is taken over. */
-export function withKnownLectures(draft: PlanDraft, asked: readonly string[], found: readonly LectureName[]): { draft: PlanDraft; deleted: string[] } {
-  const known = new Map(found.map((lecture) => [lecture.lecture_id, lecture.lecture_name]));
-  const isGone = (id: string) => asked.includes(id) && !known.has(id);
-  const all = draft.courses.flatMap((course) => course.lectures);
-  const deleted = all.filter((lecture) => isGone(lecture.id));
-  const courses = draft.courses.map((course) => ({ ...course, lectures: course.lectures.filter((lecture) => !isGone(lecture.id)).map((lecture) => ({ ...lecture, name: known.get(lecture.id) ?? lecture.name })) }));
-  return { draft: { ...draft, courses: courses.filter((course) => course.lectures.length) }, deleted: deleted.map((lecture) => lecture.name) };
+/** `found`: what the server knows of the lectures `asked` for. Deleted ones and those that are not ready go; a new name is taken over. */
+export function withKnownLectures(draft: PlanDraft, asked: readonly string[], found: readonly LectureRow[]): { draft: PlanDraft; deleted: string[]; notReady: string[] } {
+  const known = new Map(found.map((lecture) => [lecture.lecture_id, lecture]));
+  const names = { deleted: [] as string[], notReady: [] as string[] };
+  const courses = draft.courses.map((course) => ({
+    ...course,
+    lectures: course.lectures.flatMap((lecture) => {
+      if (!asked.includes(lecture.id)) return [lecture];
+      const now = known.get(lecture.id);
+      if (now && stateOf(now.summary_status) === 'ready') return [{ ...lecture, name: now.lecture_name }];
+      names[now ? 'notReady' : 'deleted'].push(now?.lecture_name ?? lecture.name);
+      return [];
+    }),
+  }));
+  return { draft: { ...draft, courses: courses.filter((course) => course.lectures.length) }, ...names };
 }
 
 /** Opened again on a later day: the dates that are over are to be chosen again. */

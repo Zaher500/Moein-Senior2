@@ -1,4 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { request } from '../../shared/api/client';
+import { isApiError } from '../../shared/api/errors';
 import { queryKeys } from '../../shared/api/queryClient';
 
 // Making a plan: Personalized_Study_Plan_service/study_plan/views.py (generate_study_plan, study_plan_job_status).
@@ -72,7 +74,10 @@ export const courseLecturesQuery = (courseId: string) => ({
 });
 
 const ASK_AGAIN_MS = 15_000;
-const isWaiting = (status: string | undefined) => status === 'PROCESSING' || status === 'PENDING';
+
+/** Only a ready lecture can be chosen. */
+export type LectureState = 'ready' | 'reading' | 'failed';
+export const stateOf = (status: string): LectureState => (status === 'READY' ? 'ready' : status === 'FAILED' ? 'failed' : 'reading');
 
 /** Asking for a lecture makes the server look whether it is ready. */
 export const lectureStatusQuery = (lectureId: string) => ({
@@ -80,5 +85,32 @@ export const lectureStatusQuery = (lectureId: string) => ({
   queryKey: queryKeys.lectures.detail(lectureId),
   queryFn: ({ signal }: Signal) => request<LectureRow>(`/api/lectures/${seg(lectureId)}/`, { signal }),
   select: (lecture: LectureRow) => lecture.summary_status,
-  refetchInterval: ({ state }: { state: { data?: LectureRow } }) => (isWaiting(state.data?.summary_status) ? ASK_AGAIN_MS : (false as const)),
+  refetchInterval: ({ state }: { state: { data?: LectureRow } }) => (state.data && stateOf(state.data.summary_status) === 'reading' ? ASK_AGAIN_MS : (false as const)),
+});
+
+/** What became of lectures that were chosen earlier. Those that are missing in the answer were deleted. */
+export const chosenLecturesQuery = (chosen: ReadonlyArray<{ id: string; lectures: ReadonlyArray<{ id: string }> }>) => ({
+  ...OFFLINE,
+  queryKey: queryKeys.plans.chosen(chosen.flatMap((course) => course.lectures.map((lecture) => lecture.id))),
+  gcTime: 0, // asked each time the page is opened
+  retry: false, // each request below is tried again by itself
+  queryFn: async ({ client }: { client: QueryClient }): Promise<LectureRow[]> => {
+    const lecturesOf = async (course: (typeof chosen)[number]) => {
+      const { queryKey, queryFn } = courseLecturesQuery(course.id);
+      const { lectures } = await client.fetchQuery({ ...OFFLINE, queryKey, queryFn, staleTime: 0 }).catch((error: unknown) => {
+        if (isApiError(error) && error.status === 404) return { lectures: [] }; // the whole course was deleted
+        throw error;
+      });
+      const wanted = lectures.filter((lecture) => course.lectures.some(({ id }) => id === lecture.lecture_id));
+      // The list does not follow a lecture that is being read; asking for the lecture itself does.
+      return Promise.all(
+        wanted.map((lecture) => {
+          if (stateOf(lecture.summary_status) !== 'reading') return lecture;
+          const { queryKey: key, queryFn: ask } = lectureStatusQuery(lecture.lecture_id);
+          return client.fetchQuery({ ...OFFLINE, queryKey: key, queryFn: ask, staleTime: 0 });
+        }),
+      );
+    };
+    return (await Promise.all(chosen.map(lecturesOf))).flat();
+  },
 });
