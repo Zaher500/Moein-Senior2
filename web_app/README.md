@@ -253,12 +253,12 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | Budget | Measured (card 5) | Limit |
   |---|---:|---:|
   | Entry chunk (`index-*.js`, loads on every page) | 159.1 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes, in card 5 for the study plans) | 317.2 kB | 320 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes, in card 5 for the study plans) | 317.8 kB | 320 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
   | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
   | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
-  | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.4 kB | 17.6 kB |
+  | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.6 kB | 17.7 kB |
   | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.6 kB | 18.6 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
@@ -443,18 +443,20 @@ A plan spreads the topics of the chosen lectures over the days until each exam. 
 - **Routes.** `/study-plans` lists the plans; `/study-plans/new?step=1..3` creates one; `/study-plans/jobs/:jobId` waits for it; `/study-plans/:planId` is the plan. Two chunks: `plansChunk` (the list and a plan) and `newPlanChunk` (creating, waiting, "your plan is ready").
 - **Dates are text** ("2026-12-29") and never a moment in time: `shared/lib/days.ts` does all the counting, so no time zone can move a day. "Today" is this device's day (`useToday`, which notices midnight).
 - **Creating** (`draft.ts`, `makePlan.ts`). Three steps: lectures, dates and daily time, review.
-  - The choices are saved in this browser per student after every change, and removed at logout. Opened on a later day, dates that are over must be chosen again. Lectures deleted since are taken out and named.
+  - The choices are saved in this browser per student after every change, and removed at logout. Opened on a later day, dates that are over must be chosen again. Lectures that were deleted since, or are not ready any more, are taken out and named.
+  - Only a READY lecture can be chosen. The others say why; one that is being read is asked for again and can be chosen as soon as it is ready (`newPlanApi.ts`, `stateOf`).
   - One press sends one request and nothing repeats it, because every request makes another plan. When the answer is lost, the newest plans are compared with those from before; a plan that appeared is the one.
   - One plan is made at a time per browser (`deviceStorage.ts`, `making`). Its id survives logging out, so the plan is still found after the next login.
   - The job is asked every 5 s, after 3 minutes every 15 s, after 30 minutes once a minute. After 30 minutes (the time the service holds a job) "Create again" is offered, with the warning that there may be two plans in the end.
-  - A lecture without text gives a 409 that names only the first one. The page names it, and takes it out if the student wants.
+  - A lecture without text gives a 409 that names only the first one. The page says which one, and takes it out if the student wants.
 - **Not enough time** (`NotEnoughTime.tsx`, `planTime.ts`). The service's numbers add up from one exam to the next, so an exam is shown only if more is missing until it than until the exams before it. The daily time that would be enough is offered; above 6 hours a day it is not the main advice, and above 24 hours it is not offered.
 - **One plan** (`PlanPage.tsx`). Today first, then the coming days; days that are over are folded, with their unfinished tasks in sight. Progress is the service's rule: a topic split over several days counts once, and only when all its parts are done.
-- **Marking a task** (`taskMarks.ts`). The row says "saving" until the server has confirmed, and the last choice wins. Requests for the same task go one after the other.
+- **Marking a task** (`taskMarks.ts`). The row says "saving" until the server has confirmed, and the last choice wins. Requests for the same task go one after the other. When a save fails, the plan itself is asked: the mark may be there after all; the plan may be gone (it leaves the list, nothing is tried again) or rearranged in another tab without this task (it is loaded again). Only what is left is "could not be saved", with "Try again".
 - **Rearranging** (`replan.ts`, `ReplanDialog.tsx`). Moves **all** unfinished tasks whose exam is ahead to the days from today on; the dialog says so. It is offered when tasks are left from days before, in a banner ("Not now" hides it for the day), in the header of the past days, and in the ⋯ menu of such a task. Tasks of an exam that is over stay where they are.
   - Marks on their way are waited for first: a mark in the middle makes the service refuse with "Study plan was modified". Then the plan is read again and the student is asked to look at it and try once more; nothing is sent again by itself.
   - After a lost answer the plan is read and compared before anything is sent again.
   - Not enough time: `replan.ts` calculates the missing time for any daily time with the service's own rule (a done task takes up its day), so the numbers follow what the student chooses. When no day is long enough, the main button is "New plan".
 - **Deleting** asks first, then waits 10 seconds for Undo, like the other lists.
 - **The date picker** (`shared/ui/DateField.tsx`, `Calendar.tsx`) is our own: the browser's looks different everywhere and does not follow the app's language. It is a button that opens a dialog with a month grid: arrows, Page Up/Down, Home and End move, and a day that can't be chosen says why. The week begins on Sunday in both languages. On phones it is a sheet.
+- **Names in the other language** begin on the UI's side (`text-align-match-parent` with `dirOf`). `e2e/names.spec.ts` searches every page and dialog of the app for one that does not.
 - **Tests:** `plans`, `newPlan`, `planDelete`, `planMotion`, `replan`, `calendar` and `sheetWidth.spec.ts`. The mock (`src/test/planServer.ts`, shared with the unit tests) follows the service's rules for progress, 409s and rearranging.
