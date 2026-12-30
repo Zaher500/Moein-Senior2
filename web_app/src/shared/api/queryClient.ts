@@ -73,6 +73,14 @@ export const queryKeys = {
     /** A plan that is being made. */
     job: (jobId: string) => ['plans', 'job', jobId] as const,
   },
+  recordings: {
+    /** Every recording and its state. */
+    list: () => ['recordings', 'list'] as const,
+    /** Prefix of the texts of one recording. */
+    one: (jobId: string) => ['recordings', 'texts', jobId] as const,
+    /** Its texts, as they were in one state: the next state has more of them. */
+    texts: (jobId: string, state: string) => ['recordings', 'texts', jobId, state] as const,
+  },
   quizzes: {
     /** One quiz and its questions. */
     detail: (quizId: string) => ['quizzes', 'detail', quizId] as const,

@@ -33,10 +33,6 @@
     "langAr": "العربية",
     "langEn": "English"
   },
-  "home": {
-    "welcome": "Welcome, {{username}}",
-    "placeholder": "The home page is under construction."
-  },
   "ui": {
     "showPassword": "Show password",
     "hidePassword": "Hide password"
@@ -109,7 +105,8 @@
       "submit": "Log in",
       "noAccount": "Don't have an account yet?",
       "createAccount": "Create an account",
-      "verified": "Your email is confirmed. Log in to continue."
+      "verified": "Your email is confirmed. Log in to continue.",
+      "deleted": "Your account has been deleted."
     },
     "signup": {
       "title": "Create an account",
@@ -159,7 +156,7 @@
     "quizzes": "Quizzes",
     "progress": "My progress",
     "studyPlans": "Study plans",
-    "transcription": "Audio transcription",
+    "transcription": "Transcription",
     "settings": "Settings"
   },
   "shell": {
@@ -168,11 +165,6 @@
     "closeMenu": "Close menu",
     "accountMenu": "Account menu",
     "loadingPage": "Loading page…"
-  },
-  "comingSoon": {
-    "title": "This page is under construction",
-    "body": "We are building this section. It will be available soon.",
-    "backHome": "Back to home"
   },
   "notFound": {
     "title": "Page not found",
@@ -184,11 +176,6 @@
     "body": "Sorry about that. Reload the page; if it happens again, try later.",
     "reload": "Reload the page",
     "home": "Go to home"
-  },
-  "settings": {
-    "appearanceHint": "Applied right away and saved on this device.",
-    "account": "Account",
-    "logoutHint": "You will need to log in again on this device."
   },
   "courses": {
     "add": "Add course",

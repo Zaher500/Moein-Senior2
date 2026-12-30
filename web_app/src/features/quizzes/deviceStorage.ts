@@ -124,8 +124,9 @@ export function rememberSubmit(userId: string, attemptId: string, sent: boolean)
   write(SUBMITTED + userId, sent ? [...others, attemptId].slice(-MAX_CHOICES) : others, session);
 }
 
-/** At logout: nothing of this student's quizzes stays on the device, except which ones are being prepared. */
-export function clearQuizStorage(userId: string) {
+/** At logout: nothing of this student's quizzes stays on the device, except which ones are being prepared (`waiting`: these too). */
+export function clearQuizStorage(userId: string, { waiting = false } = {}) {
+  if (waiting) writeWaiting(userId, []);
   for (const key of keysOf(unsavedKey(userId, ''))) write(key, null);
   write(CHOICES + userId, null, session);
   write(SUBMITTED + userId, null, session);

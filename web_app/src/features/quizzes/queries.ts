@@ -22,8 +22,8 @@ export function useInProgress(enabled: boolean) {
 }
 
 /** The same for the quizzes page, which keeps it: coming back, the list is there at once and at the same place. */
-export function useInProgressRows() {
-  return useQuery({ queryKey: [...queryKeys.quizzes.inProgress(), 'rows'], queryFn: ({ signal }) => listInProgress(signal), staleTime: 0 });
+export function useInProgressRows(enabled = true) {
+  return useQuery({ queryKey: [...queryKeys.quizzes.inProgress(), 'rows'], queryFn: ({ signal }) => listInProgress(signal), staleTime: 0, enabled });
 }
 
 export const resultQuery = (attemptId: string) => ({
@@ -42,8 +42,9 @@ export function namesQuery(quizzes: ReadonlyArray<{ lecture_id: string | null }>
 /** What the quizzes page asks for first: enough for the screen, and there sooner on a slow connection. */
 const FIRST = 20;
 /** The quizzes page: the newest ones, then page after page of all of them (`pageParam` 1, 2, …), newest first. */
-export function useMyQuizzes() {
+export function useMyQuizzes(enabled = true) {
   return useInfiniteQuery({
+    enabled,
     queryKey: queryKeys.quizzes.pages(),
     queryFn: async ({ pageParam, signal, client }) => {
       const page = await (pageParam ? listMine(pageParam, PAGE, signal) : listMine(1, FIRST, signal));

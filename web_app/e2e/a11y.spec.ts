@@ -1,4 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
+import { recordingId } from '../src/test/recordingServer';
+import { homeTexts, mockHome } from './homeSupport';
+import { everyState, mockRecordings, recordingTexts } from './recordingSupport';
 import { expect, test, type Page } from '@playwright/test';
 import {
   fromMenu,
@@ -55,8 +58,35 @@ const CASES: PageCase[] = [
   { name: 'login', path: '/login' },
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
-  { name: 'home', path: '/', session: 'student' },
-  { name: 'coming soon', path: '/transcription', session: 'student' },
+  { name: 'home (a new student)', path: '/', session: 'student', setup: (page, lang) => expect(page.getByRole('button', { name: homeTexts[lang].first.title })).toBeVisible() },
+  { name: 'home', path: '/', session: 'student', mock: (api, lang) => void mockHome(api, lang), setup: (page) => expect(page.locator('[data-home=progress]')).toBeVisible() },
+  { name: 'home, phone', path: '/', session: 'student', viewport: { width: 320, height: 640 }, mock: (api, lang) => void mockHome(api, lang), setup: (page) => expect(page.locator('[data-home=progress]')).toBeVisible() },
+  { name: 'home: everything but the courses is down', path: '/', session: 'student', mock: (api, lang) => { const { plans, quizzes } = mockHome(api, lang); plans.fail.push('study-plans'); quizzes.down = true; }, setup: (page, lang) => expect(page.getByText(homeTexts[lang].progressError)).toBeVisible() },
+  { name: 'recordings (none)', path: '/transcription', session: 'student' },
+  ...[1440, 375, 320].map((width): PageCase => ({ name: `recordings, every state, ${width}`, path: '/transcription', session: 'student', viewport: { width, height: 800 }, mock: (api, lang) => everyState(mockRecordings(api), lang), setup: (page) => expect(page.locator('[data-state]')).toHaveCount(6) })),
+  {
+    name: 'recordings: the upload could not be confirmed',
+    path: '/transcription',
+    session: 'student',
+    mock: (api) => (mockRecordings(api).lose = 'lost'),
+    setup: async (page, lang) => {
+      await page.locator('input[type=file]').setInputFiles({ name: 'a.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3') });
+      await page.getByRole('button', { name: recordingTexts[lang].upload.submit }).click();
+      await expect(page.getByText(recordingTexts[lang].upload.unknown)).toBeVisible();
+    },
+  },
+  ...(['transcript', 'summary'] as const).map((tab): PageCase => ({
+    name: `a recording: its ${tab}`,
+    path: `/transcription/${recordingId(4)}`,
+    session: 'student',
+    mock: (api, lang) => everyState(mockRecordings(api), lang),
+    setup: async (page, lang) => {
+      await page.getByRole('tab', { name: recordingTexts[lang].page[tab] }).click();
+      await expect(page.locator('#recording-text p').first()).toBeVisible();
+    },
+  })),
+  { name: 'a recording that failed', path: `/transcription/${recordingId(6)}`, session: 'student', mock: (api, lang) => everyState(mockRecordings(api), lang), setup: (page, lang) => expect(page.getByText(recordingTexts[lang].page.failed)).toBeVisible() },
+  { name: 'a recording that is not there', path: `/transcription/${recordingId(9)}`, session: 'student', setup: (page, lang) => expect(page.getByText(recordingTexts[lang].page.missingTitle)).toBeVisible() },
   { name: 'my courses', path: '/courses', session: 'student', mock: (api, lang) => mockCourses(api, sampleCourses(lang)) },
   { name: 'my courses (empty)', path: '/courses', session: 'student' },
   {

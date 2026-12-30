@@ -103,7 +103,7 @@ export function TodaySkeleton() {
     <div aria-busy="true" className="flex flex-col gap-4">
       <Skeleton className="h-7 w-32" />
       {[0, 1, 2].map((i) => (
-        <Skeleton key={i} className="h-20 w-full" />
+        <Skeleton key={i} className="h-22 w-full" />
       ))}
     </div>
   );

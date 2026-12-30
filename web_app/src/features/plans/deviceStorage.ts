@@ -87,6 +87,12 @@ export function subscribeMaking(listener: () => void): () => void {
     window.removeEventListener('storage', onStorage);
   };
 }
+/** The account is deleted. */
+export function forgetPlans(userId: string) {
+  writeDraft(userId, null);
+  set(LATER + userId, null);
+  writeMaking(userId, null);
+}
 /** Something to wait for: the shell then loads the code that says when it is ready. */
 export const isMaking = (userId: string) => {
   const making = readMaking(userId);

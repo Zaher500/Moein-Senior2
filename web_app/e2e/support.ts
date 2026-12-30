@@ -95,8 +95,16 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('GET /api/quiz/mine/', (route) => json(route, 200, { success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } }));
   handlers.set('GET /api/quiz/attempts/in-progress/', (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
+  // The home page asks for these too.
+  handlers.set('GET /api/quiz/progress/', (route) => json(route, 200, { success: true, message: 'ok', data: { overview: { total_attempts: 0, unique_quizzes_completed: 0, average_score: 0 }, score_trend: [], lecture_performance: [], difficulty_progression: [] } }));
+  handlers.set('GET /api/study-plans/', (route) => json(route, 200, { count: 0, plans: [] }));
+  handlers.set('GET /stt/jobs/', (route) => json(route, 200, { jobs: [] }));
+
+  // The bell asks on every page.
+  handlers.set('GET /api/notifications/user-notifications/', (route) => json(route, 200, []));
+
   // Only the start of the path: a dev server also has files such as /src/shared/api/request.ts.
-  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+  await page.route((url) => /^\/(api|stt)\//.test(url.pathname), async (route) => {
     const request = route.request();
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
     api.calls.push(key);

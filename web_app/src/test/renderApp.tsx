@@ -8,6 +8,7 @@ import { routes } from '../app/router';
 // the first test starts: on a busy machine that test was the slowest and could run out of time.
 import '../app/shell';
 import '../features/auth/pages';
+import '../features/home/homeChunk';
 import { SESSION_KEY, loadSession } from '../features/auth/session';
 import { createQueryClient } from '../shared/api/queryClient';
 import { trackInAppNavigation } from '../shared/lib/usePageEnter';

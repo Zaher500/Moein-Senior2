@@ -36,7 +36,7 @@ describe('app shell', () => {
     await waitFor(() => expect(document.title).toBe(`${t('nav.home')} | ${t('app.name')}`));
   });
 
-  it('unbuilt sections share the "coming soon" page; focus moves to the new h1; title updates', async () => {
+  it('another section: focus moves to the new h1; title updates', async () => {
     const user = userEvent.setup();
     const { router } = await renderShell('/');
     const nav = screen.getByRole('navigation', { name: t('nav.label') });
@@ -44,7 +44,6 @@ describe('app shell', () => {
 
     const heading = await pageHeading('nav.transcription');
     expect(router.state.location.pathname).toBe('/transcription');
-    expect(screen.getByRole('heading', { level: 2, name: t('comingSoon.title') })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: t('nav.transcription') })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: t('nav.home') })).not.toHaveAttribute('aria-current');
     await waitFor(() => expect(heading).toHaveFocus());
@@ -166,11 +165,14 @@ describe('Settings → Appearance', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light'); // the test OS theme is light
   });
 
-  it('has a logout button', async () => {
+  // Settings has no button for it.
+  it.each(['sidebar', 'drawer', 'account menu'])('log out is in the %s', async (place) => {
     const user = userEvent.setup();
     await renderShell('/settings');
-    const account = screen.getByRole('region', { name: t('settings.account') });
-    await user.click(within(account).getByRole('button', { name: t('auth.logout') }));
+    if (place === 'drawer') await user.click(screen.getByRole('button', { name: t('shell.openMenu') }));
+    if (place === 'account menu') await user.click(screen.getByRole('button', { name: new RegExp(t('shell.accountMenu')) }));
+    const area = place === 'sidebar' ? screen.getByRole('navigation', { name: t('nav.label') }) : place === 'drawer' ? screen.getByRole('dialog') : screen.getByRole('button', { name: new RegExp(t('shell.accountMenu')) }).parentElement!;
+    await user.click(within(area).getByRole('button', { name: t('auth.logout') }));
     await screen.findByRole('heading', { name: t('auth.login.title') });
   });
 });

@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { formatTime } from '../../i18n/formatDate';
-import { makeToken } from '../../test/fixtures';
+import { makeMe, makeToken } from '../../test/fixtures';
 import { CRASH } from '../../test/chatErrors';
 import { chatId, useAssistant as installAssistant, type AssistantDb } from '../../test/msw/assistant';
 import { server } from '../../test/msw/server';
@@ -44,6 +44,12 @@ async function open(path = '/assistant') {
 }
 
 describe('a new conversation', () => {
+  it('greets with the name as it is now, not as it was at login', async () => {
+    server.use(http.get('*/api/me/', () => HttpResponse.json(makeMe({ username: 'sara2' }))));
+    await open(); // the token still says sara
+    expect(await title(t('assistant.welcome.title', { name: 'sara2' }))).toBeInTheDocument();
+  });
+
   it('asks, keeps the composer mounted and focused, and gets its own URL', async () => {
     const { user, path } = await open();
     expect(await title(t('assistant.welcome.title', { name: 'sara' }))).toBeInTheDocument();

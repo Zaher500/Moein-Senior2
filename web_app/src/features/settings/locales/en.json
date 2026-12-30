@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "account": "Account",
+    "edit": "Edit",
+    "add": "Add",
+    "change": "Change",
+    "noPhone": "Not added",
+    "title": {
+      "username": "Edit username",
+      "email": "Edit email",
+      "phone": "Edit phone",
+      "addPhone": "Add phone"
+    },
+    "currentPassword": "Current password",
+    "wrongPassword": "Incorrect password.",
+    "emailHint": "Check that your email is spelled correctly. We won't send a message to confirm it.",
+    "save": "Save changes",
+    "saved": "Your changes are saved.",
+    "password": {
+      "new": "New password",
+      "repeat": "Repeat the new password",
+      "save": "Change password",
+      "saved": "Your password is changed.",
+      "others": "Your other devices stay logged in."
+    },
+    "delete": {
+      "title": "Delete account",
+      "open": "Delete my account",
+      "text": "Your account and courses are deleted for good. This can't be undone. Other data, such as your files, quizzes and conversations, stays stored with us, and you won't be able to open it.",
+      "password": "Enter your password to confirm",
+      "confirm": "Delete for good",
+      "deleting": "Deleting your account…",
+      "kept": "Your account was not deleted. Try again.",
+      "unknown": "We couldn't confirm that your account was deleted. Check your internet connection, then try again.",
+      "again": "Try again"
+    }
+  }
+}

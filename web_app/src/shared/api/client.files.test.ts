@@ -46,7 +46,7 @@ describe('requestBlob', () => {
     server.use(http.get('*/api/file/', () => HttpResponse.json({ error: 'Token expired' }, { status: 401 })));
     await caught(requestBlob('/api/file/'));
     expect(getSession()).toBeNull();
-    expect(ended).toHaveBeenCalledWith('unauthorized');
+    expect(ended).toHaveBeenCalledWith('unauthorized', 'user-1');
   });
 
   it('stops with too_large when Content-Length is above maxBytes', async () => {

@@ -1,0 +1,63 @@
+{
+  "recordings": {
+    "loading": "Loading your recordings…",
+    "loadError": "We couldn't show your recordings. Check your internet and try again.",
+    "list": "Your recordings",
+    "empty": "No recordings yet. Upload your first one to read its transcript and summary here.",
+    "back": "All recordings",
+    "late": "This is taking longer than usual. You can close the page and come back later.",
+    "again": "Upload it again",
+    "againLabel": "Upload it again: {{name}}",
+    "state": {
+      "waiting": "Waiting",
+      "transcribing": "Turning it into text",
+      "summarizing": "Writing the summary",
+      "ready": "Ready",
+      "noSummary": "Transcript ready, no summary",
+      "failed": "Couldn't be transcribed"
+    },
+    "upload": {
+      "title": "Upload a recording",
+      "file": "Recording file",
+      "hint": "Arabic recordings only, up to {{max}} MB",
+      "wrongType": "Choose an audio file: mp3, wav, m4a, ogg, opus, webm or flac.",
+      "submit": "Upload recording",
+      "progress": "Uploading {{name}}",
+      "sending": "Uploading…",
+      "saving": "It arrived. Saving it now…",
+      "saved": "Recording uploaded",
+      "failed": "The recording wasn't uploaded. Check your internet and try again.",
+      "notTaken": "We couldn't take the recording right now. Try again in a moment.",
+      "notStarted": "The recording arrived, but we couldn't start on it. Try again in a moment.",
+      "unknown": "We couldn't confirm the upload. Check the list in a moment.",
+      "refresh": "Refresh the list",
+      "stopped": "You stopped the upload after the recording arrived. It may still be in the list.",
+      "leaveTitle": "Stop the upload?"
+    },
+    "page": {
+      "loading": "Loading the recording…",
+      "loadError": "We couldn't show this recording. Check your internet and try again.",
+      "tabs": "Transcript and summary",
+      "transcript": "Transcript",
+      "summary": "Summary",
+      "working": "The transcript will be here when it's done. You can close the page and come back later.",
+      "summaryWorking": "We're writing the summary now. You can read the transcript meanwhile.",
+      "summaryFailed": "We couldn't write the summary. You can read the full transcript.",
+      "failed": "Upload it again, or try a clearer recording.",
+      "noSpeech": "We found no speech in this recording.",
+      "copyTranscript": "Copy transcript",
+      "copySummary": "Copy summary",
+      "copied": "Copied",
+      "copyFailed": "We couldn't copy it. Select the text and copy it yourself.",
+      "missingTitle": "Recording not found",
+      "missingBody": "It may have been deleted, or the link is wrong."
+    },
+    "delete": {
+      "body": "The recording, its transcript and its summary will be deleted. You can't get them back.",
+      "pending": "Deleting “{{name}}”…",
+      "done": "“{{name}}” deleted",
+      "failed": "We couldn't delete “{{name}}”. Try again in a moment.",
+      "inUse": "“{{name}}” can't be deleted yet. Try again when it's finished."
+    }
+  }
+}

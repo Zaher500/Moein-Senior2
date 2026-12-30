@@ -4,7 +4,7 @@ import { lectureRows, MAX_POINTS, pointsOf, sourceOf, startOf, weakTopics } from
 
 const topic = (over: Partial<TopicStats> = {}): TopicStats => ({ topic: 'Joins', scope_type: 'course', scope_id: 'c1', incorrect_answers: 2, unanswered_questions: 0, evaluated_questions: 4, priority: 'MEDIUM', ...over });
 const progress = (lectures: Array<[id: string, attempts: number, average: number]>, total = lectures.reduce((sum, [, attempts]) => sum + attempts, 0)): ProgressData => ({
-  overview: { total_attempts: total, unique_quizzes_completed: total, best_score: 0, latest_score: 0, total_questions: 0, correct_answers: 0, accuracy: 0 },
+  overview: { total_attempts: total, unique_quizzes_completed: total, average_score: 0, best_score: 0, latest_score: 0, total_questions: 0, correct_answers: 0, accuracy: 0 },
   score_trend: Array.from({ length: total }, (_, i) => ({ attempt_id: `a${i}`, quiz_id: 'q', title: '', submitted_at: '', percentage: i })),
   lecture_performance: lectures.map(([lecture_id, attempts, average_score]) => ({ lecture_id, attempts, average_score })),
   difficulty_progression: [],

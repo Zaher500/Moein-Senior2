@@ -14,7 +14,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
-    "size": "size-limit",
+    "size": "size-limit && node scripts/page-size.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run size",
     "e2e": "playwright test",
     "lhci": "node scripts/lighthouse.mjs",

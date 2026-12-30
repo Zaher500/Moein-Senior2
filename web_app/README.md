@@ -19,7 +19,7 @@ Card 4 ("Quizzes") adds quizzes from lectures or a file, taking them, their resu
 
 Card 5 ("Study plans") adds the study plans: creating one in three steps, the tasks of each day, rearranging what is left, and deleting. See [Study plans](#study-plans-card-5).
 
-Transcription is a placeholder for now.
+Card 6 adds Home, the recordings (audio to text and a summary), the full Settings page (personal data, password, deleting the account) and the notifications bell. See [Home](#home-card-6), [Recordings](#recordings-card-6), [Settings](#settings-card-6) and [Notifications](#notifications-card-6).
 
 ## Requirements
 
@@ -63,10 +63,10 @@ Only `VITE_*` variables reach the browser. Never put secrets in them.
 | `npm run typecheck` | `tsc` for the app and for Node-side code (configs, e2e). |
 | `npm run lint` | ESLint, zero warnings allowed (includes the React Compiler hook rules). |
 | `npm test` / `npm run test:watch` | Vitest unit and integration tests (jsdom + MSW). |
-| `npm run size` | Bundle budgets (size-limit, gzip). |
+| `npm run size` | Size limits, gzip: of single files (size-limit), and of all the code a page needs (`scripts/page-size.mjs`). |
 | `npm run check` | typecheck + lint + test + build + size. Must stay green. |
 | `npm run e2e` | Playwright end-to-end and axe accessibility tests against the production build. |
-| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`, `/study-plans`, a plan, two steps of a new plan), with the score assertions. |
+| `npm run lhci` | Lighthouse CI on the production preview (`/login`, `/`, `/courses`, a course page, a lecture page, `/assistant`, a conversation, `/quizzes`, a quiz, a result, `/progress`, `/study-plans`, a plan, two steps of a new plan, `/transcription`, a recording, `/settings`), with the score assertions. |
 | `npm run check:all` | `check` + `e2e` + `lhci`. |
 
 ## Folder structure
@@ -81,7 +81,7 @@ web_app/
 │  │  ├─ router.tsx       all routes; pages are lazy chunks
 │  │  ├─ RootLayout.tsx   document title, focus on navigation, loading bar
 │  │  ├─ AppProviders.tsx QueryClient, toasts, "session ended" notifier
-│  │  ├─ shell/           student layout: sidebar/drawer, header, account menu, "coming soon"
+│  │  ├─ shell/           student layout: sidebar/drawer, header, account menu, place of the bell, "coming soon"
 │  │  ├─ boot/            full-page loader, "service unavailable"
 │  │  ├─ errors/          error page, route error element, top-level boundary
 │  │  └─ NotFoundPage.tsx
@@ -89,9 +89,11 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ notifications/   the bell, its panel, what was read here (readHere)
 │  │  ├─ plans/           study plans: the list, one plan, creating one, rearranging it
 │  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
+│  │  ├─ recordings/      audio recordings: uploading, the list, one recording's text and summary
 │  │  ├─ settings/  home/  admin/
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
@@ -104,7 +106,7 @@ web_app/
 │  ├─ styles/index.css    Tailwind v4 theme mapping and base styles
 │  └─ test/               Vitest setup, MSW handlers, fixtures, renderApp()
 ├─ e2e/                   Playwright specs + browser-side API mock
-├─ scripts/lighthouse.mjs Lighthouse CI runner
+├─ scripts/               lighthouse.mjs (Lighthouse CI runner), page-size.mjs (code per page)
 ├─ design-reference/      Stitch screens (the visual source of truth)
 └─ docs/                  API reference and design notes
 ```
@@ -221,8 +223,12 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The quizzes page (`quizzesPage.spec.ts`): the list by state, more pages, a new quiz from a lecture or a file, a refused file, deleting with Undo, a failed delete, a quiz deleted on another device.
   - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
+  - Settings (`settings.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; every row and its dialog (closed only when nothing is being saved, focus back on the row's button); long names and emails; a wrong password keeps the session; a new name shows at once; deleting, with the three ends of a lost answer; log out in the sidebar, the drawer and the account menu. The mock (`src/test/accountServer.ts`) is shared with the unit tests.
+  - Notifications (`notifications.spec.ts`, `notificationMotion.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; the header stands still while the bell's code arrives; one line, all lines and a failed mark; an old check that arrives late; no checks in a hidden tab; the bell and the account menu close each other. The mock (`src/test/notificationServer.ts`) is shared with the unit tests.
+  - Recordings (`recordings.spec.ts`): the whole way with the page open, a hidden tab, a lost answer (a real server that hangs up), .opus, too big, delete with Undo and a refused delete, UTC times, long names and texts at 1440, 375 and 320 px. The mock (`src/test/recordingServer.ts`) is shared with the unit tests.
+  - Home (`home.spec.ts`): the order on desktop and phones, marking a task, one service down, a new student.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
-- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen), a result with its questions, `/progress`, `/study-plans`, a plan and the first two steps of a new plan, on the production preview, default (mobile) preset, 3 runs each (median).
+- **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen), a result with its questions, `/progress`, `/study-plans`, a plan, the first two steps of a new plan, `/transcription` with 20 recordings, a recording and `/settings`, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
   - **The lecture page asserts performance ≥ 85 and CLS 0** (at most 0.0009, which Lighthouse shows as 0.000). Its largest element is now the summary text itself instead of the title, so LCP measures the real content, which needs its own request, the Markdown code and the Arabic fonts. Bringing it back to 90 is listed under known limitations.
   - **An open conversation asserts performance ≥ 85** (it measures 87, LCP about 4.0 s; 85 before the page code preload). The cause is the same as on the lecture page: before the first answer can be drawn, the page needs the messages, the Markdown code (about 0.6 s of the simulated time) and the bold Arabic font (about 0.4 s). `/assistant` itself stays at 90 (it measures 92). Bringing the conversation to 90 is for card 7.
@@ -250,20 +256,38 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 5 where noted):
 
-  | Budget | Measured (card 5) | Limit |
+  | Budget | Measured (card 6, Settings and the bell) | Limit |
   |---|---:|---:|
-  | Entry chunk (`index-*.js`, loads on every page) | 159.1 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in card 4 for the quizzes, in card 5 for the study plans) | 317.8 kB | 320 kB |
+  | Entry chunk (`index-*.js`, loads on every page) | 159.3 kB | 160 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6) | 346.1 kB | 350 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
   | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
   | Progress chunk (`progressChunk-*.js`) | 7.5 kB | 9 kB |
   | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.6 kB | 17.7 kB |
-  | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.6 kB | 18.6 kB |
+  | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.9 kB | 18.6 kB |
+  | Settings chunk (`settingsChunk-*.js`) | 5.3 kB | 5.6 kB |
+  | Notifications chunk (`notificationsChunk-*.js`; the bell, after the page) | 3.9 kB | 4.2 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 17.7 kB | 18 kB |
+  | Recordings chunk (`recordingsChunk-*.js`) | 9.2 kB | 10.2 kB |
+  | Home chunk (`homeChunk-*.js`) | 4.2 kB | 4.7 kB |
+  | CSS | 18.1 kB | 20 kB |
+
+  `scripts/page-size.mjs` adds up what a page needs before it can be shown (the entry file and its preloaded files). The limits are what it was in December 2026, and 3% more:
+
+  | Page | Measured | Limit |
+  |---|---:|---:|
+  | `/` (since card 6 it shows tasks, quizzes and courses) | 191.1 kB | 196.9 kB |
+  | `/courses` | 194.9 kB | 200 kB |
+  | `/assistant` | 196.7 kB | 201.8 kB |
+  | `/quizzes` | 206.5 kB | 211.9 kB |
+  | `/progress` | 184.7 kB | 189.5 kB |
+  | `/study-plans` | 194.2 kB | 199.3 kB |
+  | `/study-plans/new` | 212.6 kB | 218.2 kB |
+  | `/transcription` | 185.4 kB | 191 kB |
+  | `/settings` | 177.9 kB | 182.6 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -281,7 +305,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The password is never stored.
 - **Duplicate username/email** come back as DRF field errors (`{"username": ["user with this username already exists."]}`, confirmed live). They're matched by field + "already exists".
 - **Language switch.** On the auth pages and in Settings only, not in the shell header.
-- **Notifications bell.** Comes with the notifications card.
+- **Notifications bell.** See [Notifications](#notifications-card-6).
 - **Admins.** They land on a placeholder page; the admin console (including the forced password change) is a later card.
 - **Code splitting.**
   - The main chunk holds React, the router, Query, i18n, the session and the guards.
@@ -315,6 +339,28 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
 - **Drawer and menus.**
   - Below 1024 px the sidebar is a modal drawer: focus trap, Escape, focus returns to the toggle, page behind `inert`.
   - The account menu is a disclosure (links and buttons), not an ARIA `menu`, because it holds a link and a button rather than application commands.
+
+## Settings (card 6)
+
+- **One row per item:** its name, its value and one button, which opens a dialog (a sheet on phones) with only that item (`EditDialog.tsx`, `ProfileDialog.tsx`, `PasswordDialog.tsx`). Theme and language are changed in their rows. Log out is not here: it is in the sidebar, the drawer and the account menu. The page's texts are in its own chunk (`features/settings/locales`).
+- **Texts say what it means for the student and what to do**, never what did or did not reach us (no answers, requests, servers or checks).
+- **The rules** for username, email, phone and password are in `auth/accountRules.ts`, and one field in `auth/ProfileFields.tsx`. Sign-up uses the same ones.
+- **The name comes from `/api/me/`** (`useCurrentUser()`), never from the token: the token keeps the old name after a change.
+- **Checking the current password** (`settings/account.ts`): the backend has no request for it, and does not ask for it on a change or a delete. So the app asks `/api/me/` for the name as it is now, then sends a login. The token that comes back is not used or kept. A 401 there is a wrong password and does not end the session.
+  - Asked for a new email, a new password and the delete. This protects an open laptop, not the API.
+- **A lost answer** (no response, or a 5xx) is never taken as a failure: personal data are compared with `/api/me/`, and a new password is tried.
+- **Deleting the account.**
+  - From the moment the request is sent, a 401 to any request means that the account is gone (`expectDeleted()` in the session store). The session then ends as `deleted`: the login page says so, and everything this browser kept for the student is removed (`forgetStudent()` in `auth/logOut.ts`). **A new key in `localStorage` or `sessionStorage` that belongs to a student must be removed there too.**
+  - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Try again", which only asks again and never sends a second delete). "Deleting your account…" stays on the screen through all of it. "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
+  - The courses are deleted by another service, and the account goes even if that fails (`courses_deleted: false`). Files, quizzes, plans and conversations stay on the server. The text says so.
+
+## Notifications (card 6)
+
+- **What the backend gives:** a list without names or times, kept in memory (a restart empties it), with fixed English messages. `kinds.ts` compares type and message word for word and turns them into four kinds. "Has started" messages and unknown ones are neither shown nor counted, so **a message that changes in the Summarizer or STT service must be changed in `kinds.ts` too**.
+- **Lines:** all unread ones of a kind are one line with a number, and so are the read ones. The number on the bell counts each notification.
+- **When it asks** (`useNotifications.ts`): once the page has settled, every minute while the tab is visible, when the tab is visible again after more than a minute, and when the panel opens. A failed check keeps the list and says nothing; an error shows only if there is no list yet.
+- **Marked here** (`readHere.ts`): the screen changes at once and the requests follow, at most three at a time. A failed one is unread again. What was marked here stays read even if a check from before the marking arrives later.
+- **Size:** only the picture of the bell is in the entry file. The rest (`notificationsChunk.ts`) loads after the page has settled (`whenSettled` in `shared/lib/usePageEnter.ts`) and takes the picture's place. The bell can be pressed from then on. `notificationsChunk.ts` also re-exports the small parts it shares with the pages: without that the bundler moves them into a file of their own, one more request on every page.
 
 ## Courses and lectures (card 2)
 
@@ -460,3 +506,21 @@ A plan spreads the topics of the chosen lectures over the days until each exam. 
 - **The date picker** (`shared/ui/DateField.tsx`, `Calendar.tsx`) is our own: the browser's looks different everywhere and does not follow the app's language. It is a button that opens a dialog with a month grid: arrows, Page Up/Down, Home and End move, and a day that can't be chosen says why. The week begins on Sunday in both languages. On phones it is a sheet.
 - **Names in the other language** begin on the UI's side (`text-align-match-parent` with `dirOf`). `e2e/names.spec.ts` searches every page and dialog of the app for one that does not.
 - **Tests:** `plans`, `newPlan`, `planDelete`, `planMotion`, `replan`, `calendar` and `sheetWidth.spec.ts`. The mock (`src/test/planServer.ts`, shared with the unit tests) follows the service's rules for progress, 409s and rearranging.
+
+## Recordings (card 6)
+
+- **Routes.** `/transcription` (upload and list) and `/transcription/:jobId` (transcript and summary). Arabic only: the service always listens for Arabic.
+- **Only the light list is asked again** (`/stt/jobs/`): every 10 s, after 3 minutes every 20 s, after 10 minutes once a minute, and only while something is unfinished and the tab is visible. A recording's texts are asked for once per state. The summary sends no notification, so the page has to notice it.
+- **Kept out of the page:** the service sends the raw text, its own errors and a path on its disk with every recording. `getTexts` keeps the two texts only.
+- **Times** come in UTC without saying so (`timeOf`).
+- **Uploading.** `.opus` is sent as `.ogg`: the gateway does not take the ending, and it is the same kind of file. After a lost answer the list is compared with the one from before; nothing is sent again by itself.
+- **Deleting** is offered only when the service accepts it (`canDelete`). A 409 brings the row back.
+- **Limits of the service.** An empty transcript makes the summary fail, so the list says "Transcript ready, no summary"; the recording's page says that no speech was found. A failed summary cannot be made again.
+
+## Home (card 6)
+
+- Each part has its own request, error and "Try again". It reuses the queries and rows of the other pages (`QuizLine`, the plan's tasks), so a mark made here is there too.
+- **Which plan:** it has started and still has an exam ahead; of several, the newest.
+- **A new student** (the server says there are no courses) sees one card, "Add your first course". Never after an error.
+- **What loads first.** On the first load, the quizzes and the progress line are asked for after the tasks and courses, and after one second at the latest: they are further down, and like this the first text comes sooner (Lighthouse 88 → 92, medians of 9 runs). After a click inside the app everything is asked for at once.
+- The newest courses, not the newest lectures: those would need one request per course.

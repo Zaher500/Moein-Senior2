@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, and the first two steps of a new plan.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, the first two steps of a new plan, the recordings, one recording, and Settings.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -49,9 +49,11 @@ const QUIZ_URL = `/quizzes/${QUIZ_ID}`;
 const RESULT_URL = `${QUIZ_URL}/results/80000000-0000-4000-8000-000000000001`;
 const PLAN_IDS = [1, 2, 3].map((n) => `90000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
 const PLAN_URL = `/study-plans/${PLAN_IDS[0]}`;
+const RECORDING_ID = 'a0000000-0000-4000-8000-000000000001';
+const RECORDING_URL = `/transcription/${RECORDING_ID}`;
 // The second step of a new plan, with the choices of the first one kept from before (see startSeededChrome).
 const TIME_URL = '/study-plans/new?step=2';
-const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [TIME_URL]: 'new-plan-time', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
+const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [TIME_URL]: 'new-plan-time', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress', '/transcription': 'recordings', [RECORDING_URL]: 'recording', '/settings': 'settings' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [
@@ -256,6 +258,15 @@ const PLANS = PLAN_IDS.map((plan_id, p) => {
   };
 });
 
+const RECORDINGS = Array.from({ length: 20 }, (_, n) => ({
+  job_id: RECORDING_ID.slice(0, -2) + String(n + 1).padStart(2, '0'),
+  original_file_name: `محاضرة هندسة البرمجيات ${20 - n}.mp3`,
+  status: n === 4 ? 'failed' : 'completed',
+  summary_status: n === 4 ? 'not_started' : 'completed',
+  created_at: new Date(Date.now() - (n + 1) * 86_400_000).toISOString().replace('Z', '000'),
+}));
+const TRANSCRIPT = Array.from({ length: 12 }, () => 'أهلاً بكم في محاضرة اليوم. سنتحدث عن هندسة المتطلبات، ولماذا يبدأ بها كل مشروع برمجي ناجح، وكيف نجمعها من أصحاب المصلحة ثم نراجعها معهم.').join('\n\n');
+
 const DRAFT = {
   start: null,
   minutes: 120,
@@ -278,6 +289,9 @@ function startMockGateway(pdf) {
     }
     if (req.method === 'GET' && token) {
       const courses = coursesOut();
+      if (url.pathname === '/api/notifications/user-notifications/') return send(Array.from({ length: 3 }, (_, n) => ({ id: `n${n}`, type: 'summary', message: 'The lecture summary is ready', is_read: false })));
+      if (url.pathname === '/stt/jobs/') return send({ jobs: RECORDINGS });
+      if (url.pathname === `/stt/stt-status/${RECORDING_ID}/`) return send({ ...RECORDINGS[0], cleaned_transcript: TRANSCRIPT, summary: SUMMARY });
       if (url.pathname === '/api/courses/') return send({ count: courses.length, courses });
       if (url.pathname === `/api/courses/${COURSE_ID}/lectures/`) {
         const { lectures, ...course } = courses[0];
@@ -390,7 +404,7 @@ function printScores() {
     const url = pageOf(lhr.requestedUrl);
     const final = pageOf(lhr.finalDisplayedUrl);
     if (final !== url) throw new Error(`${url} ended on ${final}: the run did not measure the intended page`);
-    const api = lhr.audits['network-requests'].details.items.filter((item) => new URL(item.url).pathname.startsWith('/api/'));
+    const api = lhr.audits['network-requests'].details.items.filter((item) => /^\/(api|stt)\//.test(new URL(item.url).pathname));
     const bad = api.filter((item) => item.statusCode !== 200);
     if (bad.length) throw new Error(`${url}: API calls did not succeed: ${bad.map((item) => `${item.url} ${item.statusCode}`).join(', ')}`);
     if (url !== '/login' && !api.length) throw new Error(`${url}: GET /api/me/ was never called: the run had no session`);
@@ -398,7 +412,7 @@ function printScores() {
       const called = (suffix) => api.some((item) => new URL(item.url).pathname.endsWith(suffix));
       if (!called('/summary/') || !called('.pdf/')) throw new Error(`${url}: the summary or the PDF was never requested`);
     }
-    const needed = { '/study-plans': '/api/study-plans/', '/study-plans/new': '/api/courses/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/' }[url];
+    const needed = { '/study-plans': '/api/study-plans/', '/study-plans/new': '/api/courses/', [PLAN_URL]: `/api${PLAN_URL}/`, '/assistant': '/api/chat/sessions/', [CONVERSATION_URL]: `/api/chat/sessions/${CONVERSATION_IDS[0]}/`, [QUIZ_URL]: `/api/quiz/${QUIZ_ID}/`, '/quizzes': '/api/quiz/mine/', [RESULT_URL]: `/api/quiz/attempts/${RESULT.attempt_id}/result/`, '/progress': '/api/quiz/progress/', '/transcription': '/stt/jobs/', [RECORDING_URL]: `/stt/stt-status/${RECORDING_ID}/` }[url];
     if (needed && !api.some((item) => new URL(item.url).pathname === needed)) throw new Error(`${url}: ${needed} was never requested`);
     const scores = byUrl.get(url) ?? [];
     scores.push({

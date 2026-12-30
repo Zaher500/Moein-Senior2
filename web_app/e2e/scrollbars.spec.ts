@@ -112,7 +112,7 @@ test('a short and a long page have the same width; the header still sticks; a di
   await page.getByRole('link', { name: locales.en.nav.settings }).last().click();
   await expect(page).toHaveURL(/\/settings$/);
   await page.waitForFunction(() => document.getAnimations().length === 0); // the page slide has ended
-  await page.setViewportSize({ width: 1440, height: 1200 }); // same width, tall enough that it fits
+  await page.setViewportSize({ width: 1440, height: 1600 }); // same width, tall enough that it fits
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(false);
   expect(await mainBox()).toEqual(long.box);
 });

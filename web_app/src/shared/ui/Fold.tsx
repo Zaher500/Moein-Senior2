@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '../../shared/lib/cn';
+import { cn } from '../lib/cn';
 
 /** Opens and closes gently. A browser that cannot animate to "auto" (interpolate-size) does it at once. */
 export function Fold({ open, id, className, children }: { open: boolean; id?: string; className?: string; children: ReactNode }) {

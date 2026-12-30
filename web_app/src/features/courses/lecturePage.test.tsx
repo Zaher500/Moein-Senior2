@@ -110,6 +110,9 @@ async function fromMenu(name: string, item: string) {
 /** The summary's steps (shown while it is being prepared). */
 const progress = () => screen.getByRole('list', { name: t('lecture.progress.label') });
 
+// The bell of the shell waits for an idle moment too: not what these tests count.
+vi.mock('../../shared/lib/usePageEnter', async (load) => ({ ...(await load<object>()), whenSettled: () => () => {} }));
+
 describe('Lecture page: states', () => {
   it('renders from the course list while the lecture detail call (status check) hangs', async () => {
     const { lectures } = seed([{ lecture_name: 'Normal forms', summary_status: 'PROCESSING', created_at: new Date().toISOString() }]);

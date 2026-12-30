@@ -86,7 +86,7 @@ describe('expiry', () => {
     expect(getSession()).not.toBeNull();
     vi.advanceTimersByTime(1_000);
     expect(getSession()).toBeNull();
-    expect(ended).toHaveBeenCalledWith('expired');
+    expect(ended).toHaveBeenCalledWith('expired', 'user-1');
   });
 
   it('re-checks on visibilitychange when the timer did not fire (laptop asleep)', () => {
@@ -125,7 +125,7 @@ describe('cross-tab sync', () => {
     localStorage.removeItem(SESSION_KEY); // what the other tab did
     storageEvent(null);
     expect(getSession()).toBeNull();
-    expect(ended).toHaveBeenCalledWith('otherTab');
+    expect(ended).toHaveBeenCalledWith('otherTab', 'user-1');
   });
 
   it('login in another tab is adopted', () => {

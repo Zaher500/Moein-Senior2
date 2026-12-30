@@ -241,7 +241,7 @@ for (const lang of LANGS) {
     await expect(again.getByText(t.kept.title)).toBeVisible();
     await expect(again.getByText(like(t.lectures.count))).toContainText('1');
     await again.goto('/settings');
-    await again.getByRole('main').getByRole('button', { name: locales[lang].auth.logout }).click();
+    await again.getByRole('navigation').getByRole('button', { name: locales[lang].auth.logout }).click();
     await expect(again).toHaveURL(/\/login/);
     expect(await again.evaluate((key) => localStorage.getItem(key), KEPT.draft)).toBeNull();
   });
@@ -266,7 +266,7 @@ test('logged out while it is made, logged in again: it is still followed', async
   const { control, t } = await setupNewPlan(page, 'en');
   await createFromReview(page, 'en');
   await page.goto('/settings');
-  await page.getByRole('main').getByRole('button', { name: locales.en.auth.logout }).click();
+  await page.getByRole('navigation').getByRole('button', { name: locales.en.auth.logout }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.getByLabel(locales.en.auth.login.username).fill('sara');
   await page.getByLabel(locales.en.auth.login.password, { exact: true }).fill('secret1');

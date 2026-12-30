@@ -1,10 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { readWaiting, removeOldResults, subscribeWaiting, unsavedAttempts } from '../../features/quizzes/deviceStorage';
 import { isMaking, subscribeMaking } from '../../features/plans/deviceStorage';
 import { ADMIN_ROLES, useCurrentUser } from '../../features/auth/guards';
-import { usePageEnter } from '../../shared/lib/usePageEnter';
+import { BellIcon } from '../../features/notifications/BellIcon';
+import { usePageEnter, whenSettled } from '../../shared/lib/usePageEnter';
 import { Icon } from '../../shared/ui/Icon';
 import { resetToastSpace } from '../../shared/ui/Toast';
 import { pageOf } from '../pageOf';
@@ -15,10 +17,12 @@ import { SidebarContent } from './SidebarContent';
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 const MAIN_ID = 'main-content';
+// A function, as in router.tsx: the build then keeps all that the chunk exports (see notificationsChunk.ts).
+const bellChunk = () => import('../../features/notifications/notificationsChunk');
 
 /**
  * Student layout: sidebar (inline-start: right in RTL, left in LTR; 256 px from 1024 px up,
- * a drawer below), header with the page title (the page's only h1) and the account menu.
+ * a drawer below), header with the page title (the page's only h1), the bell and the account menu.
  * Admins are sent to their own area.
  */
 export function AppShell() {
@@ -49,6 +53,23 @@ export function AppShell() {
   useEffect(() => {
     if (making && !PlanWatch) void import('../../features/plans/newPlanChunk').then((plans) => setPlanWatch(() => plans.PlanWatch)).catch(() => {});
   }, [making, PlanWatch]);
+
+  // The bell comes after the page: until then its picture holds its place, so nothing in the header moves.
+  const queryClient = useQueryClient();
+  const [Bell, setBell] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      bellChunk().then(
+        (notifications) => setBell(() => notifications.NotificationBell),
+        () => (again = setTimeout(load, 60_000)), // no connection
+      );
+    const cancel = whenSettled(() => queryClient.isFetching() > 0, () => void load());
+    return () => {
+      cancel();
+      clearTimeout(again);
+    };
+  }, [queryClient]);
 
   const restoreFocus = useRef(false);
   const closeDrawer = useCallback((returnFocus: boolean) => {
@@ -105,8 +126,8 @@ export function AppShell() {
       {/* overflow-clip: the page sliding in (usePageEnter) never makes the page wider or taller, so no
           scrollbar flashes. Clip, unlike hidden, is no scroll container: the sticky header still sticks. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-clip" inert={drawerOpen}>
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 max-[22.5rem]:gap-2 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 max-[22.5rem]:gap-1 border-b border-outline-variant bg-surface px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3 max-[22.5rem]:gap-2">
             <button
               ref={toggle}
               type="button"
@@ -120,7 +141,16 @@ export function AppShell() {
             </button>
             {titleKey && <h1 className="truncate-text font-headline text-headline-md text-on-surface max-[22.5rem]:text-headline-sm">{t(titleKey)}</h1>}
           </div>
-          <AccountMenu />
+          <div className="flex shrink-0 items-center gap-1 max-[22.5rem]:gap-0 sm:gap-2">
+            {Bell ? (
+              <Bell />
+            ) : (
+              <span className="flex size-10 items-center justify-center text-on-surface">
+                <BellIcon />
+              </span>
+            )}
+            <AccountMenu />
+          </div>
         </header>
         {/* Same inline padding as the header, so page content starts under the h1. Pages keep their own max width.
             The bottom padding leaves room for toasts (Toast.tsx); transition-none: it must count at once. */}

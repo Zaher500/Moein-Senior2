@@ -1,4 +1,4 @@
-import { writeDraft } from '../plans/deviceStorage';
+import { forgetPlans, writeDraft } from '../plans/deviceStorage';
 import { clearQuizStorage, unsavedAttempts } from '../quizzes/deviceStorage';
 import { getSession, signOut } from './session';
 
@@ -15,6 +15,12 @@ export function finishLogout({ keep = false } = {}) {
   if (!userId) return;
   writeDraft(userId, null);
   if (!keep) clearQuizStorage(userId);
+}
+
+/** The account is deleted: nothing of it stays in this browser. (The language and the theme belong to the browser.) */
+export function forgetStudent(userId: string) {
+  forgetPlans(userId);
+  clearQuizStorage(userId, { waiting: true });
 }
 
 /** The student pressed "Log out". Answers that were not sent yet get one more try first. */

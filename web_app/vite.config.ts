@@ -94,7 +94,9 @@ const PAGE_CODE = [
   { path: '/progress', chunks: ['shell', 'progressChunk'] },
   { path: '/study-plans/new', chunks: ['shell', 'newPlanChunk'] },
   { path: '/study-plans', chunks: ['shell', 'plansChunk'] },
-  { path: '/', chunks: ['shell'] },
+  { path: '/settings', chunks: ['shell', 'settingsChunk'] },
+  { path: '/transcription', chunks: ['shell', 'recordingsChunk'] },
+  { path: '/', chunks: ['shell', 'homeChunk'] },
 ];
 const PAGE_CODE_PLACEHOLDER = '/*page-code-preloads*/ []';
 

@@ -9,7 +9,7 @@ import { weakTopics } from './progress';
 export const failedOnce = (query: { failureCount: number; errorUpdateCount: number }) => query.failureCount > 0 || query.errorUpdateCount > 0;
 
 /** Under the key of the lists of quizzes: a submit and a delete make them all old. */
-export const useProgress = () => useQuery({ queryKey: queryKeys.quizzes.progress(), queryFn: ({ signal }) => getProgress(signal) });
+export const useProgress = (enabled = true) => useQuery({ queryKey: queryKeys.quizzes.progress(), queryFn: ({ signal }) => getProgress(signal), enabled });
 export const useReviewTopics = () => useQuery({ queryKey: queryKeys.quizzes.reviewTopics(), queryFn: async ({ signal }) => (await getReviewTopics(signal)).topic_performance });
 
 /** Is there a quiz that was not finished yet? Asked only when there is no result. */

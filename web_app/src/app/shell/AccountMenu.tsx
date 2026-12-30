@@ -1,8 +1,10 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useCurrentUser } from '../../features/auth/guards';
 import { logOut } from '../../features/auth/logOut';
+import { cn } from '../../shared/lib/cn';
+import { useDismiss } from '../../shared/lib/useDismiss';
 import { Icon } from '../../shared/ui/Icon';
 
 const itemClass =
@@ -22,34 +24,10 @@ export function AccountMenu() {
   const button = useRef<HTMLButtonElement>(null);
   const initial = [...user.username.trim()][0]?.toLocaleUpperCase() ?? '?';
 
-  const close = useEffectEvent((returnFocus: boolean) => {
+  useDismiss(root, open, (returnFocus) => {
     setOpen(false);
     if (returnFocus) button.current?.focus();
   });
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close(true);
-      }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) close(false);
-    };
-    const onFocusIn = (event: FocusEvent) => {
-      if (!root.current?.contains(event.target as Node)) close(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('focusin', onFocusIn);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('focusin', onFocusIn);
-    };
-  }, [open]);
 
   return (
     <div ref={root} className="relative">
@@ -75,7 +53,8 @@ export function AccountMenu() {
           {user.username}
         </span>{' '}
         <span className="sr-only">{t('shell.accountMenu')}</span>
-        <Icon name="expandMore" size={18} className={open ? 'rotate-180' : undefined} />
+        {/* Not on small phones: the page's title needs the room. */}
+        <Icon name="expandMore" size={18} className={cn('max-[26rem]:hidden', open && 'rotate-180')} />
       </button>
 
       {open && (

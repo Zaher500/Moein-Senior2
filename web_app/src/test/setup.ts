@@ -7,6 +7,8 @@ import { conversationDeletes } from '../features/assistant/conversationDeletes';
 import { sendStore } from '../features/assistant/sendStore';
 import { lectureWatch } from '../features/courses/lectureWatch';
 import { pendingDeletes } from '../features/courses/pendingDeletes';
+import { readHere } from '../features/notifications/readHere';
+import { recordingDeletes } from '../features/recordings/recordingDeletes';
 import { attemptStore } from '../features/quizzes/attemptStore';
 import { resetPreferencesForTests } from '../theme/preferences';
 import { resetCourseDb } from './msw/courses';
@@ -59,6 +61,8 @@ afterEach(() => {
   conversationDeletes.cancelAll();
   sendStore.reset(); // questions being sent, drafts
   attemptStore.reset(); // quiz answers being saved
+  recordingDeletes.cancelAll();
+  readHere.reset(); // notifications marked as read
   resetSessionForTests();
   clearPendingSignup();
   vi.useRealTimers();

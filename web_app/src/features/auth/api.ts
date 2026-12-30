@@ -67,6 +67,18 @@ export function resendOtp(body: { email: string }): Promise<OtpSentResponse> {
   return request('/api/resend-otp/', { method: 'POST', json: body, auth: false });
 }
 
+export type AccountChanges = Partial<Pick<SignupRequest, 'username' | 'email' | 'phone' | 'password' | 'password_confirm'>>;
+
+/** Only what is sent changes. The server does not ask for the current password, and every session stays valid. */
+export function editAccount(json: AccountChanges): Promise<{ user: Pick<AccountUser, 'user_id' | 'username' | 'email' | 'phone'> }> {
+  return request('/api/edit/', { method: 'PATCH', json });
+}
+
+/** The gateway gives up after 60 s, so its answer comes first. The server does not ask for the password. */
+export function deleteAccount(): Promise<unknown> {
+  return request('/api/delete/', { method: 'DELETE', timeoutMs: 75_000 });
+}
+
 export function getMe(signal?: AbortSignal): Promise<MeResponse> {
   return request('/api/me/', { signal });
 }

@@ -1,0 +1,31 @@
+{
+  "home": {
+    "welcome": "Hello {{username}}",
+    "ask": "Ask Moein about your lectures…",
+    "tasks": "Today's tasks",
+    "loading": "Loading…",
+    "tasksError": "We couldn't show today's tasks.",
+    "noPlan": "You have no study plan right now. Make one to spread your studying over the days before the exam.",
+    "makePlan": "Make a plan",
+    "planStarts": "Your plan starts on {{date}}.",
+    "openPlan": "Open the plan",
+    "quizzesError": "We couldn't show your quizzes.",
+    "noQuizzes": "No quizzes are waiting for you.",
+    "allQuizzes": "All quizzes",
+    "coursesError": "We couldn't show your courses.",
+    "allCourses": "All courses",
+    "progressError": "We couldn't show your progress.",
+    "average": "Your average is {{percentage}}%",
+    "taken_zero": "No quizzes taken",
+    "taken_one": "in 1 quiz",
+    "taken_two": "in 2 quizzes",
+    "taken_few": "in {{count}} quizzes",
+    "taken_many": "in {{count}} quizzes",
+    "taken_other": "in {{count}} quizzes",
+    "first": {
+      "title": "Add your first course",
+      "body": "Upload the lectures of each course and get a summary of them.",
+      "openFailed": "We couldn't open the window. Try again."
+    }
+  }
+}
