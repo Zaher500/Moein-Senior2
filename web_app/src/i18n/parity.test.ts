@@ -13,6 +13,8 @@ import plansAr from '../features/plans/locales/ar.json';
 import plansEn from '../features/plans/locales/en.json';
 import newPlanAr from '../features/plans/locales/new.ar.json';
 import newPlanEn from '../features/plans/locales/new.en.json';
+import settingsAr from '../features/settings/locales/ar.json';
+import settingsEn from '../features/settings/locales/en.json';
 import devAr from '../features/dev/locales/ar.json';
 import devEn from '../features/dev/locales/en.json';
 
@@ -26,9 +28,9 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
   return out;
 }
 
-// Main strings plus the assistant's, the quiz pages', progress, study plans and the dev-only styleguide's (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(devEn) };
+// Main strings plus the assistant's, the quiz pages', progress, study plans, settings and the dev-only styleguide's (merged into the same namespace at runtime).
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(settingsAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(settingsEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
@@ -55,9 +57,9 @@ describe('translations', () => {
     for (const [key, value] of Object.entries(flatAr)) expect(String(value).replace(/\u2066\{\{\w+\}\}%\u2069/g, ''), key).not.toContain('%');
   });
 
-  it('the strings of the lazy chunks (assistant, quizzes, progress, study plans) never collide with the main bundle or each other', () => {
+  it('the strings of the lazy chunks (assistant, quizzes, progress, study plans, settings) never collide with the main bundle or each other', () => {
     const main = Object.keys(flatten(ar));
-    const lazy = [assistantAr, quizzesAr, quizFormsAr, progressAr, plansAr, newPlanAr].flatMap((texts) => Object.keys(flatten(texts)));
+    const lazy = [assistantAr, quizzesAr, quizFormsAr, progressAr, plansAr, newPlanAr, settingsAr].flatMap((texts) => Object.keys(flatten(texts)));
     expect(lazy.filter((key, i) => main.includes(key) || lazy.indexOf(key) !== i)).toEqual([]);
   });
 

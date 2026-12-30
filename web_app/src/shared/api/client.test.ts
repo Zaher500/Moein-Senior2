@@ -148,7 +148,7 @@ describe('401 handling', () => {
     expect(results.every((r) => r.status === 'rejected')).toBe(true);
     expect(getSession()).toBeNull();
     expect(ended).toHaveBeenCalledTimes(1);
-    expect(ended).toHaveBeenCalledWith('unauthorized');
+    expect(ended).toHaveBeenCalledWith('unauthorized', 'user-1');
   });
 
   it('a late 401 for an old token does not end a newer session', async () => {

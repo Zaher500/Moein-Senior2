@@ -27,8 +27,9 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
 
   if (!session) {
     const next = `${location.pathname}${location.search}`;
-    // After a manual logout, or from "/", a return path adds nothing.
-    const to = getLastEndReason() === 'manual' || next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+    // After a manual logout, after deleting the account, or from "/", a return path adds nothing.
+    const reason = getLastEndReason();
+    const to = reason === 'manual' || reason === 'deleted' || next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
     return <Navigate to={to} replace />;
   }
   if (me.isPending) return <FullPageLoader />;

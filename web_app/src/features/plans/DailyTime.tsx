@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../shared/lib/cn';
 import { onlyDigits } from '../../shared/lib/digits';
 import { TextField } from '../../shared/ui/TextField';
-import { Fold } from './Fold';
+import { Fold } from '../../shared/ui/Fold';
 import { MAX_MINUTES, MIN_MINUTES } from './planTime';
 import { usePlanText } from './planText';
 

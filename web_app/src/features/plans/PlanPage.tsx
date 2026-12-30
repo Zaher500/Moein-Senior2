@@ -17,7 +17,7 @@ import { CARD_CLASS, Notice, PAGE_CLASS, Facts, Progress, Retry } from './PlanFr
 import { addDays, daysBetween, formatDay, useToday } from './planDates';
 import { daysOf, examsOf, minutesOf, partsOf, progressOf, tasksOf, type PlanDay } from './planProgress';
 import { usePlanText } from './planText';
-import { Fold } from './Fold';
+import { Fold } from '../../shared/ui/Fold';
 import { LateTasks, useReplan } from './ReplanDialog';
 import type { Replan } from './replan';
 import { failedOnce, useLectureNames, usePlan, type LectureNames } from './queries';

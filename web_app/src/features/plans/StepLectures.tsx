@@ -10,7 +10,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { chooseLectures, lecturesIn, MAX_COURSES, MAX_LECTURES, type PlanDraft } from './draft';
 import { courseLecturesQuery, coursesQuery, lectureStatusQuery, stateOf, type CourseRow, type LectureState } from './newPlanApi';
-import { Fold } from './Fold';
+import { Fold } from '../../shared/ui/Fold';
 import { CARD_CLASS, Notice, Retry } from './PlanFrame';
 import { failedOnce } from './queries';
 

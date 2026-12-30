@@ -230,7 +230,7 @@ test.describe('Arabic font preload', () => {
 });
 
 test.describe('Page code preload', () => {
-  for (const path of ['/', '/courses', '/assistant', '/quizzes', '/progress', '/study-plans', '/study-plans/new']) {
+  for (const path of ['/', '/courses', '/assistant', '/quizzes', '/progress', '/study-plans', '/study-plans/new', '/settings']) {
     test(`${path}: its code is asked for before the entry file runs, all of it, and only once`, async ({ page }) => {
       await page.route(/\/api\/(?!me\/)/, (route) => route.fulfill({ status: 503, json: {} })); // the data does not matter here
       await prepare(page, { token: makeToken(STUDENT.username) });

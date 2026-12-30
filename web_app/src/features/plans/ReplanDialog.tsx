@@ -12,7 +12,7 @@ import { useToast } from '../../shared/ui/Toast';
 import { useCurrentUser } from '../auth/guards';
 import type { Plan, ReplanCheck } from './api';
 import { DailyTime } from './DailyTime';
-import { Fold } from './Fold';
+import { Fold } from '../../shared/ui/Fold';
 import { isLater, saveLater } from './deviceStorage';
 import { formatDay } from './planDates';
 import { examsOf, progressOf } from './planProgress';

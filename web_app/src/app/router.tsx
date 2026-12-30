@@ -11,6 +11,8 @@ import { MAIN_NAV, SETTINGS_NAV } from './shell/navItems';
 // Not used here. The menu and the calendar share it, in two chunks: from here it is in the entry file, and not one
 // more small request for every page (Lighthouse 95 instead of 96 on the home page).
 export { trapTab } from '../shared/lib/focusable';
+// The same for the study plans, the new plan and Settings.
+export { Fold } from '../shared/ui/Fold';
 
 // Pages load lazily, one chunk per area, so the login page does not download the shell and the
 // shell does not download the auth forms. Guards, session and API code stay in the main chunk.
@@ -22,6 +24,7 @@ const quizzesChunk = () => import('../features/quizzes/quizzesChunk');
 const progressChunk = () => import('../features/progress/progressChunk');
 const plansChunk = () => import('../features/plans/plansChunk');
 const newPlanChunk = () => import('../features/plans/newPlanChunk');
+const settingsChunk = () => import('../features/settings/settingsChunk');
 const handle = (titleKey: RouteHandle['titleKey']): RouteHandle => ({ titleKey });
 
 // Sections that have their own page; other nav items show HomePage ("/") or the coming-soon page.
@@ -106,7 +109,7 @@ export const routes: RouteObject[] = [
               {
                 path: SETTINGS_NAV.to,
                 handle: handle(SETTINGS_NAV.titleKey),
-                lazy: async () => ({ Component: (await import('../features/settings/SettingsPage')).SettingsPage }),
+                lazy: async () => ({ Component: (await settingsChunk()).SettingsPage }),
               },
             ],
           },

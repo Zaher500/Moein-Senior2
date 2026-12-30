@@ -169,7 +169,7 @@ describe('Settings → Appearance', () => {
   it('has a logout button', async () => {
     const user = userEvent.setup();
     await renderShell('/settings');
-    const account = screen.getByRole('region', { name: t('settings.account') });
+    const account = screen.getByRole('region', { name: t('auth.logout') });
     await user.click(within(account).getByRole('button', { name: t('auth.logout') }));
     await screen.findByRole('heading', { name: t('auth.login.title') });
   });

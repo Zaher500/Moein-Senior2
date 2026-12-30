@@ -109,7 +109,8 @@
       "submit": "Log in",
       "noAccount": "Don't have an account yet?",
       "createAccount": "Create an account",
-      "verified": "Your email is confirmed. Log in to continue."
+      "verified": "Your email is confirmed. Log in to continue.",
+      "deleted": "Your account has been deleted."
     },
     "signup": {
       "title": "Create an account",
@@ -184,11 +185,6 @@
     "body": "Sorry about that. Reload the page; if it happens again, try later.",
     "reload": "Reload the page",
     "home": "Go to home"
-  },
-  "settings": {
-    "appearanceHint": "Applied right away and saved on this device.",
-    "account": "Account",
-    "logoutHint": "You will need to log in again on this device."
   },
   "courses": {
     "add": "Add course",

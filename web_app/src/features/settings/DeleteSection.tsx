@@ -1,0 +1,121 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useErrorText } from '../../i18n/useErrorText';
+import { describeError } from '../../shared/api/messages';
+import { Banner } from '../../shared/ui/Banner';
+import { Button } from '../../shared/ui/Button';
+import { Dialog, DialogActions } from '../../shared/ui/Dialog';
+import { Fold } from '../../shared/ui/Fold';
+import { useCurrentUser } from '../auth/guards';
+import { deleteWithPassword, whetherDeleted, WrongPassword } from './account';
+import { CurrentPassword, ForManager, type PasswordProblem } from './CurrentPassword';
+import { Section } from './Section';
+
+const ID = 'settings-delete';
+
+export function DeleteSection() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  // Also after the dialog was closed: opened again, it still has to be found out.
+  const [unknown, setUnknown] = useState(false);
+  return (
+    <Section id={ID} title={t('settings.delete.title')} hint={t('settings.delete.hint')}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {t('settings.delete.open')}
+      </Button>
+      {open && <DeleteDialog unknown={unknown} setUnknown={setUnknown} onClose={() => setOpen(false)} />}
+    </Section>
+  );
+}
+
+function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setUnknown: (unknown: boolean) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const { user } = useCurrentUser();
+  const textId = useId();
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState<PasswordProblem | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  /** At once, and not only when the button is drawn again: a second press sends nothing. */
+  const running = useRef(false);
+  // Deleted: the session ends, and this page with it.
+  const remove = useMutation({
+    networkMode: 'always',
+    gcTime: 0,
+    mutationFn: () => (unknown ? whetherDeleted() : deleteWithPassword(queryClient, password, () => setChecking(true))),
+    onSuccess: (result) => setUnknown(result === 'unknown'),
+    onError: (error) => {
+      if (!(error instanceof WrongPassword)) return;
+      setProblem('wrong');
+      document.getElementById(`${ID}-current`)?.focus();
+    },
+    onSettled: () => {
+      running.current = false;
+      setChecking(false);
+    },
+  });
+  const busy = remove.isPending;
+  const asking = !unknown && !checking;
+
+  // The password field, or the button, had the focus and went away while it ran.
+  const submit = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!busy && document.activeElement === document.body) submit.current?.focus();
+  }, [busy]);
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (running.current) return;
+    if (unknown) setChecking(true);
+    else if (!password) {
+      setProblem('required');
+      document.getElementById(`${ID}-current`)?.focus();
+      return;
+    }
+    running.current = true;
+    remove.mutate();
+  };
+
+  const failed =
+    remove.data === 'kept' ? t('settings.delete.kept') : remove.error && !(remove.error instanceof WrongPassword) ? errorText(describeError(remove.error)) : null;
+
+  return (
+    <Dialog title={t('settings.delete.title')} onClose={onClose} busy={busy} alert describedBy={textId}>
+      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <p id={textId} aria-live="polite" className="text-body-md text-on-surface-variant">
+          {t(checking ? 'settings.delete.checking' : unknown ? 'settings.delete.unknown' : 'settings.delete.text')}
+        </p>
+        {/* It folds, so the dialog does not jump to its new size. Folded it takes no room, nor the space before it. */}
+        <Fold open={asking} className="-mx-1 -mt-4">
+          <div className="px-1 pt-4 pb-1">
+            <ForManager username={user.username} />
+            <CurrentPassword
+              id={`${ID}-current`}
+              label={t('settings.delete.password')}
+              value={password}
+              onChange={(value) => {
+                setPassword(value);
+                setProblem(null);
+              }}
+              problem={problem}
+              disabled={!asking}
+              autofocus={asking}
+            />
+          </div>
+        </Fold>
+        {asking && failed && !busy && <Banner tone="error">{failed}</Banner>}
+        <DialogActions>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {t(unknown ? 'common.close' : 'common.cancel')}
+          </Button>
+          <Button ref={submit} type="submit" variant={unknown ? 'primary' : 'danger'} loading={busy}>
+            {t(unknown ? 'settings.delete.again' : 'settings.delete.confirm')}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

@@ -1,0 +1,34 @@
+{
+  "settings": {
+    "appearanceHint": "Applied right away and saved on this device.",
+    "logoutHint": "You will need to log in again on this device.",
+    "currentPassword": "Current password",
+    "wrongPassword": "Incorrect password.",
+    "personal": {
+      "title": "Personal data",
+      "emailHint": "Check that your email is spelled correctly. We won't send a message to confirm it.",
+      "whyPassword": "We ask for it because you're changing your email.",
+      "save": "Save changes",
+      "saved": "Your changes are saved."
+    },
+    "password": {
+      "new": "New password",
+      "repeat": "Repeat the new password",
+      "save": "Change password",
+      "saved": "Your password is changed.",
+      "others": "Your other devices stay logged in."
+    },
+    "delete": {
+      "title": "Delete account",
+      "hint": "If you no longer need Moein.",
+      "open": "Delete my account",
+      "text": "Your account and courses are deleted for good. This can't be undone. Other data, such as your files, quizzes and conversations, stays stored with us, and you won't be able to open it.",
+      "password": "Enter your password to confirm",
+      "confirm": "Delete for good",
+      "checking": "We didn't get an answer. Checking whether your account was deleted…",
+      "kept": "Your account was not deleted. Try again.",
+      "unknown": "We don't know yet whether your account was deleted. Check your internet connection, then check again.",
+      "again": "Check again"
+    }
+  }
+}

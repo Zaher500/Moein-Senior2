@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import assistantEn from '../src/features/assistant/locales/en.json' with { type: 'json' };
+import { settingsTexts } from './accountSupport';
 import type { ServerQuiz } from '../src/test/quizServer';
 import { begin, fillProgress, mockQuizzes, progressTexts, quizTexts, quizUrl, sampleQuiz } from './quizSupport';
 import { conversationId, fromMenu, lectureUrl, locales, makeToken, mockApi, mockAssistant, mockCourses, mockLectures, prepare, sampleCitedAnswer, sampleConversations, sampleCourses, sampleLectures, sampleSources, sampleSummary } from './support';
@@ -152,6 +153,7 @@ const openers: Array<{ name: string; only?: typeof PHONE; open: (page: Page, s: 
   { name: 'the filter by course', only: PHONE, open: async (page) => (await page.goto('/quizzes'), button(page, new RegExp(`^${q.filter.course}`)).click()) },
   { name: 'the conversations', only: PHONE, open: async (page) => (await page.goto('/assistant'), button(page, a.conversations).click()) },
   { name: 'a source of an answer', only: PHONE, open: async (page) => (await page.goto(`/assistant/${conversationId(1)}`), page.locator('[data-answer] section li button').first().click()) },
+  { name: 'delete the account', open: async (page) => (await page.goto('/settings'), button(page, settingsTexts.en.delete.open).click()) },
   { name: 'delete a conversation', only: DESKTOP, open: async (page, s) => (await page.goto('/assistant'), button(page, a.delete.label.replace('{{name}}', s.conversation.title)).click()) },
 ];
 for (const viewport of [DESKTOP, PHONE]) {

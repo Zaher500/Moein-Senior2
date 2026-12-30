@@ -21,7 +21,7 @@ import { NameText } from '../../shared/ui/NameText';
 import { Skeleton } from '../../shared/ui/Skeleton';
 import { useToast } from '../../shared/ui/Toast';
 import { useUndoDelete } from '../../shared/undo/useUndoDelete';
-import { useSession } from '../auth/session';
+import { useCurrentUser } from '../auth/guards';
 import { preloadAnswerText, useAnswerTextReady } from './AnswerView';
 import type { Conversation } from './api';
 import { Composer, isTouch, nameOf } from './Composer';
@@ -468,7 +468,7 @@ function Welcome({ titleRef, onStart, onShown, enter }: { titleRef: Ref<HTMLHead
   useLayoutEffect(() => onShown(NEW), [onShown]);
   useWelcomeRoom(root);
   useStageMotion(root, enter);
-  const username = useSession()?.claims.username ?? '';
+  const { username } = useCurrentUser().user; // not from the token: that one keeps the old name after a change
   const start = (id: (typeof STARTERS)[number]['id']) =>
     onStart(withStarter(sendStore.draft(NEW), names ? t(`assistant.about.${id}`, { name: nameInQuestion(names[id], i18n.language) }) : t(`assistant.welcome.${id}Text`), t));
   return (

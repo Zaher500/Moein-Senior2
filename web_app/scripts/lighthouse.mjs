@@ -1,6 +1,6 @@
 // Lighthouse CI on the production preview: /login (logged out), and logged in: / (home),
 // /courses, a course page, a lecture page (READY, with a real PDF and a Markdown summary), the
-// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, and the first two steps of a new plan.
+// assistant (/assistant), one of its conversations, the quizzes page, a quiz, its result, the progress page, the study plans, one plan, the first two steps of a new plan, and Settings.
 // Usage: npm run lhci  (builds first; set CHROME_PATH to use another Chrome; LHCI_PAGES=assistant,conversation
 // measures only the pages with those labels). Assertions live in lighthouserc.json.
 //
@@ -51,7 +51,7 @@ const PLAN_IDS = [1, 2, 3].map((n) => `90000000-0000-4000-8000-${String(n).padSt
 const PLAN_URL = `/study-plans/${PLAN_IDS[0]}`;
 // The second step of a new plan, with the choices of the first one kept from before (see startSeededChrome).
 const TIME_URL = '/study-plans/new?step=2';
-const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [TIME_URL]: 'new-plan-time', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress' };
+const PAGE_LABELS = { '/study-plans': 'plans', '/study-plans/new': 'new-plan', [TIME_URL]: 'new-plan-time', [PLAN_URL]: 'plan', '/login': 'login', '/': 'home', '/courses': 'courses', [COURSE_URL]: 'course', [LECTURE_URL]: 'lecture', '/assistant': 'assistant', [CONVERSATION_URL]: 'conversation', '/quizzes': 'quizzes', [QUIZ_URL]: 'quiz', [RESULT_URL]: 'result', '/progress': 'progress', '/settings': 'settings' };
 const ONLY = process.env.LHCI_PAGES?.split(',');
 const PAGES = Object.keys(PAGE_LABELS).filter((page) => !ONLY || ONLY.includes(PAGE_LABELS[page]));
 const SUMMARY = [

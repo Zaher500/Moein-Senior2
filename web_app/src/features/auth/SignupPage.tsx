@@ -4,65 +4,24 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
-import { describeError, describeFieldMessage } from '../../shared/api/messages';
-import { onlyDigits } from '../../shared/lib/digits';
+import { describeError } from '../../shared/api/messages';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { PasswordField } from '../../shared/ui/PasswordField';
-import { TextField } from '../../shared/ui/TextField';
+import { checkAccount, focusFirstError, serverErrors, type AccountErrors, type AccountField, type AccountValues } from './accountRules';
 import { signup } from './api';
 import { AuthCard } from './AuthLayout';
+import { ProfileFields } from './ProfileFields';
 import { RESEND_COOLDOWN_MS, rememberCredentials, savePendingSignup } from './pendingSignup';
-
-type Field = 'username' | 'email' | 'phone' | 'password' | 'confirm';
-type Values = Record<Field, string>;
-type Errors = Partial<Record<Field, string>>;
-
-const FIELD_ORDER: Field[] = ['username', 'email', 'phone', 'password', 'confirm'];
-// Backend field name → form field.
-const SERVER_FIELDS: Record<string, Field> = {
-  username: 'username',
-  email: 'email',
-  phone: 'phone',
-  password: 'password',
-  password_confirm: 'confirm',
-};
-
-// Mirrors the backend rules (Account serializers/models): username ≤ 150, valid email,
-// phone ≤ 10 characters, password ≥ 6, passwords match.
-const USERNAME_MAX = 150;
-const PHONE_MAX = 10;
-const PASSWORD_MIN = 6;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SignupPage() {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const navigate = useNavigate();
 
-  const [values, setValues] = useState<Values>({ username: '', email: '', phone: '', password: '', confirm: '' });
-  const [errors, setErrors] = useState<Errors>({});
+  const [values, setValues] = useState<AccountValues>({ username: '', email: '', phone: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState<AccountErrors>({});
   const [submitted, setSubmitted] = useState(false);
-
-  const validate = (v: Values): Errors => {
-    const next: Errors = {};
-    const username = v.username.trim();
-    if (!username) next.username = t('errors.required');
-    else if (username.length > USERNAME_MAX) next.username = t('errors.tooLong', { max: USERNAME_MAX });
-    if (!v.email.trim()) next.email = t('errors.required');
-    else if (!EMAIL_PATTERN.test(v.email.trim())) next.email = t('errors.emailInvalid');
-    if (v.phone.length > PHONE_MAX) next.phone = t('errors.phoneDigits');
-    if (!v.password) next.password = t('errors.required');
-    else if (v.password.length < PASSWORD_MIN) next.password = t('errors.tooShort', { min: PASSWORD_MIN });
-    if (!v.confirm) next.confirm = t('errors.required');
-    else if (v.confirm !== v.password) next.confirm = t('errors.passwordsDontMatch');
-    return next;
-  };
-
-  const focusFirst = (errs: Errors) => {
-    const first = FIELD_ORDER.find((field) => errs[field]);
-    if (first) document.getElementById(`signup-${first}`)?.focus();
-  };
 
   const mutation = useMutation({
     mutationFn: signup,
@@ -73,32 +32,26 @@ export function SignupPage() {
       navigate('/verify-email');
     },
     onError: (error) => {
-      if (!isApiError(error)) return;
-      const next: Errors = {};
-      for (const [serverField, messages] of Object.entries(error.fieldErrors)) {
-        const field = SERVER_FIELDS[serverField];
-        if (field && messages[0]) next[field] = errorText(describeFieldMessage(messages[0], serverField));
-      }
+      const next = serverErrors(error);
       setErrors(next);
-      focusFirst(next);
+      focusFirstError('signup', next);
     },
   });
 
-  const update = (field: Field, raw: string) => {
-    const value = field === 'phone' ? onlyDigits(raw) : raw; // ٠١٢ → 012, drops spaces and dashes
+  const update = (field: AccountField, value: string) => {
     const nextValues = { ...values, [field]: value };
     setValues(nextValues);
-    if (submitted) setErrors(validate(nextValues)); // after the first submit, errors update live
+    if (submitted) setErrors(checkAccount(nextValues)); // after the first submit, errors update live
   };
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (mutation.isPending) return;
     setSubmitted(true);
-    const next = validate(values);
+    const next = checkAccount(values);
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      focusFirst(next);
+      focusFirstError('signup', next);
       return;
     }
     mutation.mutate({
@@ -127,43 +80,7 @@ export function SignupPage() {
       {formError && <Banner tone="error">{formError}</Banner>}
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField
-          id="signup-username"
-          label={t('auth.signup.username')}
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={values.username}
-          onChange={(e) => update('username', e.target.value)}
-          error={errors.username}
-        />
-        <TextField
-          id="signup-email"
-          label={t('auth.signup.email')}
-          type="email"
-          inputMode="email"
-          dir="ltr"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={values.email}
-          onChange={(e) => update('email', e.target.value)}
-          error={errors.email}
-        />
-        <TextField
-          id="signup-phone"
-          label={t('auth.signup.phone')}
-          optionalText={t('common.optional')}
-          hint={t('auth.signup.phoneHint')}
-          type="tel"
-          inputMode="numeric"
-          dir="ltr"
-          autoComplete="tel-national"
-          value={values.phone}
-          onChange={(e) => update('phone', e.target.value)}
-          error={errors.phone}
-          className="[&_input]:text-start"
-        />
+        <ProfileFields form="signup" values={values} errors={errors} onChange={update} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <PasswordField
             id="signup-password"
@@ -172,7 +89,7 @@ export function SignupPage() {
             autoComplete="new-password"
             value={values.password}
             onChange={(e) => update('password', e.target.value)}
-            error={errors.password}
+            error={errors.password && errorText(errors.password)}
             showLabel={t('ui.showPassword')}
             hideLabel={t('ui.hidePassword')}
           />
@@ -182,7 +99,7 @@ export function SignupPage() {
             autoComplete="new-password"
             value={values.confirm}
             onChange={(e) => update('confirm', e.target.value)}
-            error={errors.confirm}
+            error={errors.confirm && errorText(errors.confirm)}
             showLabel={t('ui.showPassword')}
             hideLabel={t('ui.hidePassword')}
           />

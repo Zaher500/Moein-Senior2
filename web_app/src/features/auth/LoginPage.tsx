@@ -13,7 +13,7 @@ import { PasswordField } from '../../shared/ui/PasswordField';
 import { TextField } from '../../shared/ui/TextField';
 import { login } from './api';
 import { AuthCard } from './AuthLayout';
-import { signIn } from './session';
+import { getLastEndReason, signIn } from './session';
 
 /** Set by the verify page when the user must log in by hand after confirming the email. */
 export interface LoginLocationState {
@@ -84,6 +84,7 @@ export function LoginPage() {
       </div>
 
       {state?.verified && !mutation.isError && <Banner tone="success">{t('auth.login.verified')}</Banner>}
+      {getLastEndReason() === 'deleted' && !mutation.isError && <Banner tone="success">{t('auth.login.deleted')}</Banner>}
       {showFormError && (
         <Banner tone="error">{errorText(describeError(mutation.error, { 401: 'errors.invalidCredentials' }))}</Banner>
       )}

@@ -3,7 +3,7 @@ import { decodeToken, isExpired, type TokenClaims } from './jwt';
 
 // The login session: one JWT in localStorage (24 h, no refresh endpoint, no logout endpoint).
 // Ends on: expiry (timer + re-check on focus/visibility, since timers drift while a laptop
-// sleeps), a 401 on an authenticated request, manual logout, or logout in another tab.
+// sleeps), a 401 on an authenticated request, manual logout, logout in another tab, or a deleted account.
 
 export const SESSION_KEY = 'moein.session';
 
@@ -12,13 +12,14 @@ export interface Session {
   claims: TokenClaims;
 }
 
-export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab';
+export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab' | 'deleted';
 
 let session: Session | null = null;
 let lastEndReason: EndReason | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+let deleting = false;
 const listeners = new Set<() => void>();
-const endListeners = new Set<(reason: EndReason) => void>();
+const endListeners = new Set<(reason: EndReason, userId: string) => void>();
 
 function toSession(token: string | null): Session | null {
   if (!token) return null;
@@ -57,12 +58,14 @@ function scheduleExpiry(): void {
 
 function end(reason: EndReason, { clearStorage }: { clearStorage: boolean }): void {
   if (!session) return; // already ended: this is what makes parallel 401s produce one logout
+  const { userId } = session.claims;
   session = null;
+  deleting = false;
   lastEndReason = reason;
   clearTimeout(expiryTimer);
   if (clearStorage) writeStored(null);
   emit();
-  for (const listener of endListeners) listener(reason);
+  for (const listener of endListeners) listener(reason, userId);
 }
 
 /** Load the stored token at startup (drops it if expired or malformed). */
@@ -97,9 +100,14 @@ export function signOut(reason: EndReason = 'manual'): void {
   end(reason, { clearStorage: true });
 }
 
+/** The student asked to delete the account: from now on a 401, to any request, means that it is gone. */
+export function expectDeleted(expected: boolean): void {
+  deleting = expected && session !== null;
+}
+
 /** Called by the API client when a request carrying `token` got a 401. */
 export function handleUnauthorized(token: string): void {
-  if (session?.token === token) signOut('unauthorized');
+  if (session?.token === token) signOut(deleting ? 'deleted' : 'unauthorized');
 }
 
 export function checkExpiry(): void {
@@ -112,8 +120,8 @@ export function subscribeSession(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Fires once per ended session, with the reason. */
-export function subscribeSessionEnded(listener: (reason: EndReason) => void): () => void {
+/** Fires once per ended session, with the reason and whose it was. */
+export function subscribeSessionEnded(listener: (reason: EndReason, userId: string) => void): () => void {
   endListeners.add(listener);
   return () => endListeners.delete(listener);
 }
