@@ -278,6 +278,7 @@ function startMockGateway(pdf) {
     }
     if (req.method === 'GET' && token) {
       const courses = coursesOut();
+      if (url.pathname === '/api/notifications/user-notifications/') return send(Array.from({ length: 3 }, (_, n) => ({ id: `n${n}`, type: 'summary', message: 'The lecture summary is ready', is_read: false })));
       if (url.pathname === '/api/courses/') return send({ count: courses.length, courses });
       if (url.pathname === `/api/courses/${COURSE_ID}/lectures/`) {
         const { lectures, ...course } = courses[0];

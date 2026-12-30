@@ -54,6 +54,12 @@
     "limit": "5.6 kB"
   },
   {
+    "name": "Notifications chunk (the bell and its panel; loaded after the first page)",
+    "path": "dist/assets/notificationsChunk-*.js",
+    "gzip": true,
+    "limit": "4.2 kB"
+  },
+  {
     "name": "Markdown chunk (react-markdown + remark-gfm; lecture summary and assistant answers)",
     "path": "dist/assets/Markdown-*.js",
     "gzip": true,

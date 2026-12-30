@@ -95,6 +95,9 @@ export async function mockApi(page: Page): Promise<MockApi> {
   handlers.set('GET /api/quiz/mine/', (route) => json(route, 200, { success: true, message: 'ok', data: { count: 0, page: 1, page_size: 20, quizzes: [] } }));
   handlers.set('GET /api/quiz/attempts/in-progress/', (route) => json(route, 200, { success: true, message: 'ok', data: [] }));
 
+  // The bell asks on every page.
+  handlers.set('GET /api/notifications/user-notifications/', (route) => json(route, 200, []));
+
   // Only the start of the path: a dev server also has files such as /src/shared/api/request.ts.
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const request = route.request();

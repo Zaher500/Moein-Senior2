@@ -245,8 +245,8 @@ test.describe('Page code preload', () => {
       page.on('request', (request) => requests.push(new URL(request.url()).pathname));
       await page.reload();
       await expect(h1(page)).toBeVisible();
-      // Not the entry file, and not the assistant's animations, which it loads after itself.
-      const code = requests.filter((request) => /^\/assets\/(?!index-|later-).*\.js$/.test(request));
+      // Not the entry file, and not what comes after the page: the assistant's animations and the bell.
+      const code = requests.filter((request) => /^\/assets\/(?!index-|later-|notificationsChunk-).*\.js$/.test(request));
       expect(code.length).toBeGreaterThan(0);
       expect(preloads.sort()).toEqual(code.sort());
       expect(requests.filter((request) => request === '/api/me/')).toHaveLength(1);

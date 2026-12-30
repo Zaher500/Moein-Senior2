@@ -19,7 +19,7 @@ Card 4 ("Quizzes") adds quizzes from lectures or a file, taking them, their resu
 
 Card 5 ("Study plans") adds the study plans: creating one in three steps, the tasks of each day, rearranging what is left, and deleting. See [Study plans](#study-plans-card-5).
 
-Card 6 (in progress) adds the full Settings page: personal data, password and deleting the account. See [Settings](#settings-card-6).
+Card 6 (in progress) adds the full Settings page (personal data, password, deleting the account) and the notifications bell. See [Settings](#settings-card-6) and [Notifications](#notifications-card-6).
 
 Transcription is a placeholder for now.
 
@@ -83,7 +83,7 @@ web_app/
 │  │  ├─ router.tsx       all routes; pages are lazy chunks
 │  │  ├─ RootLayout.tsx   document title, focus on navigation, loading bar
 │  │  ├─ AppProviders.tsx QueryClient, toasts, "session ended" notifier
-│  │  ├─ shell/           student layout: sidebar/drawer, header, account menu, "coming soon"
+│  │  ├─ shell/           student layout: sidebar/drawer, header, account menu, place of the bell, "coming soon"
 │  │  ├─ boot/            full-page loader, "service unavailable"
 │  │  ├─ errors/          error page, route error element, top-level boundary
 │  │  └─ NotFoundPage.tsx
@@ -91,6 +91,7 @@ web_app/
 │  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
+│  │  ├─ notifications/   the bell, its panel, what was read here (readHere)
 │  │  ├─ plans/           study plans: the list, one plan, creating one, rearranging it
 │  │  ├─ progress/        what the finished quizzes say: numbers, what to review, scores
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
@@ -224,6 +225,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The progress page (`progress.spec.ts`): order and layout on three sizes, touching the line, "Quiz me on it", a part that fails, new numbers after a delete.
   - Quizzes (`quizTaking.spec.ts`, `quizResult.spec.ts`): the whole way in both languages, on desktop and phone; what stays in place between questions; no connection, slow saving, a reload with unsent answers; two tabs; a submit whose answer is lost, on both sides; keyboard only; long, English and code questions at 320 px. The mock (`src/test/quizServer.ts`, shared with the unit tests) keeps the answers and counts the score like the real service.
   - Settings (`settings.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; every row and its dialog (closed only when nothing is being saved, focus back on the row's button); long names and emails; a wrong password keeps the session; a new name shows at once; deleting, with the three ends of a lost answer; log out in the sidebar, the drawer and the account menu. The mock (`src/test/accountServer.ts`) is shared with the unit tests.
+  - Notifications (`notifications.spec.ts`, `notificationMotion.spec.ts`): axe and width in both languages and themes at 1440, 375 and 320 px; the header stands still while the bell's code arrives; one line, all lines and a failed mark; an old check that arrives late; no checks in a hidden tab; the bell and the account menu close each other. The mock (`src/test/notificationServer.ts`) is shared with the unit tests.
 - **Accessibility** (`e2e/a11y.spec.ts`): axe (WCAG 2.2 A/AA + best practices) on every page in light/dark × Arabic/English, plus the open drawer, the open account menu and the error page. The target is zero violations.
 - **Lighthouse** (`npm run lhci`): `/login`, `/`, `/courses`, a course page, a lecture page (READY, real two-page PDF, Markdown summary), `/assistant`, a conversation with a Markdown answer, `/quizzes` with 20 quizzes, a quiz (its start screen), a result with its questions, `/progress`, `/study-plans`, a plan, the first two steps of a new plan and `/settings`, on the production preview, default (mobile) preset, 3 runs each (median).
   - Asserts performance ≥ 90, accessibility = 100 and best practices ≥ 95 (`assertMatrix` in `lighthouserc.json`).
@@ -253,10 +255,10 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - Reports go to `.lighthouseci/` (git-ignored).
 - **Bundle budgets** (`npm run size`, `.size-limit.json`, gzip; limits are the measured size + about 10%, raised in cards 2 to 5 where noted):
 
-  | Budget | Measured (card 6, Settings) | Limit |
+  | Budget | Measured (card 6, Settings and the bell) | Limit |
   |---|---:|---:|
   | Entry chunk (`index-*.js`, loads on every page) | 159.2 kB | 160 kB |
-  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6) | 323.2 kB | 350 kB |
+  | App JS (every chunk except Markdown and pdf.js; it adds all pages, so it grows with every feature. Raised in cards 4 and 5, and once for all of card 6) | 327.8 kB | 350 kB |
   | Courses chunk (`coursesChunk-*.js`: My courses, course page, lecture page) | 20.0 kB | 25 kB |
   | Assistant chunk (`assistantChunk-*.js`) | 27.4 kB | 29 kB |
   | Quizzes chunk (`quizzesChunk-*.js`; the forms load on their own) | 26.2 kB | 28 kB |
@@ -264,23 +266,24 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | Study plans chunk (`plansChunk-*.js`: the list, one plan, rearranging) | 17.6 kB | 17.7 kB |
   | New plan chunk (`newPlanChunk-*.js`: the three steps, the calendar, waiting) | 17.9 kB | 18.6 kB |
   | Settings chunk (`settingsChunk-*.js`) | 5.3 kB | 5.6 kB |
+  | Notifications chunk (`notificationsChunk-*.js`; the bell, after the page) | 3.9 kB | 4.2 kB |
   | Markdown (`Markdown-*.js`, summaries and answers) | 49.6 kB | 55 kB |
   | pdf.js (`pdfDocument-*.js`, lecture page with a PDF only) | 131.9 kB | 150 kB |
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
-  | CSS | 17.7 kB | 18 kB |
+  | CSS | 17.9 kB | 18 kB |
 
   `scripts/page-size.mjs` adds up what a page needs before it can be shown (the entry file and its preloaded files). The limits are what it was in December 2026, and 3% more:
 
   | Page | Measured | Limit |
   |---|---:|---:|
-  | `/` | 162.8 kB | 167.5 kB |
-  | `/courses` | 194.3 kB | 200 kB |
-  | `/assistant` | 196.1 kB | 201.8 kB |
-  | `/quizzes` | 205.9 kB | 211.9 kB |
-  | `/progress` | 184.1 kB | 189.5 kB |
-  | `/study-plans` | 193.6 kB | 199.3 kB |
-  | `/study-plans/new` | 212.0 kB | 218.2 kB |
-  | `/settings` | 177.2 kB | 182.6 kB |
+  | `/` | 163.4 kB | 167.5 kB |
+  | `/courses` | 194.9 kB | 200 kB |
+  | `/assistant` | 196.7 kB | 201.8 kB |
+  | `/quizzes` | 206.5 kB | 211.9 kB |
+  | `/progress` | 184.7 kB | 189.5 kB |
+  | `/study-plans` | 194.2 kB | 199.3 kB |
+  | `/study-plans/new` | 212.6 kB | 218.2 kB |
+  | `/settings` | 177.9 kB | 182.6 kB |
 
   Raise them only on purpose, and say why in the PR.
 - **Review screenshots** (`e2e/screenshots.spec.ts`, not a test): `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` writes PNGs to `test-results/screenshots/` for every state in Arabic light and English dark, desktop (1440 × 900) and mobile (375 × 812), and 320 px for the mixed course list. Skipped in normal runs.
@@ -298,7 +301,7 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - The password is never stored.
 - **Duplicate username/email** come back as DRF field errors (`{"username": ["user with this username already exists."]}`, confirmed live). They're matched by field + "already exists".
 - **Language switch.** On the auth pages and in Settings only, not in the shell header.
-- **Notifications bell.** Comes with the notifications card.
+- **Notifications bell.** See [Notifications](#notifications-card-6).
 - **Admins.** They land on a placeholder page; the admin console (including the forced password change) is a later card.
 - **Code splitting.**
   - The main chunk holds React, the router, Query, i18n, the session and the guards.
@@ -346,6 +349,14 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - From the moment the request is sent, a 401 to any request means that the account is gone (`expectDeleted()` in the session store). The session then ends as `deleted`: the login page says so, and everything this browser kept for the student is removed (`forgetStudent()` in `auth/logOut.ts`). **A new key in `localStorage` or `sessionStorage` that belongs to a student must be removed there too.**
   - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Try again", which only asks again and never sends a second delete). "Deleting your account…" stays on the screen through all of it. "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
   - The courses are deleted by another service, and the account goes even if that fails (`courses_deleted: false`). Files, quizzes, plans and conversations stay on the server. The text says so.
+
+## Notifications (card 6)
+
+- **What the backend gives:** a list without names or times, kept in memory (a restart empties it), with fixed English messages. `kinds.ts` compares type and message word for word and turns them into four kinds. "Has started" messages and unknown ones are neither shown nor counted, so **a message that changes in the Summarizer or STT service must be changed in `kinds.ts` too**.
+- **Lines:** all unread ones of a kind are one line with a number, and so are the read ones. The number on the bell counts each notification.
+- **When it asks** (`useNotifications.ts`): once the page has settled, every minute while the tab is visible, when the tab is visible again after more than a minute, and when the panel opens. A failed check keeps the list and says nothing; an error shows only if there is no list yet.
+- **Marked here** (`readHere.ts`): the screen changes at once and the requests follow, at most three at a time. A failed one is unread again. What was marked here stays read even if a check from before the marking arrives later.
+- **Size:** only the picture of the bell is in the entry file. The rest (`notificationsChunk.ts`) loads after the page has settled (`shell/whenSettled.ts`) and takes the picture's place. The bell can be pressed from then on. `notificationsChunk.ts` also re-exports the small parts it shares with the pages: without that the bundler moves them into a file of their own, one more request on every page.
 
 ## Courses and lectures (card 2)
 
