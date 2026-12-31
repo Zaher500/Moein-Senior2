@@ -12,6 +12,7 @@
       "addPhone": "Add phone"
     },
     "currentPassword": "Current password",
+    "googleConfirm": "Confirm with Google",
     "wrongPassword": "Incorrect password.",
     "emailHint": "Check that your email is spelled correctly. We won't send a message to confirm it.",
     "save": "Save changes",

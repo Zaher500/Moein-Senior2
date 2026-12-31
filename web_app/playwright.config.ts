@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = 4174;
 const DEV_PORT = 4175;
 const SPEED = /@speed/;
-const DEV_MODE = /(devMode|googleLogin)\.spec\.ts/;
+const DEV_MODE = /(devMode|googleLogin|googleConfirm)\.spec\.ts/;
 const desktop = { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1440, height: 900 } };
 
 // End-to-end and accessibility tests against the production build (vite preview).

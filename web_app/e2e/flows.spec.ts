@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, OTP, STUDENT, locales, makeToken, mockApi, prepare, type MockApi } from './support';
+import authAr from '../src/features/auth/locales/ar.json' with { type: 'json' };
 
 const ar = locales.ar;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -102,7 +103,7 @@ test('Arabic OTP: boxes run left to right; typing, arrows, Backspace and paste f
   await prepare(page, { lang: 'ar', pendingEmail: 'sara@example.com' });
   await page.goto('/verify-email');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('group', { name: ar.auth.verify.codeGroup })).toHaveAttribute('dir', 'ltr');
+  await expect(page.getByRole('group', { name: authAr.auth.verify.codeGroup })).toHaveAttribute('dir', 'ltr');
 
   const box = (i: number) => page.locator(`#otp-${i}`);
   // First digit in the leftmost box, on screen.

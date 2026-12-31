@@ -21,6 +21,25 @@ export function makeToken(username: string, role: Role = 'STUDENT', userId = `id
   return `${part({ alg: 'HS256', typ: 'JWT' })}.${part(role === 'STUDENT' ? { ...payload, student_id: `s-${userId}` } : payload)}.e2e`;
 }
 
+/** What Google gives for the account `sub`. */
+export const googleCredential = (sub: string) => `google.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.e2e`;
+
+/** A small stand-in for Google's script. Its button gives the credential in window.credential at once; null: nothing. */
+export const fakeGoogleScript = (credential: string) => `
+  let callback;
+  window.credential = '${credential}';
+  window.google = { accounts: { id: {
+    initialize(options) { callback = options.callback; },
+    renderButton(parent, options) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = options.locale === 'ar' ? 'المتابعة باستخدام Google' : 'Continue with Google';
+      button.style.cssText = 'height:40px;border:1px solid #747775;border-radius:4px;background:#fff;color:#1f1f1f;width:' + options.width + 'px';
+      button.onclick = () => window.credential && callback({ credential: window.credential });
+      parent.append(button);
+    },
+  } } };`;
+
 function userFromToken(token: string | undefined) {
   if (!token) return null;
   try {

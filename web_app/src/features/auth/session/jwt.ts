@@ -21,13 +21,14 @@ function base64UrlDecode(segment: string): string {
   return new TextDecoder().decode(bytes); // UTF-8, so Arabic usernames survive
 }
 
+/** What the middle part of a JWT says. Throws when it is not one. The signature is not checked. */
+export const readPayload = (token: string) => JSON.parse(base64UrlDecode(token.split('.')[1])) as Record<string, unknown>;
+
 /** Returns the claims, or null if the token is malformed or misses a required claim. */
 export function decodeToken(token: string): TokenClaims | null {
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
+  if (token.split('.').length !== 3) return null;
   try {
-    const payload = JSON.parse(base64UrlDecode(parts[1])) as Record<string, unknown>;
-    const { sub, username, role, exp, student_id: studentId } = payload;
+    const { sub, username, role, exp, student_id: studentId } = readPayload(token);
     if (typeof sub !== 'string' || !sub) return null;
     if (typeof exp !== 'number' || !Number.isFinite(exp)) return null;
     if (typeof role !== 'string' || !ROLES.has(role)) return null;

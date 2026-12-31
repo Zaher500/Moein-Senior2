@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import authAr from '../../features/auth/locales/ar.json';
+import googleAr from '../../features/auth/locales/google.ar.json';
 import ar from '../../i18n/locales/ar.json';
 import { ApiError, normalizeError } from './errors';
 import { describeError, describeFieldMessage, mapBackendMessage } from './messages';
@@ -111,7 +112,7 @@ describe('Arabic error texts', () => {
     /[A-Za-z]/.test(text.replace(/\{\{\w+\}\}/g, '').replace(/\b(PDF|Word|PowerPoint|Google)\b|\u200e\.(doc|ppt)x?\b/g, ''));
 
   it('contain no Latin letters (no raw backend English in the Arabic UI), except file type names and Google', () => {
-    for (const [key, text] of Object.entries({ ...ar.errors, ...authAr.errors })) expect(hasOtherLatin(text), key).toBe(false);
+    for (const [key, text] of Object.entries({ ...ar.errors, ...authAr.errors, ...googleAr.errors })) expect(hasOtherLatin(text), key).toBe(false);
   });
 
   it('the exception covers only the file type names', () => {

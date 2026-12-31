@@ -5,14 +5,14 @@ import { describeError, type ErrorText } from '../../shared/api/messages';
 import { checkAccount, focusFirstError, serverErrors } from '../auth/accountRules';
 import { useCurrentUser } from '../auth/guards';
 import { ProfileInput, type ProfileField } from '../auth/ProfileFields';
-import { checkPassword, saveProfile, WrongPassword } from './account';
+import { holds, saveProfile, WrongPassword, type Proof } from './account';
 import { CurrentPassword, ForManager, type PasswordProblem } from './CurrentPassword';
 import { EditDialog, useSavedToast } from './EditDialog';
 
 const FORM = 'settings';
 const TAKEN = { username: 'errors.usernameTaken', email: 'errors.emailTaken', phone: '' } as const;
 
-/** Username, email or phone: one of them. A new email also asks for the password. */
+/** Username, email or phone: one of them. A new email also asks who is there. */
 export function ProfileDialog({ field, onClose }: { field: ProfileField; onClose: () => void }) {
   const { t } = useTranslation();
   const toast = useSavedToast();
@@ -22,7 +22,7 @@ export function ProfileDialog({ field, onClose }: { field: ProfileField; onClose
   const isEmail = field === 'email';
 
   const [typed, setTyped] = useState(saved);
-  const [password, setPassword] = useState('');
+  const [proof, setProof] = useState<Proof>('');
   const [error, setError] = useState<ErrorText>();
   const [problem, setProblem] = useState<PasswordProblem | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -38,10 +38,7 @@ export function ProfileDialog({ field, onClose }: { field: ProfileField; onClose
   const save = useMutation({
     networkMode: 'always',
     gcTime: 0,
-    mutationFn: async () => {
-      if (isEmail) await checkPassword(queryClient, password);
-      await saveProfile(queryClient, { [field]: value });
-    },
+    mutationFn: () => saveProfile(queryClient, { [field]: value }, isEmail ? proof : undefined),
     onSuccess: () => {
       toast.saved(t('settings.saved'));
       onClose();
@@ -60,7 +57,7 @@ export function ProfileDialog({ field, onClose }: { field: ProfileField; onClose
   const onSubmit = () => {
     setSubmitted(true);
     const found = checkAccount({ [field]: value })[field];
-    const missing = isEmail && !password ? 'required' : null;
+    const missing = isEmail && !holds(proof) ? 'required' : null;
     setError(found);
     setProblem(missing);
     if (found || missing) return focusError(found, missing);
@@ -96,9 +93,9 @@ export function ProfileDialog({ field, onClose }: { field: ProfileField; onClose
           <ForManager username={user.username} />
           <CurrentPassword
             id={`${FORM}-current`}
-            value={password}
+            value={proof}
             onChange={(next) => {
-              setPassword(next);
+              setProof(next);
               setProblem(null);
             }}
             problem={problem}

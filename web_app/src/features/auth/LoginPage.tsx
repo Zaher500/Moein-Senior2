@@ -8,11 +8,11 @@ import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { PasswordField } from '../../shared/ui/PasswordField';
 import { TextField } from '../../shared/ui/TextField';
-import { googleLogin, login } from './api';
+import { login } from './api';
 import { AuthCard } from './AuthLayout';
 import { GoogleSignIn } from './GoogleSignIn';
 import { getLastEndReason } from './session';
-import { useLoginMutation } from './useLoginMutation';
+import { useGoogleLogin, useLoginMutation } from './useLoginMutation';
 
 /** Set by the verify page when the user must log in by hand after confirming the email. */
 export interface LoginLocationState {
@@ -42,7 +42,7 @@ export function LoginPage() {
       setErrors(next);
     }
   });
-  const google = useLoginMutation(googleLogin);
+  const google = useGoogleLogin();
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();

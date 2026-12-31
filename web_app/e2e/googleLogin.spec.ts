@@ -2,23 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import authAr from '../src/features/auth/locales/ar.json' with { type: 'json' };
 import authEn from '../src/features/auth/locales/en.json' with { type: 'json' };
-import { makeToken, mockApi, prepare, type Lang } from './support';
+import { fakeGoogleScript, googleCredential, makeToken, mockApi, prepare, type Lang } from './support';
 
 // Google login on the development server (playwright.config.ts): it has a fake client ID, and StrictMode.
-// Google's script is a small stand-in whose button gives a credential at once.
-const FAKE_GOOGLE = `
-  let callback;
-  window.google = { accounts: { id: {
-    initialize(options) { callback = options.callback; },
-    renderButton(parent, options) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = options.locale === 'ar' ? 'المتابعة باستخدام Google' : 'Continue with Google';
-      button.style.cssText = 'height:40px;border:1px solid #747775;border-radius:4px;background:#fff;color:#1f1f1f;width:' + options.width + 'px';
-      button.onclick = () => callback({ credential: 'e2e-credential' });
-      parent.append(button);
-    },
-  } } };`;
+const CREDENTIAL = googleCredential('google-1');
 
 for (const path of ['/login', '/signup']) {
   test(`${path}: the Google button fits, moves nothing and logs in`, async ({ page }) => {
@@ -26,7 +13,7 @@ for (const path of ['/login', '/signup']) {
     let arrive = () => {};
     await page.route('https://accounts.google.com/**', async (route) => {
       await new Promise<void>((resolve) => (arrive = resolve));
-      await route.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE });
+      await route.fulfill({ contentType: 'text/javascript', body: fakeGoogleScript(CREDENTIAL) });
     });
     const cases: Array<[Lang, number]> = [['ar', 320], ['en', 320], ['ar', 1440], ['en', 1440]];
     await prepare(page, { lang: 'ar' });
@@ -62,7 +49,9 @@ for (const path of ['/login', '/signup']) {
     });
     await page.getByRole('button', { name: /Google/ }).click();
     await expect(page).toHaveURL(/\/$/);
-    expect(sent).toEqual({ id_token: 'e2e-credential' });
+    expect(sent).toEqual({ id_token: CREDENTIAL });
+    expect(await page.evaluate(() => localStorage.getItem('moein.google'))).toBe('{"userId":"id-sara","sub":"google-1"}');
+    expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage, ...sessionStorage })))).not.toContain(CREDENTIAL);
     expect(api.unhandled).toEqual([]);
   });
 }

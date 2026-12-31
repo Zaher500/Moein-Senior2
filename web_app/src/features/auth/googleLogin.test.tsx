@@ -5,11 +5,11 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { makeToken, makeUser } from '../../test/fixtures';
+import { fakeGoogle, makeCredential } from '../../test/google';
 import { STUDENT_LOGIN } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
 import { setPreferences } from '../../theme/preferences';
-import type { GoogleId } from './googleScript';
 import { getSession } from './session';
 
 vi.mock('@testing-library/react', async (original) => {
@@ -18,24 +18,10 @@ vi.mock('@testing-library/react', async (original) => {
 });
 
 const t = i18n.t.bind(i18n);
-const CREDENTIAL = 'google-credential-xyz';
+const CREDENTIAL = makeCredential('google-1');
 const script = () => document.querySelector<HTMLScriptElement>('script[src^="https://accounts.google.com/gsi/client"]');
 const googleButton = () => screen.findByRole('button', { name: 'Google' });
 
-/** Google's library: its button hands over the credential when it is pressed. */
-function fakeGoogle() {
-  let callback: Parameters<GoogleId['initialize']>[0]['callback'] = () => {};
-  const id = {
-    initialize: vi.fn<GoogleId['initialize']>((options) => void (callback = options.callback)),
-    renderButton: vi.fn<GoogleId['renderButton']>((parent) => {
-      const button = document.createElement('button');
-      button.textContent = 'Google';
-      button.onclick = () => callback({ credential: CREDENTIAL });
-      parent.append(button);
-    }),
-  };
-  return id;
-}
 let google: ReturnType<typeof fakeGoogle>;
 const arrive = () => (window.google = { accounts: { id: google } });
 
@@ -52,7 +38,7 @@ function answer(status = 200, body?: object) {
 }
 
 beforeEach(() => {
-  google = fakeGoogle();
+  google = fakeGoogle(CREDENTIAL);
   vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client-1');
   document.documentElement.setAttribute('data-theme', 'light'); // the test before may have left it dark
 });
@@ -77,7 +63,7 @@ describe.each(['/login', '/signup'])('%s', (path) => {
     await userEvent.click(await googleButton());
     await screen.findByRole('heading', { name: t('home.welcome', { username: 'sara' }) });
     expect(router.state.location.pathname).toBe('/');
-    expect(getSession()?.claims.username).toBe('sara');
+    expect(getSession()).toMatchObject({ claims: { username: 'sara' }, googleSub: 'google-1' });
     expect(seen).toEqual([{ id_token: CREDENTIAL }]);
     const kept = JSON.stringify([{ ...localStorage }, { ...sessionStorage }, queryClient.getMutationCache().getAll().map((m) => m.state)]);
     expect(kept).not.toContain(CREDENTIAL);
@@ -215,7 +201,7 @@ it('a frame that does not come: the first button shows after 1.5 s without it', 
 describe('the script', () => {
   it('fails: a short message, the form still works, and trying again brings the button', async () => {
     await renderApp('/login');
-    expect(document.querySelectorAll('script[src*="accounts.google.com"]')).toHaveLength(1);
+    await waitFor(() => expect(document.querySelectorAll('script[src*="accounts.google.com"]')).toHaveLength(1));
     expect(script()!.src).toMatch(/\?hl=ar$/);
     act(() => void script()!.dispatchEvent(new Event('error')));
     expect(await screen.findByText(t('auth.google.notLoaded'))).toBeInTheDocument();
@@ -234,6 +220,7 @@ describe('the script', () => {
 
   it('is too slow: the same message after 10 s', async () => {
     await renderApp('/login');
+    await waitFor(() => expect(script()).not.toBeNull());
     act(() => void script()!.dispatchEvent(new Event('error')));
     const retry = await screen.findByRole('button', { name: t('common.retry') });
     vi.useFakeTimers();

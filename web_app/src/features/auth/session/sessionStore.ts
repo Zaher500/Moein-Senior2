@@ -7,10 +7,14 @@ import { decodeToken, isExpired, type TokenClaims } from './jwt';
 // password of an admin (the server then ends every session of theirs).
 
 export const SESSION_KEY = 'moein.session';
+/** For a session that began with Google: whose it is, and the id of their Google account ("sub"). Never the credential. */
+export const GOOGLE_KEY = 'moein.google';
 
 export interface Session {
   token: string;
   claims: TokenClaims;
+  /** The Google account this session began with. Null: with a password. */
+  googleSub: string | null;
 }
 
 export type EndReason = 'expired' | 'unauthorized' | 'manual' | 'otherTab' | 'deleted' | 'passwordChanged';
@@ -22,11 +26,20 @@ let deleting = false;
 const listeners = new Set<() => void>();
 const endListeners = new Set<(reason: EndReason, userId: string) => void>();
 
+function readGoogleSub(userId: string): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(GOOGLE_KEY)!) as { userId?: unknown; sub?: unknown } | null;
+    return saved?.userId === userId && typeof saved.sub === 'string' ? saved.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 function toSession(token: string | null): Session | null {
   if (!token) return null;
   const claims = decodeToken(token);
   if (!claims || isExpired(claims)) return null;
-  return { token, claims };
+  return { token, claims, googleSub: readGoogleSub(claims.userId) };
 }
 
 function readStored(): string | null {
@@ -37,8 +50,11 @@ function readStored(): string | null {
   }
 }
 
-function writeStored(token: string | null): void {
+function writeStored(token: string | null, google: { userId: string; sub: string } | null = null): void {
   try {
+    // Before the token: other tabs read both when the token changes.
+    if (google) localStorage.setItem(GOOGLE_KEY, JSON.stringify(google));
+    else localStorage.removeItem(GOOGLE_KEY);
     if (token) localStorage.setItem(SESSION_KEY, token);
     else localStorage.removeItem(SESSION_KEY);
   } catch {
@@ -85,13 +101,14 @@ export function getLastEndReason(): EndReason | null {
   return lastEndReason;
 }
 
-/** Store a token from /api/login/. Throws if the token is unusable. */
-export function signIn(token: string): Session {
-  const next = toSession(token);
-  if (!next) throw new Error('Received an invalid or expired token');
+/** Store a token from the server. `googleSub`: the login was with this Google account. Throws if the token is unusable. */
+export function signIn(token: string, googleSub: string | null = null): Session {
+  const read = toSession(token);
+  if (!read) throw new Error('Received an invalid or expired token');
+  const next = { ...read, googleSub };
   session = next;
   lastEndReason = null;
-  writeStored(token);
+  writeStored(token, googleSub ? { userId: next.claims.userId, sub: googleSub } : null);
   scheduleExpiry();
   emit();
   return next;

@@ -22,6 +22,10 @@ export function accountServer(first: Omit<User, 'phone'> & { phone?: string | nu
     user,
     password,
     deleted: false,
+    /** The Google account ("sub") the student signed up with. */
+    google: null as string | null,
+    /** The Google accounts that got a new student account, because the server did not know them. */
+    created: [] as string[],
     /** Usernames and emails of other students. */
     taken: [] as string[],
     /** Per request ("PATCH /api/edit/"). */
@@ -45,6 +49,12 @@ export function accountServer(first: Omit<User, 'phone'> & { phone?: string | nu
       server.deleted || body.username !== user.username || body.password !== server.password
         ? { status: 401, body: { non_field_errors: ['Invalid username or password'] } }
         : { status: 200, body: { message: 'Login successful', token: 'not-for-use', user, student } },
+    'POST /api/google-login/': (body) => {
+      const { sub } = JSON.parse(atob(String(body.id_token).split('.')[1])) as { sub: string };
+      const known = !server.deleted && sub === server.google;
+      if (!known) server.created.push(sub);
+      return { status: 200, body: { message: 'Login successful', token: 'not-for-use', user: known ? user : { ...user, user_id: `new-${sub}` }, student } };
+    },
     'PATCH /api/edit/': (body) => {
       if (server.deleted) return gone;
       server.edits.push(body);

@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeToken } from '../../../test/fixtures';
 import { decodeToken, isExpired } from './jwt';
 import {
+  GOOGLE_KEY,
   SESSION_KEY,
   getLastEndReason,
   getSession,
   handleUnauthorized,
   loadSession,
+  resetSessionForTests,
   signIn,
   signOut,
   startSessionSync,
@@ -68,6 +70,63 @@ describe('session store', () => {
     signIn(makeToken({ userId: 'a' }));
     handleUnauthorized(makeToken({ userId: 'b' }));
     expect(getSession()).not.toBeNull();
+  });
+});
+
+describe('a session that began with Google', () => {
+  const reload = () => {
+    const stored = { ...localStorage } as Record<string, string>;
+    resetSessionForTests();
+    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
+    loadSession();
+  };
+
+  it('remembers the account across a reload, and only its id and the student', () => {
+    signIn(makeToken(), 'google-1');
+    expect(getSession()?.googleSub).toBe('google-1');
+    expect(JSON.parse(localStorage.getItem(GOOGLE_KEY)!)).toEqual({ userId: 'user-1', sub: 'google-1' });
+    reload();
+    expect(getSession()?.googleSub).toBe('google-1');
+  });
+
+  it.each<[string, () => void]>([
+    ['logout', () => signOut()],
+    ['a 401', () => handleUnauthorized(getSession()!.token)],
+    ['a login with a password', () => signIn(makeToken())],
+  ])('%s forgets it', (_, act) => {
+    signIn(makeToken(), 'google-1');
+    act();
+    expect(localStorage.getItem(GOOGLE_KEY)).toBeNull();
+    expect(getSession()?.googleSub ?? null).toBeNull();
+  });
+
+  it('expired while the page was closed: forgotten', () => {
+    localStorage.setItem(GOOGLE_KEY, '{"userId":"user-1","sub":"google-1"}');
+    localStorage.setItem(SESSION_KEY, makeToken({ expInSeconds: -5 }));
+    loadSession();
+    expect(localStorage.getItem(GOOGLE_KEY)).toBeNull();
+  });
+
+  it.each(['{"userId":"user-2","sub":"google-1"}', '{"userId":"user-1","sub":5}', 'null', 'oops'])('%s is not of this student', (saved) => {
+    localStorage.setItem(GOOGLE_KEY, saved);
+    localStorage.setItem(SESSION_KEY, makeToken());
+    loadSession();
+    expect(getSession()?.googleSub).toBeNull();
+  });
+
+  it('another tab logs in with Google, then with the password: this one follows', () => {
+    const stop = startSessionSync();
+    const fromOther = (token: string, google: string | null) => {
+      if (google) localStorage.setItem(GOOGLE_KEY, google);
+      else localStorage.removeItem(GOOGLE_KEY);
+      localStorage.setItem(SESSION_KEY, token);
+      window.dispatchEvent(new StorageEvent('storage', { key: SESSION_KEY, newValue: token }));
+    };
+    fromOther(makeToken(), '{"userId":"user-1","sub":"google-1"}');
+    expect(getSession()?.googleSub).toBe('google-1');
+    fromOther(makeToken({ expInSeconds: 500 }), null);
+    expect(getSession()?.googleSub).toBeNull();
+    stop();
   });
 });
 

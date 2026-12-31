@@ -3,6 +3,7 @@ import { isApiError } from '../../shared/api/errors';
 import { mapBackendMessage } from '../../shared/api/messages';
 import { queryKeys } from '../../shared/api/queryClient';
 import { deleteAccount, editAccount, getMe, login, type AccountChanges, type AccountUser, type MeResponse } from '../auth/api';
+import type { GoogleProof } from '../auth/google/googleChunk';
 import { expectDeleted, getSession, signOut } from '../auth/session';
 
 export class WrongPassword extends Error {}
@@ -26,7 +27,7 @@ async function freshUser(queryClient: QueryClient) {
  * Throws WrongPassword, or what kept us from asking. The server has no request for this, so it is a login, with the
  * name as it is now: it may have been changed on another device. The token that comes back is not used, and not kept.
  */
-export async function checkPassword(queryClient: QueryClient, password: string): Promise<void> {
+async function checkPassword(queryClient: QueryClient, password: string): Promise<void> {
   const { username } = await freshUser(queryClient);
   try {
     await login({ username, password });
@@ -37,7 +38,21 @@ export async function checkPassword(queryClient: QueryClient, password: string):
   }
 }
 
-export async function saveProfile(queryClient: QueryClient, changes: Pick<AccountChanges, 'username' | 'email' | 'phone'>): Promise<void> {
+/** For the actions that ask who is there: the password as typed, or a confirmation with Google. */
+export type Proof = string | GoogleProof;
+
+/** Something was typed; or the confirmation still counts. The password itself is checked by the server. */
+export const holds = (proof: Proof) => (typeof proof === 'string' ? proof !== '' : proof.token === getSession()?.token && Date.now() < proof.until);
+
+/** Google was asked when the student confirmed. */
+async function checkProof(queryClient: QueryClient, proof: Proof): Promise<void> {
+  if (!holds(proof)) throw new WrongPassword();
+  if (typeof proof === 'string') await checkPassword(queryClient, proof);
+}
+
+/** `proof`: a new email asks for it. */
+export async function saveProfile(queryClient: QueryClient, changes: Pick<AccountChanges, 'username' | 'email' | 'phone'>, proof?: Proof): Promise<void> {
+  if (proof !== undefined) await checkProof(queryClient, proof);
   try {
     show(queryClient, (await editAccount(changes)).user);
   } catch (error) {
@@ -46,7 +61,8 @@ export async function saveProfile(queryClient: QueryClient, changes: Pick<Accoun
   }
 }
 
-export async function savePassword(queryClient: QueryClient, password: string): Promise<void> {
+export async function savePassword(queryClient: QueryClient, password: string, proof: Proof): Promise<void> {
+  await checkProof(queryClient, proof);
   try {
     await editAccount({ password, password_confirm: password });
   } catch (error) {
@@ -71,10 +87,10 @@ function whileLoggedIn() {
   return () => token !== undefined && getSession()?.token === token;
 }
 
-/** Asks for the password first (see checkPassword). `onSent`: the password is right, and the delete is on its way. */
-export async function deleteWithPassword(queryClient: QueryClient, password: string, onSent: () => void): Promise<DeleteResult> {
+/** Checks who is there first. `onSent`: that is done, and the delete is on its way. */
+export async function deleteWithProof(queryClient: QueryClient, proof: Proof, onSent: () => void): Promise<DeleteResult> {
   const loggedIn = whileLoggedIn();
-  await checkPassword(queryClient, password);
+  await checkProof(queryClient, proof);
   if (!loggedIn()) return 'kept'; // logged out meanwhile, in another tab: nothing was sent
   sentAt = Date.now();
   expectDeleted(true);

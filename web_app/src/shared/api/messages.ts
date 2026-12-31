@@ -1,4 +1,5 @@
 import type authAr from '../../features/auth/locales/ar.json';
+import type googleAr from '../../features/auth/locales/google.ar.json';
 import type ar from '../../i18n/locales/ar.json';
 import { isApiError, type ApiError } from './errors';
 
@@ -6,8 +7,8 @@ import { isApiError, type ApiError } from './errors';
 // anything unknown falls back to a generic message chosen by HTTP status, so raw backend
 // English never reaches the UI.
 
-/** The errors.google* texts load with the auth pages, the only place where they can happen. */
-export type ErrorKey = `errors.${keyof typeof ar.errors | keyof typeof authAr.errors}`;
+/** The texts of authAr and googleAr load with the only places where they can happen: the auth pages, Google's button. */
+export type ErrorKey = `errors.${keyof typeof ar.errors | keyof typeof authAr.errors | keyof typeof googleAr.errors}`;
 export interface ErrorText {
   key: ErrorKey;
   params?: Record<string, number>;

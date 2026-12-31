@@ -51,7 +51,13 @@
     "name": "Settings chunk (the rows and their dialogs, delete account)",
     "path": "dist/assets/settingsChunk-*.js",
     "gzip": true,
-    "limit": "5.6 kB"
+    "limit": "6 kB"
+  },
+  {
+    "name": "Google chunk (Google's button and the confirmation; login, sign-up and three Settings dialogs)",
+    "path": "dist/assets/googleChunk-*.js",
+    "gzip": true,
+    "limit": "3.6 kB"
   },
   {
     "name": "Notifications chunk (the bell and its panel; loaded after the first page)",

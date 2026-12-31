@@ -1,15 +1,30 @@
 {
   "errors": {
-    "googleFailed": "We couldn't log you in with Google. Try again.",
-    "googleUnsupported": "This Google account can't be used here. Sign up with your email instead.",
-    "googleStudentsOnly": "Google login is for students only. Log in with your username and password.",
-    "googleOtherAccount": "This email is linked to another Google account. Log in with your username and password.",
-    "googleUnavailable": "Google login isn't available right now. Use the form above, or try again in a moment."
+    "otpRequired": "Enter the 6-digit verification code.",
+    "otpExpired": "The code has expired. Request a new one.",
+    "otpTooManyAttempts": "Too many attempts. Request a new code.",
+    "otpInvalid": "That code is incorrect. Try again.",
+    "noPendingRegistration": "We couldn't find a sign-up for this email. Please sign up again.",
+    "otpResendTooSoon": "Please wait before requesting another code.",
+    "otpSendFailed": "We couldn't send the verification code. Try again later."
   },
   "auth": {
     "google": {
-      "or": "or",
-      "notLoaded": "The Google button didn't load."
+      "or": "or"
+    },
+    "verify": {
+      "subtitle": "Enter the 6-digit code we sent to",
+      "codeGroup": "Verification code",
+      "digit": "Digit {{n}} of 6",
+      "submit": "Confirm code",
+      "noCode": "Didn't get the code? Check your spam folder.",
+      "resendIn": "Resend in {{seconds}} s",
+      "resend": "Resend code",
+      "resent": "We sent a new code to your email.",
+      "changeEmail": "Use a different email",
+      "backToSignup": "Back to sign up",
+      "success": "Your email is confirmed.",
+      "signingIn": "Signing you in…"
     }
   }
 }

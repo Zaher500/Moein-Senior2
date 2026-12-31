@@ -8,7 +8,7 @@ import { Button } from '../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../shared/ui/Dialog';
 import { Fold } from '../../shared/ui/Fold';
 import { useCurrentUser } from '../auth/guards';
-import { deleteWithPassword, whetherDeleted, WrongPassword } from './account';
+import { deleteWithProof, holds, whetherDeleted, WrongPassword, type Proof } from './account';
 import { CurrentPassword, ForManager, type PasswordProblem } from './CurrentPassword';
 import { useSavedToast } from './EditDialog';
 import { LoneRow } from './Section';
@@ -35,7 +35,7 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
   const toast = useSavedToast();
   const { user } = useCurrentUser();
   const textId = useId();
-  const [password, setPassword] = useState('');
+  const [proof, setProof] = useState<Proof>('');
   const [problem, setProblem] = useState<PasswordProblem | null>(null);
   /** The delete is on its way, or we are looking whether it was done: the same to the student. */
   const [deleting, setDeleting] = useState(false);
@@ -46,7 +46,7 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
   const remove = useMutation({
     networkMode: 'always',
     gcTime: 0,
-    mutationFn: () => (unknown ? whetherDeleted() : deleteWithPassword(queryClient, password, () => setDeleting(true))),
+    mutationFn: () => (unknown ? whetherDeleted() : deleteWithProof(queryClient, proof, () => setDeleting(true))),
     onSuccess: (result) => setUnknown(result === 'unknown'),
     onError: (error) => {
       if (!(error instanceof WrongPassword)) return;
@@ -70,7 +70,7 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
     event.preventDefault();
     if (running.current) return;
     if (unknown) setDeleting(true);
-    else if (!password) {
+    else if (!holds(proof)) {
       setProblem('required');
       document.getElementById(`${ID}-current`)?.focus();
       return;
@@ -96,9 +96,9 @@ function DeleteDialog({ unknown, setUnknown, onClose }: { unknown: boolean; setU
             <CurrentPassword
               id={`${ID}-current`}
               label={t('settings.delete.password')}
-              value={password}
+              value={proof}
               onChange={(value) => {
-                setPassword(value);
+                setProof(value);
                 setProblem(null);
               }}
               problem={problem}

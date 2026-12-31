@@ -55,11 +55,6 @@ export function login(body: { username: string; password: string }): Promise<Log
   return request('/api/login/', { method: 'POST', json: body, auth: false });
 }
 
-/** Creates the account, or logs in to the one with this email. The credential is never logged or stored. */
-export function googleLogin(credential: string): Promise<LoginResponse> {
-  return request('/api/google-login/', { method: 'POST', json: { id_token: credential }, auth: false });
-}
-
 export function signup(body: SignupRequest): Promise<OtpSentResponse> {
   return request('/api/signup/', { method: 'POST', json: body, auth: false });
 }

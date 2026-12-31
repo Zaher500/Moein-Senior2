@@ -138,11 +138,17 @@ web_app/
 - The full-colour emblem (`src/assets/moein-emblem.webp`) is only for the sign-in pages (`AuthLayout`). It is decorative there: the name is real text under it.
 
 ### Google login
-- Google's own button (`features/auth/GoogleSignIn.tsx`), under the form on the login and sign-up pages. One call, `POST /api/google-login/`, creates the account or logs in to it.
-- Google's script (`googleScript.ts`) loads only on these two pages, and only when `VITE_GOOGLE_CLIENT_ID` is set. If it fails or takes over 10 s, a short message with "Try again" shows; the form works without it.
+- Google's own button (`features/auth/google/GoogleButton.tsx`), under the form on the login and sign-up pages. One call, `POST /api/google-login/`, creates the account or logs in to it.
+- Our code for it is a chunk of its own (`google/googleChunk.ts`), loaded through `LazyGoogle`, which keeps the button's space. Nothing of it belongs in the entry chunk.
+- Google's script (`googleScript.ts`) loads only where the button is shown, and only when `VITE_GOOGLE_CLIENT_ID` is set. If it fails or takes over 10 s, a short message with "Try again" shows; the form works without it.
 - In the Google console, the client's "Authorized JavaScript origins" need the address in the browser: for development both `http://localhost` and `http://localhost:5173`.
 - Password and Google logins end in the same helper, `useLoginMutation`. The Google credential is never logged or stored.
-- Tests never use the ID in `.env.local`: unit tests and the e2e build have none, and `e2e/googleLogin.spec.ts` runs on the dev server with a fake one and a fake script.
+- A session that began with Google remembers the id of that Google account (`googleSub`, the `sub` of the credential) in `moein.google`, with the student's id. It ends with the session.
+- **Confirming in Settings.** The new email, the new password and the delete ask such a session for "Confirm with Google" in place of the password (`CurrentPassword.tsx`):
+  - The account is compared with the remembered one before any request: `/api/google-login/` would create a new student for another one.
+  - It only confirms, for 5 minutes and in that dialog. The student then presses the button of the dialog.
+  - If Google cannot load, the action waits. It is never done without the confirmation.
+- Tests never use the ID in `.env.local`: unit tests and the e2e build have none, and `e2e/googleLogin.spec.ts` and `e2e/googleConfirm.spec.ts` run on the dev server with a fake one and a fake script.
 
 ### API calls and errors
 - Every call goes through `request()` (`shared/api/client.ts`):

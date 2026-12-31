@@ -9,12 +9,12 @@ import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { PasswordField } from '../../shared/ui/PasswordField';
 import { checkAccount, focusFirstError, serverErrors, type AccountErrors, type AccountField, type AccountValues } from './accountRules';
-import { googleLogin, signup } from './api';
+import { signup } from './api';
 import { AuthCard } from './AuthLayout';
 import { GoogleSignIn } from './GoogleSignIn';
 import { ProfileInput } from './ProfileFields';
 import { RESEND_COOLDOWN_MS, rememberCredentials, savePendingSignup } from './pendingSignup';
-import { useLoginMutation } from './useLoginMutation';
+import { useGoogleLogin } from './useLoginMutation';
 
 export function SignupPage() {
   const { t } = useTranslation();
@@ -40,7 +40,7 @@ export function SignupPage() {
     },
   });
 
-  const google = useLoginMutation(googleLogin);
+  const google = useGoogleLogin();
 
   const update = (field: AccountField, value: string) => {
     const nextValues = { ...values, [field]: value };

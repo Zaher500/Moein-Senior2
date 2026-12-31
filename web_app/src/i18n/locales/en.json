@@ -62,14 +62,7 @@
     "invalidCredentials": "Incorrect username or password.",
     "accountDeactivated": "This account is deactivated. Contact the administrator.",
     "accountProblem": "There is a problem with your account. Contact the administrator.",
-    "otpRequired": "Enter the 6-digit verification code.",
-    "otpExpired": "The code has expired. Request a new one.",
-    "otpTooManyAttempts": "Too many attempts. Request a new code.",
-    "otpInvalid": "That code is incorrect. Try again.",
-    "noPendingRegistration": "We couldn't find a sign-up for this email. Please sign up again.",
-    "otpResendTooSoon": "Please wait before requesting another code.",
     "emailRequired": "Email is required.",
-    "otpSendFailed": "We couldn't send the verification code. Try again later.",
     "courseNotFound": "This course no longer exists.",
     "deleteSearchUnavailable": "Nothing was deleted. Try again in a moment.",
     "lectureNotFound": "This lecture no longer exists.",
@@ -125,19 +118,7 @@
       "login": "Log in"
     },
     "verify": {
-      "title": "Confirm your email",
-      "subtitle": "Enter the 6-digit code we sent to",
-      "codeGroup": "Verification code",
-      "digit": "Digit {{n}} of 6",
-      "submit": "Confirm code",
-      "noCode": "Didn't get the code? Check your spam folder.",
-      "resendIn": "Resend in {{seconds}} s",
-      "resend": "Resend code",
-      "resent": "We sent a new code to your email.",
-      "changeEmail": "Use a different email",
-      "backToSignup": "Back to sign up",
-      "success": "Your email is confirmed.",
-      "signingIn": "Signing you in…"
+      "title": "Confirm your email"
     }
   },
   "boot": {
