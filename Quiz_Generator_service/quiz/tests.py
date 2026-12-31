@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import json
 import uuid
 from datetime import timedelta
@@ -16,9 +21,11 @@ from .services.error_analysis_service import get_student_error_analysis
 from .services.quiz_generator import generate_quiz
 from .views import generate_exam_view
 
+@gateway_test_settings
 class LearningProgressAPITests(TestCase):
+    client_class = GatewayAPIClient
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.url = reverse("learning_progress")
 
         self.student_id = uuid.uuid4()
@@ -182,9 +189,11 @@ class LearningProgressAPITests(TestCase):
         )
 
 
+@gateway_test_settings
 class QuizAttemptStartAPITests(TestCase):
+    client_class = GatewayAPIClient
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
 
         self.student_id = uuid.uuid4()
 
@@ -401,9 +410,11 @@ class QuizAttemptStartAPITests(TestCase):
             data["answers"][0],
         )
 
+@gateway_test_settings
 class QuizAttemptAnswerAPITests(TestCase):
+    client_class = GatewayAPIClient
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
 
         self.student_id = uuid.uuid4()
 
@@ -609,9 +620,11 @@ class QuizAttemptAnswerAPITests(TestCase):
             "Quiz attempt not found",
         )
 
+@gateway_test_settings
 class QuizSubmitResumeAPITests(TestCase):
+    client_class = GatewayAPIClient
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
 
         self.quiz = Quiz.objects.create(
@@ -830,9 +843,11 @@ class QuizSubmitResumeAPITests(TestCase):
             1,
         )
 
+@gateway_test_settings
 class InProgressAttemptsAPITests(TestCase):
+    client_class = GatewayAPIClient
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
 
         self.quiz = Quiz.objects.create(
@@ -992,11 +1007,13 @@ class InProgressAttemptsAPITests(TestCase):
         )
 
 
+@gateway_test_settings
 class QuizAnswerVisibilityAPITests(TestCase):
+    client_class = GatewayAPIClient
     """Keep quiz answer keys private until final submission."""
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
         self.lecture_id = uuid.uuid4()
 
@@ -2225,10 +2242,12 @@ class QuizErrorAnalysisServiceTests(TestCase):
         self.assertEqual(result["review_topics"], [])
 
 
+@gateway_test_settings
 class ReviewTopicsAPITests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.url = reverse("review_topics")
         self.student_id = uuid.uuid4()
 

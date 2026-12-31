@@ -20,7 +20,7 @@ class AntivirusMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.method != "POST" or not get_upload_service(request.path):
+        if request.method != "POST" or not get_upload_service(request.path, include_admin=True):
             return self.get_response(request)
 
         file = next(iter(request.FILES.values()), None)
