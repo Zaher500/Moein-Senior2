@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 
 from django.test import TestCase
@@ -9,10 +14,12 @@ from quiz.models import Quiz, Question, QuizAttempt, Answer
 from quiz.services.attempt_result_service import build_attempt_result
 
 
+@gateway_test_settings
 class QuizAttemptResultAPITests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
         self.other_student_id = uuid.uuid4()
 

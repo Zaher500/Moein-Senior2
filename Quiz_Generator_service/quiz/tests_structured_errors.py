@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 from unittest.mock import patch
 
@@ -9,10 +14,12 @@ from quiz.models import Quiz
 from quiz.services.public_error_service import PUBLIC_ERRORS
 
 
+@gateway_test_settings
 class StructuredErrorTests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
         self.lecture_id = uuid.uuid4()
         self.course_id = uuid.uuid4()

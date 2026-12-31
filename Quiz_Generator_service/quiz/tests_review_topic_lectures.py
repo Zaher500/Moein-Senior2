@@ -8,12 +8,18 @@ from quiz.models import Quiz, Question, QuizAttempt, Answer
 from quiz.services.error_analysis_service import (
     get_student_error_analysis,
 )
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
 
 
 UNANSWERED = object()
 
 
+@gateway_test_settings
 class ReviewTopicLecturesTests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
         self.student_id = uuid.uuid4()

@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 from datetime import timedelta
 
@@ -11,10 +16,12 @@ from rest_framework.test import APIClient
 from .models import Answer, Question, Quiz, QuizAttempt
 
 
+@gateway_test_settings
 class StudentQuizListAPITests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
         self.other_student_id = uuid.uuid4()
         self.headers = {
