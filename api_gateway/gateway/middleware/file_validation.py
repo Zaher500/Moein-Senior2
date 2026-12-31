@@ -128,7 +128,9 @@ class FileValidationMiddleware:
 
     def __call__(self, request):
 
-        service = get_upload_service(request.path)
+        service = get_upload_service(
+            request.path, include_admin=True
+        )
 
         if request.method != "POST" or not service:
             return self.get_response(request)

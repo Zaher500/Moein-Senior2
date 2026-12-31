@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
-
+from . import admin_course_views
+from . import admin_lecture_views
 urlpatterns = [
     path('courses/', views.get_my_courses, name='get-my-courses'),
     path('courses/create/', views.create_course, name='create-course'),
@@ -18,4 +19,9 @@ urlpatterns = [
     path('lectures/<uuid:lecture_id>/summary/', views.get_lecture_summary, name='get-lecture-summary'),
     path('generate/existing/', views.get_lecture_file, name='get-lecture-file'),
     path('lectures/<uuid:lecture_id>/file/', views.get_lecture_file, name='get-lecture-file'),
+    path("courses/admin/students/<uuid:student_id>/",admin_course_views.admin_student_courses,name="admin-student-courses",),
+    path("courses/admin/<uuid:course_id>/",admin_course_views.admin_course_detail,name="admin-course-detail",),
+    path("courses/admin/<uuid:course_id>/lectures/",admin_lecture_views.admin_course_lectures,name="admin-course-lectures",),
+    path("courses/admin/<uuid:course_id>/lectures/<uuid:lecture_id>/",admin_lecture_views.admin_lecture_detail,name="admin-lecture-detail",),
+    path("courses/admin/<uuid:course_id>/lectures/<uuid:lecture_id>/file/",admin_lecture_views.admin_lecture_file,name="admin-lecture-file",),
 ]

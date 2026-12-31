@@ -23,7 +23,13 @@ UPLOAD_ROUTES = {
 }
 
 
-def get_upload_service(path):
+def get_upload_service(path, *, include_admin=False):
+    if include_admin and re.fullmatch(
+        rf"/api/courses/admin/{UUID_PATTERN}/lectures/?",
+        path,
+    ):
+        return "COURSE"
+
     for pattern, service in UPLOAD_ROUTES.items():
         if re.fullmatch(pattern, path):
             return service
