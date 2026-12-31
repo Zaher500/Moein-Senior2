@@ -176,6 +176,77 @@ class JWTAuthMiddleware:
 
             request.student_id = student_id
 
+            if request.path.startswith("/api/courses/admin/"):
+                if request.role not in ("ADMIN", "MAIN_ADMIN"):
+                    return JsonResponse(
+                        {"error": "Admin access required"},
+                        status=403,
+                    )
+
+                if request.must_change_password:
+                    return JsonResponse(
+                        {"error": "Password change required"},
+                        status=403,
+                    )
+
+                if (
+                    request.method == "POST"
+                    and re.fullmatch(
+                        rf"/api/courses/admin/{uuid_pattern}/lectures/?",
+                        request.path,
+                    )
+                ):
+                    try:
+                        authorization_response = requests.post(
+                            f"{account_url}/api/internal/admin/authorize/",
+                            headers={
+                                "Authorization": auth_header,
+                                "X-INTERNAL-SERVICE-SECRET": internal_secret,
+                            },
+                            json={"permission": "CREATE_COURSES"},
+                            timeout=5,
+                            allow_redirects=False,
+                        )
+                    except requests.RequestException:
+                        return JsonResponse(
+                            {"error": "Authorization service unavailable"},
+                            status=503,
+                        )
+
+                    if authorization_response.status_code == 401:
+                        return JsonResponse(
+                            {"error": "Invalid or revoked token"},
+                            status=401,
+                        )
+
+                    if authorization_response.status_code == 403:
+                        return JsonResponse(
+                            {"error": "Insufficient permissions"},
+                            status=403,
+                        )
+
+                    if authorization_response.status_code != 200:
+                        return JsonResponse(
+                            {"error": "Authorization unavailable"},
+                            status=503,
+                        )
+
+                    try:
+                        data = authorization_response.json()
+                    except ValueError:
+                        data = None
+
+                    if (
+                        not isinstance(data, dict)
+                        or data.get("authorized") is not True
+                        or data.get("user_id") != user_id
+                        or data.get("permission") != "CREATE_COURSES"
+                    ):
+                        return JsonResponse(
+                            {"error": "Invalid authorization response"},
+                            status=503,
+                        )
+
             return self.get_response(request)
 
         except ExpiredSignatureError:

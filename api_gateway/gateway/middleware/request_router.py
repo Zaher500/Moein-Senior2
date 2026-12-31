@@ -136,6 +136,11 @@ class RequestRouterMiddleware:
             'X-GATEWAY-SECRET': getattr(settings, 'GATEWAY_SECRET', '')
         }
 
+        is_course_admin = (
+            service_name == "course"
+            and request.path.startswith("/api/courses/admin/")
+        )
+
         auth = request.META.get('HTTP_AUTHORIZATION') or (
             request.headers.get('Authorization') if hasattr(request, 'headers') else None
         )
@@ -184,7 +189,8 @@ class RequestRouterMiddleware:
                         json=json_data,
                         params=request.GET,
                         timeout=60,
-                        verify=True
+                        verify=True,
+                        allow_redirects=not is_course_admin
                     )
                 except json.JSONDecodeError:
                     response = requests.request(
@@ -194,7 +200,8 @@ class RequestRouterMiddleware:
                         data=request.body,
                         params=request.GET,
                         timeout=60,
-                        verify=True
+                        verify=True,
+                        allow_redirects=not is_course_admin
                     )
 
             elif content_type.startswith('multipart/form-data'):
@@ -215,7 +222,8 @@ class RequestRouterMiddleware:
                     files=files,
                     params=request.GET,
                     timeout=60,
-                    verify=True
+                    verify=True,
+                    allow_redirects=not is_course_admin
                 )
 
             else:
@@ -226,7 +234,8 @@ class RequestRouterMiddleware:
                     data=request.body,
                     params=request.GET,
                     timeout=60,
-                    verify=True
+                    verify=True,
+                    allow_redirects=not is_course_admin
                 )
 
             # return HttpResponse(
