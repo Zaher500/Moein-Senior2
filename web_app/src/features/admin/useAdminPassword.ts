@@ -2,34 +2,20 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isApiError } from '../../shared/api/errors';
-import { focusFirstError } from '../auth/accountRules';
+import { focusFirstError, passwordProblems, weakPassword, type PasswordProblem } from '../auth/accountRules';
 import { signOut } from '../auth/session';
 import { changePassword } from './api';
 
 const ORDER = ['current', 'password', 'confirm'] as const;
 type Field = (typeof ORDER)[number];
-type Problem = 'required' | 'wrong' | 'mismatch' | 'same' | 'short' | 'common' | 'numeric' | 'likeName' | 'likeEmail' | 'other';
+type Problem = 'required' | 'wrong' | 'mismatch' | 'same' | PasswordProblem;
 type Problems = Partial<Record<Field, Problem[]>>;
-
-const MIN = 8;
-
-/** Django's rules (AUTH_PASSWORD_VALIDATORS in the Account settings) say what is wrong in English sentences. */
-const RULES: Array<[RegExp, Problem]> = [
-  [/too short/i, 'short'],
-  [/too common/i, 'common'],
-  [/entirely numeric/i, 'numeric'],
-  [/too similar to the email/i, 'likeEmail'],
-  [/too similar/i, 'likeName'],
-];
 
 function check({ current, password, confirm }: Record<Field, string>): Problems {
   const weak: Problem[] = [];
   if (!password) weak.push('required');
   else if (password === current) weak.push('same');
-  else {
-    if ([...password].length < MIN) weak.push('short');
-    if (/^\d+$/.test(password)) weak.push('numeric');
-  }
+  else weak.push(...weakPassword(password));
   return {
     ...(!current && { current: ['required'] }),
     ...(weak.length && { password: weak }),
@@ -40,7 +26,7 @@ function check({ current, password, confirm }: Record<Field, string>): Problems 
 /** Null: it says nothing about one of the fields. */
 function fromServer(error: unknown): Problems | null {
   if (!isApiError(error) || error.status !== 400) return null;
-  if (error.formErrors.length) return { password: [...new Set(error.formErrors.map((text) => RULES.find(([rule]) => rule.test(text))?.[1] ?? 'other'))] };
+  if (error.formErrors.length) return { password: passwordProblems(error.formErrors) };
   if (/incorrect current/i.test(error.message)) return { current: ['wrong'] };
   if (/must be different/i.test(error.message)) return { password: ['same'] };
   if (/do not match/i.test(error.message)) return { confirm: ['mismatch'] };

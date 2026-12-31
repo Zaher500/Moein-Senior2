@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react';
 import { getSession, subscribeSessionEnded } from '../auth/session';
 
 export const STUDENT_PERMISSIONS = ['VIEW_STUDENTS', 'EDIT_STUDENTS', 'DELETE_STUDENTS'] as const;
-/** Saved, but no page uses them yet. */
 export const COURSE_PERMISSIONS = ['VIEW_COURSES', 'CREATE_COURSES', 'EDIT_COURSES', 'DELETE_COURSES'] as const;
 export const PERMISSIONS = [...STUDENT_PERMISSIONS, ...COURSE_PERMISSIONS];
 export type Permission = (typeof PERMISSIONS)[number];
@@ -47,6 +46,8 @@ function refusedNow(): string {
   const [whose, codes = ''] = read()?.split('|') ?? [];
   return whose === login() ? codes : '';
 }
+
+export const wasRefused = (permission: string) => refusedNow().split(',').includes(permission);
 
 export function noteDenied(permission: string) {
   const whose = login();

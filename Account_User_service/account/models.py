@@ -151,6 +151,19 @@ class AdminAuditLog(models.Model):
         DEACTIVATE_STUDENT = "DEACTIVATE_STUDENT", "Deactivate Student"
         REACTIVATE_STUDENT = "REACTIVATE_STUDENT", "Reactivate Student"
 
+        LIST_STUDENT_COURSES = "LIST_STUDENT_COURSES", "List Student Courses"
+        VIEW_COURSE_DETAILS = "VIEW_COURSE_DETAILS", "View Course Details"
+        CREATE_COURSE = "CREATE_COURSE", "Create Course"
+        EDIT_COURSE = "EDIT_COURSE", "Edit Course"
+        DELETE_COURSE = "DELETE_COURSE", "Delete Course"
+
+        LIST_COURSE_LECTURES = "LIST_COURSE_LECTURES", "List Course Lectures"
+        VIEW_LECTURE_DETAILS = "VIEW_LECTURE_DETAILS", "View Lecture Details"
+        CREATE_LECTURE = "CREATE_LECTURE", "Create Lecture"
+        EDIT_LECTURE = "EDIT_LECTURE", "Edit Lecture"
+        DELETE_LECTURE = "DELETE_LECTURE", "Delete Lecture"
+        VIEW_LECTURE_FILE = "VIEW_LECTURE_FILE", "View Lecture File"
+
     class Status(models.TextChoices):
         SUCCESS = "SUCCESS", "Success"
         FAILED = "FAILED", "Failed"
@@ -158,6 +171,8 @@ class AdminAuditLog(models.Model):
     class TargetType(models.TextChoices):
         ADMIN = "ADMIN", "Admin"
         STUDENT = "STUDENT", "Student"
+        COURSE = "COURSE", "Course"
+        LECTURE = "LECTURE", "Lecture"
 
     action = models.CharField(
         max_length=40,

@@ -87,7 +87,7 @@ web_app/
 │  │  ├─ errors/          error page, route error element, top-level boundary
 │  │  └─ NotFoundPage.tsx
 │  ├─ features/           one folder per product area
-│  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
+│  │  ├─ auth/            login, sign-up, OTP, forgot password, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
 │  │  ├─ notifications/   the bell, its panel, what was read here (readHere)
@@ -96,7 +96,7 @@ web_app/
 │  │  ├─ quizzes/         all quizzes, creating, taking a quiz, its result (attemptStore: saving answers)
 │  │  ├─ recordings/      audio recordings: uploading, the list, one recording's text and summary
 │  │  ├─ settings/  home/
-│  │  ├─ admin/           the admin panel: students, admins, the admin's own account, the first password
+│  │  ├─ admin/           the admin panel: students with their courses and lectures, admins, logs, the admin's own account, the first password
 │  │  └─ dev/             styleguide + its strings (dev builds only)
 │  ├─ shared/
 │  │  ├─ api/             request(), ApiError, error messages, QueryClient, query keys
@@ -288,8 +288,8 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   | pdf.js worker (`pdf.worker.min-*.mjs`, same) | 379.2 kB | 400 kB |
   | Recordings chunk (`recordingsChunk-*.js`) | 9.2 kB | 10.2 kB |
   | Home chunk (`homeChunk-*.js`) | 4.2 kB | 4.7 kB |
-  | Admin chunk (`adminChunk-*.js`; admins only) | 11.0 kB | 12.1 kB |
-  | Main admin chunk (`mainAdminChunk-*.js`; the main admin only: admins, logs) | 9.8 kB | 10.8 kB |
+  | Admin chunk (`adminChunk-*.js`; admins only) | 15.2 kB | 16.7 kB |
+  | Main admin chunk (`mainAdminChunk-*.js`; the main admin only: admins, logs) | 10.5 kB | 10.8 kB |
   | CSS | 18.1 kB | 20 kB |
 
   `scripts/page-size.mjs` adds up what a page needs before it can be shown (the entry file and its preloaded files). The limits are what it was in December 2026, and 3% more:
@@ -370,6 +370,13 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - From the moment the request is sent, a 401 to any request means that the account is gone (`expectDeleted()` in the session store). The session then ends as `deleted`: the login page says so, and everything this browser kept for the student is removed (`forgetStudent()` in `auth/logOut.ts`). **A new key in `localStorage` or `sessionStorage` that belongs to a student must be removed there too.**
   - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Try again", which only asks again and never sends a second delete). "Deleting your account…" stays on the screen through all of it. "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
   - The courses are deleted by another service, and the account goes even if that fails (`courses_deleted: false`). Files, quizzes, plans and conversations stay on the server. The text says so.
+
+## Forgot password
+
+- **Pages:** `/forgot-password` (the email) and `/reset-password` (the code and the new password on one page), in the auth chunk. Their texts are in `features/auth/locales/reset.*.json`.
+- **The server never says whether an account exists**, or whether it sent anything: it answers 202 and ignores a request within 30 s, or after 3 codes in 15 minutes. So the texts say "if this email has a student account", and `auth/passwordReset.ts` counts the same limits, per email, in `sessionStorage`. If the limits in `password_reset_service.py` change, change them there too. The code and the passwords are never stored.
+- **A wrong code** empties only the code. **A weak password** (Django's rules, `passwordProblems()` in `auth/accountRules.ts`, also used for admins) keeps the code: it still works.
+- **Afterwards** the student logs in by hand: the server returns no token, and login needs the username.
 
 ## Notifications (card 6)
 
@@ -550,8 +557,13 @@ A plan spreads the topics of the chosen lectures over the days until each exam. 
 - **A 403 is never asked again**: the backend saves each one as a failed action. What was refused is hidden for the rest of that login, also after a reload and in other tabs (`moein.admin.refused` in `localStorage`; it names the login by user id and expiry, never by the token). Logging out or in forgets it. An ADMIN never calls the main admin's requests.
 - **The temporary password** is shown once and lives only in that dialog's state, never in the query cache, the storage or a log. Escape, Back and a press outside ask first (`asksFirst` in `Dialog`). It cannot be shown or made again: if it is lost, deactivate the admin and add another one with a different name and email.
 - **DELETE_STUDENTS only deactivates**, so the texts never say "delete". A deactivated student cannot be edited (409): reactivate first.
-- The four course permissions are marked "Coming soon", but they are really saved.
-- **Courses are switched on in one place**, `features/admin/courses.ts`: put the page in `COURSES_PAGE`. It replaces "coming soon", and the permissions lose that mark.
+- **Courses and lectures** are on the page of a student (`StudentCourses.tsx`) and have a page of their own, `/admin/students/:studentId/courses/:courseId` (`CoursePage.tsx`). There is no list of all courses: `/admin/courses` leads to the students. A menu with nothing left in it leads to `/admin/account`.
+  - The dialogs for a course, a new lecture and a new name are the students' own; the admin pages give them what to send (`save`, `send`, `refresh`).
+  - They come from the Course service. When only that is down, the student's details still show.
+  - The list of lectures does not ask the Summarizer how far a lecture is; the request for one lecture does. `useLectureChecks` asks for each unfinished one, with the pace of the students' pages, until its state is final or the page is closed.
+  - The answer has no file name or type. The type comes with the file: a PDF is shown, Word and PowerPoint can only be downloaded.
+  - **Deleting is for good**: no Undo, and "deleted" only after the server says so. It waits up to 30 s for the search service; a 503 means that nothing was deleted, and the question offers "Try again".
+  - The lectures are asked for only once the course is known, so one refusal makes one failed action.
 - **Logs** (`LogsPage.tsx`; main admin only, code and texts in the main admin's chunk). Three tabs; the tab, its filters and its page are in the address.
   - *Admin actions*: one sentence per entry, with the old and the new values in our names. The backend does not name the target of a refused action, so the sentence says "a student", with a link.
   - *Student uploads*: the answer has only student ids. `useStudentNames` asks for each different student once, at most 4 at a time, and keeps the names. A 404 means a deleted account.

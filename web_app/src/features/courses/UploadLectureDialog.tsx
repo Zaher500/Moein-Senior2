@@ -75,6 +75,9 @@ interface UploadLectureDialogProps {
   onCancelledAfterSend: (name: string) => void;
   /** Upload again in place of this failed lecture (its name): the name is filled in. */
   replacing?: string;
+  /** Sends the file in another way, and loads the lists again after it (the admin panel). */
+  send?: (...args: Parameters<typeof uploadLecture>) => Promise<{ lecture?: { lecture_id: string } }>;
+  refresh?: () => Promise<unknown>;
 }
 
 /**
@@ -92,11 +95,14 @@ export function UploadLectureDialog({
   onCancelledAfterSend,
   request,
   replacing,
+  send = uploadLecture,
+  refresh,
 }: UploadLectureDialogProps) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const replaceId = useId();
+  const loadLists = refresh ?? (() => queryClient.invalidateQueries({ queryKey: queryKeys.courses.all }));
 
   const toast = useToast();
 
@@ -187,7 +193,7 @@ export function UploadLectureDialog({
     setProgress(shown);
     setPhase('sending');
     try {
-      const saved = await uploadLecture(
+      const saved = await send(
         courseId,
         { lectureName: value, file },
         {
@@ -202,7 +208,7 @@ export function UploadLectureDialog({
       upload.current = null;
       setPhase('done');
       forgetKept(kept);
-      const listed = queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+      const listed = loadLists();
       if (isOpen.current) await Promise.race([shown.finish(), new Promise<void>((resolve) => (goOn.current = resolve))]);
       // Stay open until the list shows the new lecture.
       await listed;
@@ -220,7 +226,7 @@ export function UploadLectureDialog({
       }
       if (unknown) {
         setPhase('unknown');
-        void queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+        void loadLists();
         return;
       }
       setPhase('idle');
@@ -244,7 +250,7 @@ export function UploadLectureDialog({
     if (!current) return;
     current.controller.abort();
     if (current.bodySent) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.courses.all });
+      void loadLists();
       onCancelledAfterSend(current.name);
     }
   };

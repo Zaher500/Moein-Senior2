@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useErrorText } from '../../i18n/useErrorText';
@@ -20,16 +21,20 @@ interface RenameLectureDialogProps {
   otherNames: readonly string[];
   onClose: () => void;
   onRenamed: (name: string) => void;
+  /** Saves in another way (the admin panel). Without it: one of the student's own lectures. */
+  save?: (name: string) => Promise<unknown>;
 }
 
 /**
  * Rename a lecture. Trimmed, 1–200 characters, not the current name and not another lecture's
  * name (the backend refuses both; checking here gives the message before a request).
  */
-export function RenameLectureDialog({ courseId, lecture, otherNames, onClose, onRenamed }: RenameLectureDialogProps) {
+export function RenameLectureDialog({ courseId, lecture, otherNames, onClose, onRenamed, save }: RenameLectureDialogProps) {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const rename = useRenameLecture(courseId);
+  const own = useRenameLecture(courseId);
+  const other = useMutation({ mutationFn: async ({ name }: { lectureId: string; name: string }) => save?.(name) });
+  const rename = save ? other : own;
   const kept = `rename:${lecture.lecture_id}`;
   const [name, setName] = useKept(kept, lecture.lecture_name);
   const [fieldError, setFieldError] = useState<ErrorText | null>(null);

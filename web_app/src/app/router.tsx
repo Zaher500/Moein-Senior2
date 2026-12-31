@@ -71,6 +71,16 @@ export const routes: RouteObject[] = [
                 handle: handle('auth.verify.title'),
                 lazy: async () => ({ Component: (await authChunk()).VerifyEmailPage }),
               },
+              {
+                path: '/forgot-password',
+                handle: handle('passwordReset.request.title'),
+                lazy: async () => ({ Component: (await authChunk()).ForgotPasswordPage }),
+              },
+              {
+                path: '/reset-password',
+                handle: handle('passwordReset.choose.title'),
+                lazy: async () => ({ Component: (await authChunk()).ResetPasswordPage }),
+              },
             ],
           },
         ],

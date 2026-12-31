@@ -13,7 +13,7 @@ class GatewaySecretMiddleware:
             "/api/internal/admin/authorize/",
             "/api/internal/token/validate/",          #admin
             "/api/internal/student-upload-audit-logs/",
-
+            "/api/internal/admin/course-audit-logs/",
         ):
             return self.get_response(request)
 

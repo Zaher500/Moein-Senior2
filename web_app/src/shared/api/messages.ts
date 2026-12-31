@@ -44,6 +44,10 @@ const EXACT: Record<string, ErrorKey> = {
   // Course & Lecture
   'course not found': 'errors.courseNotFound',
   'course not found or access denied': 'errors.courseNotFound',
+  // Course's admin endpoints
+  'no course matches the given query': 'errors.courseNotFound',
+  'no lecture matches the given query': 'errors.lectureNotFound',
+  'lecture name already exists': 'errors.lectureNameTaken',
   // 503 from a course or lecture delete: RAG could not remove the chunks, so nothing was deleted.
   'could not remove lecture content from search. try again': 'errors.deleteSearchUnavailable',
   'lecture not found or access denied': 'errors.lectureNotFound',

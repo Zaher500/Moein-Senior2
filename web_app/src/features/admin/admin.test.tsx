@@ -41,7 +41,7 @@ beforeEach(() => {
     const body = answer.body as Record<string, unknown>;
     return HttpResponse.json('token' in body ? { ...body, token: token() } : body, { status: answer.status });
   };
-  server.use(http.all('*/api/admin/*', reply), http.get('*/api/me/', reply), http.patch('*/api/edit/', reply), http.post('*/api/login/', reply));
+  server.use(http.get('*/api/courses/admin/*', () => HttpResponse.json({ count: 0, courses: [] })), http.all('*/api/admin/*', reply), http.get('*/api/me/', reply), http.patch('*/api/edit/', reply), http.post('*/api/login/', reply));
 });
 
 async function open(path: string) {
@@ -73,7 +73,7 @@ describe('who may open what', () => {
     await heading(t('admin.students'));
     expect(screen.getByText('Admin panel')).toBeVisible();
     expect(screen.queryByText(t('app.tagline'))).toBeNull();
-    expect(within(screen.getByRole('navigation', { name: t('nav.label') })).getAllByRole('link').map((link) => link.textContent)).toEqual([t('admin.students'), t('admin.admins'), t('admin.courses'), t('admin.logs'), t('admin.account')]);
+    expect(within(screen.getByRole('navigation', { name: t('nav.label') })).getAllByRole('link').map((link) => link.textContent)).toEqual([t('admin.students'), t('admin.admins'), t('admin.logs'), t('admin.account')]);
   });
 
   it('language and theme are in the header', async () => {
@@ -307,11 +307,10 @@ describe('admins', () => {
     expect(account.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
   });
 
-  it('permissions: the course ones are "Coming soon" but really saved, and the new list replaces the old one', async () => {
+  it('permissions: the new list replaces the old one', async () => {
     const { user } = await openAdmins();
     await choose(user, 'admin1', t('adminPanel.admins.permissions'));
     expect(checked()).toEqual(['VIEW_STUDENTS', 'VIEW_COURSES']);
-    expect(screen.getAllByText(t('adminPanel.permissions.soon'))).toHaveLength(4);
     expect(button(t('settings.save'))).toBeDisabled();
     for (const code of ['VIEW_COURSES', 'DELETE_COURSES', 'DELETE_STUDENTS'] as const) await user.click(screen.getByRole('checkbox', { name: new RegExp(t(`adminPanel.permissions.${code}`)) }));
     await user.click(button(t('settings.save')));
@@ -527,7 +526,7 @@ describe('permissions of an admin', () => {
 
     const again = await renderApp('/admin'); // the same token
     const user = userEvent.setup();
-    await heading(t('admin.courses'));
+    await heading(t('admin.account')); // nothing is left in the menu
     expect(screen.queryByRole('link', { name: t('admin.students') })).toBeNull();
     await act(() => again.router.navigate('/admin/students'));
     await said(t('adminPanel.denied'));

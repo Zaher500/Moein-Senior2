@@ -26,14 +26,15 @@ export interface Admin {
 export type PersonChanges = Partial<Record<'username' | 'email' | 'phone', string>>;
 
 /** The server writes every 403 into the admins' log as a failed action, so what it refused is not asked for again. */
-export async function allowed<T>(permission: Permission | 'MAIN_ADMIN', path: string, options?: Parameters<typeof request>[1]): Promise<T> {
+export async function noting<T>(permission: Permission | 'MAIN_ADMIN', ask: () => Promise<T>): Promise<T> {
   try {
-    return await request<T>(`/api/admin/${path}`, options);
+    return await ask();
   } catch (error) {
     if (isApiError(error) && error.status === 403) noteDenied(permission);
     throw error;
   }
 }
+export const allowed = <T>(permission: Permission | 'MAIN_ADMIN', path: string, options?: Parameters<typeof request>[1]) => noting(permission, () => request<T>(`/api/admin/${path}`, options));
 const patch = <T = unknown>(permission: Permission | 'MAIN_ADMIN', path: string, json: object = {}) => allowed<T>(permission, path, { method: 'PATCH', json });
 
 export const PAGE_SIZE = 20;

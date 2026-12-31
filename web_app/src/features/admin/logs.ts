@@ -11,6 +11,8 @@ import { keys } from './queries';
 export const ACTIONS = [
   'CREATE_ADMIN', 'EDIT_ADMIN', 'UPDATE_ADMIN_PERMISSIONS', 'DEACTIVATE_ADMIN', 'REACTIVATE_ADMIN', 'LIST_ADMINS',
   'EDIT_STUDENT', 'DEACTIVATE_STUDENT', 'REACTIVATE_STUDENT', 'LIST_STUDENTS', 'VIEW_STUDENT_DETAILS',
+  'CREATE_COURSE', 'EDIT_COURSE', 'DELETE_COURSE', 'LIST_STUDENT_COURSES', 'VIEW_COURSE_DETAILS',
+  'CREATE_LECTURE', 'EDIT_LECTURE', 'DELETE_LECTURE', 'LIST_COURSE_LECTURES', 'VIEW_LECTURE_DETAILS', 'VIEW_LECTURE_FILE',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 export const RESULTS = ['SUCCESS', 'FAILED'] as const;
@@ -28,7 +30,7 @@ export interface ActionEntry {
   actor_username: string;
   target_type: string;
   target_id: string | null;
-  /** Null for what was refused. */
+  /** Null for what was refused, and for courses and lectures: their name is in `changes`. */
   target_username: string | null;
   changes: Record<string, { before: unknown; after: unknown }>;
   reason: string;

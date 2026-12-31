@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 
 from django.test import TestCase
@@ -6,10 +11,12 @@ from rest_framework.test import APIClient
 from quiz.models import Quiz, Question, QuizAttempt, Answer
 
 
+@gateway_test_settings
 class QuizSubmitIdempotencyTests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
         self.student_id = uuid.uuid4()
         self.headers = {
             "HTTP_X_STUDENT_ID": str(self.student_id)
@@ -318,7 +325,9 @@ from django.db import connections, close_old_connections
 from django.test import TransactionTestCase, skipUnlessDBFeature
 
 
+@gateway_test_settings
 class QuizSubmitConcurrencyTests(TransactionTestCase):
+    client_class = GatewayAPIClient
 
     @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_submission_is_idempotent(self):
@@ -357,7 +366,7 @@ class QuizSubmitConcurrencyTests(TransactionTestCase):
             close_old_connections()
 
             try:
-                client = APIClient()
+                client = GatewayAPIClient()
 
                 payload = {
                     "attempt_id": str(attempt.attempt_id),

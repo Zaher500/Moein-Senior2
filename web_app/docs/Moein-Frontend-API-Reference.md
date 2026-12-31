@@ -1,6 +1,6 @@
 # Moein — Backend API Reference for the Frontend
 
-Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Section 8 (quizzes) and the file checks in section 2 were read again at `56582f9` (PR #44 and #45), 26 Dec 2026. Section 10 (study plans) and the summary status in section 4 were read again at `983d482` (PR #54 and #55), 29 Dec 2026. Read-only audit: nothing was changed.
+Source: repo `Zaher500/Moein-Senior2`, branch `development` at `aeae91b` (PR #36), read 16 Dec 2026. Section 8 (quizzes) and the file checks in section 2 were read again at `56582f9` (PR #44 and #45), 26 Dec 2026. Section 10 (study plans) and the summary status in section 4 were read again at `983d482` (PR #54 and #55), 29 Dec 2026. The admin endpoints for courses and lectures in section 3 were read at `f24d024` (PR #65 and #66), 31 Dec 2026. Read-only audit: nothing was changed.
 Purpose: the frontend (web app = Zaher, mobile = Othman) talks **only to the API Gateway**. This doc lists every gateway route, its input, output, errors and the async flows behind it. Re-check against the repo if a service changes after this date.
 
 ---
@@ -98,9 +98,18 @@ Permission codes (seeded): `VIEW_STUDENTS, EDIT_STUDENTS, DELETE_STUDENTS, VIEW_
   - **GET `/api/admin/students/<student_id>/`** (`VIEW_STUDENTS`), **PATCH** the same address (`EDIT_STUDENTS`) `{username?,email?,phone?}`; an inactive student → 409.
   - **PATCH `/api/admin/students/<student_id>/deactivate/`** and **`/reactivate/`** (`DELETE_STUDENTS`).
 - Logs (MAIN_ADMIN only; newest first; the first two have 20 per page and answer `{count,next,previous,results}`):
-  - **GET `/api/admin/audit-logs/?page=&action=&status=`** → `{id,action,status:SUCCESS|FAILED,actor_username,actor_role,target_type:ADMIN|STUDENT,target_id,target_username,changes:{field:{before,after}},reason,created_at}`. `FAILED` = refused; then `target_username` is null and `changes` is empty. Unknown filter value → 400.
+  - **GET `/api/admin/audit-logs/?page=&action=&status=`** → `{id,action,status:SUCCESS|FAILED,actor_username,actor_role,target_type:ADMIN|STUDENT|COURSE|LECTURE,target_id,target_username,changes:{field:{before,after}},reason,created_at}`. `FAILED` = refused; then `target_username` is null and `changes` is empty. Unknown filter value → 400.
   - **GET `/api/admin/student-upload-audit-logs/?page=&student_id=&service=COURSE|CHATBOT|STT|QUIZ&status=`** → `{id,student_id,service,files:[{name,size,content_type}],status,status_code,reason,created_at}`. No names of students; `files` can be empty.
   - **GET `/api/notifications/failed-otps/`** (Notification service) → a plain array of the last 50: `{id,email,purpose:REGISTRATION|PASSWORD_RESET,retry_count,failure_reason,failed_at}`. No pages, no filters.
+
+- Courses and lectures of a student (Course service; ADMIN with the permission, or MAIN_ADMIN; a 403 is saved in the audit log). GET = `VIEW_COURSES`, POST = `CREATE_COURSES`, PATCH = `EDIT_COURSES`, DELETE = `DELETE_COURSES`. All under `/api/courses/admin/`:
+  - **GET `students/<student_id>/`** → `{count,courses:[{course_id,student_id,course_name,course_teacher,lecture_count,created_at,updated_at}]}`; **POST** `{course_name,course_teacher}` → 201.
+  - **GET / PATCH / DELETE `<course_id>/`**.
+  - **GET `<course_id>/lectures/`** → `{count,lectures:[{lecture_id,course_id,lecture_name,summary_status,has_file,file_url,created_at,…}]}`; **POST** multipart `lecture_name` + `file` (pdf, docx, pptx; 50 MB) → 201 `{message,lecture}`. A name that is used already is NOT refused here.
+  - **GET / PATCH `{lecture_name}` / DELETE `<course_id>/lectures/<lecture_id>/`**. Only this GET brings `summary_status` up to date; the list does not. PATCH: 400 `"Lecture name already exists"`.
+  - **GET `<course_id>/lectures/<lecture_id>/file/`**, `?download=1` to download. The type is in `Content-Type`; no answer names the file.
+  - Deletes wait for RAG: 503 = nothing was deleted. 404 is `{"detail":"No Course matches the given query."}` (or `Lecture`).
+  - Audit log actions: `LIST_STUDENT_COURSES, VIEW_COURSE_DETAILS, CREATE_COURSE, EDIT_COURSE, DELETE_COURSE, LIST_COURSE_LECTURES, VIEW_LECTURE_DETAILS, CREATE_LECTURE, EDIT_LECTURE, DELETE_LECTURE, VIEW_LECTURE_FILE`. `target_username` is null: the name is in `changes.course_name` / `changes.lecture_name`, and only when it changed. Creates and deletes also have `student_id`, `course_id` and `lecture_id` there.
 
 Misc (public, mostly internal/debug): `GET /api/check-student/<student_id>/`, `GET /api/check-user/<user_id>/` → `{exists,user_id,student_id,username,is_active}` / 404; `GET /api/decode-token/` (debug, unverified decode). Internal only: `/api/internal/token/validate/`, `/api/internal/admin/authorize/`.
 
@@ -333,7 +342,7 @@ Rules the UI depends on:
 - Audio (STT): upload → transcript → summary (job ids kept client-side).
 - Study plan: generate (course/lecture picker) → job polling → day view → mark tasks → replan → delete.
 - Main admin: admins list/create/edit/permissions/deactivate/reactivate.
-- Admins: students list/search/detail/edit/deactivate/reactivate.
+- Admins: students list/search/detail/edit/deactivate/reactivate; a student's courses and lectures (list, add, edit, delete, upload, open and download the file).
 
 ## 12. Known backend issues relevant to the frontend (not fixed)
 

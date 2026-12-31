@@ -18,6 +18,8 @@ import { useGoogleLogin, useLoginMutation } from './useLoginMutation';
 export interface LoginLocationState {
   username?: string;
   verified?: boolean;
+  /** A new password was set (/reset-password). */
+  passwordReset?: boolean;
 }
 
 type Field = 'username' | 'password';
@@ -74,7 +76,8 @@ export function LoginPage() {
 
       {state?.verified && !mutation.isError && <Banner tone="success">{t('auth.login.verified')}</Banner>}
       {deleted && !mutation.isError && <Banner tone="success">{t('auth.login.deleted')}</Banner>}
-      {ended === 'passwordChanged' && !mutation.isError && <Banner tone="success">{t('auth.login.passwordChanged')}</Banner>}
+      {state?.passwordReset && !mutation.isError && <Banner tone="success">{t('passwordReset.done')}</Banner>}
+      {ended === 'passwordChanged' && !state?.passwordReset && !mutation.isError && <Banner tone="success">{t('auth.login.passwordChanged')}</Banner>}
       {showFormError && (
         <Banner tone="error">{errorText(describeError(mutation.error, { 401: 'errors.invalidCredentials' }))}</Banner>
       )}
@@ -102,6 +105,9 @@ export function LoginPage() {
           showLabel={t('ui.showPassword')}
           hideLabel={t('ui.hidePassword')}
         />
+        <Link to="/forgot-password" className="-mt-1 self-end text-label-md text-primary hover:underline">
+          {t('passwordReset.link')}
+        </Link>
         <Button type="submit" fullWidth loading={mutation.isPending} disabled={google.isPending} className="mt-2">
           {t('auth.login.submit')}
         </Button>
