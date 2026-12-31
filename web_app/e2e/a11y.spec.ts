@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { recordingId } from '../src/test/recordingServer';
 import { courseId, studentId, TEMPORARY } from '../src/test/adminServer';
 import { settingsTexts } from './accountSupport';
+import authAr from '../src/features/auth/locales/ar.json' with { type: 'json' };
+import authEn from '../src/features/auth/locales/en.json' with { type: 'json' };
 import resetAr from '../src/features/auth/locales/reset.ar.json' with { type: 'json' };
 import resetEn from '../src/features/auth/locales/reset.en.json' with { type: 'json' };
 import { adminTexts, logTexts, mockAdmin } from './adminSupport';
@@ -142,7 +144,7 @@ const CASES: PageCase[] = [
       await page.locator('button[type=submit]').click();
       await expect(page.getByRole('heading', { name: choose.title })).toBeVisible();
       await page.locator('button[type=submit]').click();
-      await expect(page.getByText(locales[lang].errors.otpRequired)).toBeVisible();
+      await expect(page.getByText({ ar: authAr, en: authEn }[lang].errors.otpRequired)).toBeVisible();
     },
   },
   { name: 'home (a new student)', path: '/', session: 'student', setup: (page, lang) => expect(page.getByRole('button', { name: homeTexts[lang].first.title })).toBeVisible() },
