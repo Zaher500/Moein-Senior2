@@ -13,6 +13,9 @@ from .authorization import require_admin_permission
 from .models import AdminPermission
 from rest_framework.exceptions import AuthenticationFailed
 
+from uuid import UUID
+from .course_audit_config import COURSE_AUDIT_AUTH_RULES
+
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -52,11 +55,50 @@ def authorize_admin_internal(request):
             status=400,
         )
 
+    audit_kwargs = {}
+
+    if "audit_action" in request.data or "target_id" in request.data:
+        audit_action = request.data.get("audit_action")
+        raw_target_id = request.data.get("target_id")
+
+        rule = (
+            COURSE_AUDIT_AUTH_RULES.get(audit_action)
+            if isinstance(audit_action, str)
+            else None
+        )
+
+        if rule is None or rule[0] != permission_code:
+            return Response(
+                {"detail": "Invalid audit action"},
+                status=400,
+            )
+
+        if not isinstance(raw_target_id, str):
+            return Response(
+                {"detail": "Invalid audit target"},
+                status=400,
+            )
+
+        try:
+            target_id = UUID(raw_target_id)
+        except ValueError:
+            return Response(
+                {"detail": "Invalid audit target"},
+                status=400,
+            )
+
+        audit_kwargs = {
+            "audit_action": audit_action,
+            "target_type": rule[1],
+            "target_id": target_id,
+        }
+
     # Validate JWT and current database permissions.
     try:
         user = require_admin_permission(
             request,
             permission_code,
+            **audit_kwargs,
         )
     except AuthenticationFailed as exc:
         return Response(

@@ -32,6 +32,11 @@ from django.http import FileResponse
 from .admin_lecture_upload import create_admin_lecture
 from .admin_course_views import get_student_info
 
+from .admin_course_audit import (
+    lecture_snapshot,
+    send_admin_audit_log,
+)
+
 def get_lecture_file_path(lecture):
     filename = lecture.file_name
 
@@ -86,6 +91,12 @@ def admin_course_lectures(request, course_id):
     _, error = require_admin_permission(
         request,
         permission,
+        audit_action=(
+            "LIST_COURSE_LECTURES"
+            if request.method == "GET"
+            else "CREATE_LECTURE"
+        ),
+        target_id=course_id,
     )
 
     if error is not None:
@@ -112,6 +123,13 @@ def admin_course_lectures(request, course_id):
 
         if error is not None:
             return error
+
+        send_admin_audit_log(
+            request,
+            "CREATE_LECTURE",
+            lecture.lecture_id,
+            after=lecture_snapshot(lecture),
+        )
 
         return Response({
             "message": "Lecture uploaded successfully",
@@ -144,9 +162,17 @@ def admin_lecture_detail(
         "DELETE": "DELETE_COURSES",
     }
 
+    actions = {
+        "GET": "VIEW_LECTURE_DETAILS",
+        "PATCH": "EDIT_LECTURE",
+        "DELETE": "DELETE_LECTURE",
+    }
+
     _, error = require_admin_permission(
         request,
         permissions[request.method],
+        audit_action=actions[request.method],
+        target_id=lecture_id,
     )
 
     if error is not None:
@@ -195,14 +221,25 @@ def admin_lecture_detail(
                 status=400,
             )
 
+        before = lecture_snapshot(lecture)
+
         lecture.lecture_name = new_name
         lecture.save()
+
+        send_admin_audit_log(
+            request,
+            "EDIT_LECTURE",
+            lecture_id,
+            before=before,
+            after=lecture_snapshot(lecture),
+        )
 
         return Response(serialize_lecture(lecture))
 
     student_id = str(course.student_id)
     lecture_name = lecture.lecture_name
     file_name = lecture.file_name
+    before = lecture_snapshot(lecture)
 
     try:
         with transaction.atomic():
@@ -221,6 +258,13 @@ def admin_lecture_detail(
         file_name,
     )
 
+    send_admin_audit_log(
+        request,
+        "DELETE_LECTURE",
+        lecture_id,
+        before=before,
+    )
+
     return Response({
         "message": "Lecture deleted successfully",
         "deleted_lecture": lecture_name,
@@ -235,6 +279,8 @@ def admin_lecture_file(request, course_id, lecture_id):
     _, error = require_admin_permission(
         request,
         "VIEW_COURSES",
+        audit_action="VIEW_LECTURE_FILE",
+        target_id=lecture_id,
     )
 
     if error is not None:

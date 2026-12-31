@@ -9,6 +9,12 @@ AUDIT_FIELDS = (
     "is_active",
     "must_change_password",
     "permissions",
+    "student_id",
+    "course_id",
+    "lecture_id",
+    "course_name",
+    "course_teacher",
+    "lecture_name",
 )
 
 
