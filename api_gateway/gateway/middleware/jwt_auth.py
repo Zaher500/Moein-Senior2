@@ -5,6 +5,59 @@ from django.http import JsonResponse
 from django.conf import settings
 from jwt import ExpiredSignatureError, InvalidTokenError
 
+def get_course_audit_context(path, method, uuid_pattern):
+    routes = [
+        (
+            rf"/api/courses/admin/students/({uuid_pattern})/?",
+            {
+                "GET": ("VIEW_COURSES", "LIST_STUDENT_COURSES"),
+                "POST": ("CREATE_COURSES", "CREATE_COURSE"),
+            },
+        ),
+        (
+            rf"/api/courses/admin/({uuid_pattern})/?",
+            {
+                "GET": ("VIEW_COURSES", "VIEW_COURSE_DETAILS"),
+                "PATCH": ("EDIT_COURSES", "EDIT_COURSE"),
+                "DELETE": ("DELETE_COURSES", "DELETE_COURSE"),
+            },
+        ),
+        (
+            rf"/api/courses/admin/({uuid_pattern})/lectures/?",
+            {
+                "GET": ("VIEW_COURSES", "LIST_COURSE_LECTURES"),
+                "POST": ("CREATE_COURSES", "CREATE_LECTURE"),
+            },
+        ),
+        (
+            rf"/api/courses/admin/{uuid_pattern}/lectures/({uuid_pattern})/?",
+            {
+                "GET": ("VIEW_COURSES", "VIEW_LECTURE_DETAILS"),
+                "PATCH": ("EDIT_COURSES", "EDIT_LECTURE"),
+                "DELETE": ("DELETE_COURSES", "DELETE_LECTURE"),
+            },
+        ),
+        (
+            rf"/api/courses/admin/{uuid_pattern}/lectures/({uuid_pattern})/file/?",
+            {
+                "GET": ("VIEW_COURSES", "VIEW_LECTURE_FILE"),
+            },
+        ),
+    ]
+
+    for pattern, operations in routes:
+        match = re.fullmatch(pattern, path)
+        operation = operations.get(method)
+
+        if match and operation:
+            return {
+                "permission": operation[0],
+                "audit_action": operation[1],
+                "target_id": match.group(1),
+            }
+
+    return None
+
 class JWTAuthMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -177,7 +230,32 @@ class JWTAuthMiddleware:
             request.student_id = student_id
 
             if request.path.startswith("/api/courses/admin/"):
+                audit_context = get_course_audit_context(
+                    request.path,
+                    request.method,
+                    uuid_pattern,
+                )
+
                 if request.role not in ("ADMIN", "MAIN_ADMIN"):
+                    if audit_context is not None:
+                        try:
+                            audit_response = requests.post(
+                                f"{account_url}/api/internal/admin/authorize/",
+                                headers={
+                                    "Authorization": auth_header,
+                                    "X-INTERNAL-SERVICE-SECRET": internal_secret,
+                                },
+                                json=audit_context,
+                                timeout=5,
+                                allow_redirects=False,
+                            )
+
+                            if audit_response.status_code != 403:
+                                print("[Gateway] Course denial audit unavailable")
+
+                        except requests.RequestException:
+                            print("[Gateway] Course denial audit unavailable")
+
                     return JsonResponse(
                         {"error": "Admin access required"},
                         status=403,
@@ -190,11 +268,8 @@ class JWTAuthMiddleware:
                     )
 
                 if (
-                    request.method == "POST"
-                    and re.fullmatch(
-                        rf"/api/courses/admin/{uuid_pattern}/lectures/?",
-                        request.path,
-                    )
+                    audit_context is not None
+                    and audit_context["audit_action"] == "CREATE_LECTURE"
                 ):
                     try:
                         authorization_response = requests.post(
@@ -203,7 +278,7 @@ class JWTAuthMiddleware:
                                 "Authorization": auth_header,
                                 "X-INTERNAL-SERVICE-SECRET": internal_secret,
                             },
-                            json={"permission": "CREATE_COURSES"},
+                            json=audit_context,
                             timeout=5,
                             allow_redirects=False,
                         )

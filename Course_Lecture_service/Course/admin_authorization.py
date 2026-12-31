@@ -5,7 +5,7 @@ from django.conf import settings
 from rest_framework.response import Response
 
 
-def require_admin_permission(request, permission):
+def require_admin_permission(request, permission, *, audit_action, target_id):
     gateway_secret = settings.GATEWAY_SECRET
 
     provided_secret = request.headers.get(
@@ -55,7 +55,11 @@ def require_admin_permission(request, permission):
                 "Authorization": auth_header,
                 "X-INTERNAL-SERVICE-SECRET": internal_secret,
             },
-            json={"permission": permission},
+            json={
+                "permission": permission,
+                "audit_action": audit_action,
+                "target_id": str(target_id),
+            },
             timeout=5,
             allow_redirects=False,
         )

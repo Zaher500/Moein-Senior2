@@ -24,6 +24,10 @@ from .views import (
     _rag_unavailable_response,
 )
 
+from .admin_course_audit import (
+    course_snapshot,
+    send_admin_audit_log,
+)
 
 class AdminCourseSerializer(serializers.ModelSerializer):
     lecture_count = serializers.SerializerMethodField()
@@ -120,7 +124,16 @@ def admin_student_courses(request, student_id):
         else "CREATE_COURSES"
     )
 
-    _, error = require_admin_permission(request, permission)
+    _, error = require_admin_permission(
+        request,
+        permission,
+        audit_action=(
+            "LIST_STUDENT_COURSES"
+            if request.method == "GET"
+            else "CREATE_COURSE"
+        ),
+        target_id=student_id,
+    )
 
     if error is not None:
         return error
@@ -144,7 +157,14 @@ def admin_student_courses(request, student_id):
 
     serializer = AdminCourseSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    serializer.save(student_id=student_id)
+    course = serializer.save(student_id=student_id)
+
+    send_admin_audit_log(
+        request,
+        "CREATE_COURSE",
+        course.course_id,
+        after=course_snapshot(course),
+    )
 
     return Response(serializer.data, status=201)
 
@@ -159,9 +179,17 @@ def admin_course_detail(request, course_id):
         "DELETE": "DELETE_COURSES",
     }
 
+    actions = {
+        "GET": "VIEW_COURSE_DETAILS",
+        "PATCH": "EDIT_COURSE",
+        "DELETE": "DELETE_COURSE",
+    }
+
     _, error = require_admin_permission(
         request,
         permissions[request.method],
+        audit_action=actions[request.method],
+        target_id=course_id,
     )
 
     if error is not None:
@@ -178,6 +206,8 @@ def admin_course_detail(request, course_id):
         )
 
     if request.method == "PATCH":
+        before = course_snapshot(course)
+
         serializer = AdminCourseSerializer(
             course,
             data=request.data,
@@ -185,12 +215,21 @@ def admin_course_detail(request, course_id):
         )
 
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        course = serializer.save()
+
+        send_admin_audit_log(
+            request,
+            "EDIT_COURSE",
+            course_id,
+            before=before,
+            after=course_snapshot(course),
+        )
 
         return Response(serializer.data)
 
     student_id = str(course.student_id)
     course_name = course.course_name
+    before = course_snapshot(course)
 
     lecture_ids = list(
         course.lectures.values_list(
@@ -214,6 +253,13 @@ def admin_course_detail(request, course_id):
     files_deleted, folder_deleted = _delete_course_files(
         student_id,
         course_id,
+    )
+
+    send_admin_audit_log(
+        request,
+        "DELETE_COURSE",
+        course_id,
+        before=before,
     )
 
     return Response({

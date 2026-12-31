@@ -15,6 +15,8 @@ from .google_views import google_login
 
 from .password_reset_views import forgot_password, reset_password
 
+from .internal_course_audit_views import (create_internal_course_audit_log,)
+
 urlpatterns = [
     # path('signup/', views.signup, name='signup'),
     path('login/', views.login, name='login'),
@@ -46,4 +48,5 @@ urlpatterns = [
     path("admin/student-upload-audit-logs/", list_student_upload_audit_logs, name="list-student-upload-audit-logs"),
     path("forgot-password/",forgot_password,name="forgot-password",),
     path("reset-password/", reset_password, name="reset-password"),
+    path("internal/admin/course-audit-logs/",create_internal_course_audit_log,name="internal-course-audit-logs",),
 ]
