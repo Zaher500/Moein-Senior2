@@ -153,6 +153,7 @@ export default defineConfig(({ mode }) => {
     preview: { port: 4173, strictPort: true, proxy },
     test: {
       environment: 'jsdom',
+      env: { VITE_GOOGLE_CLIENT_ID: '' }, // not the one in .env.local
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
     },

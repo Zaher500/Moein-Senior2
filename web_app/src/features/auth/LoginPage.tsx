@@ -1,19 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useErrorText } from '../../i18n/useErrorText';
 import { isApiError } from '../../shared/api/errors';
 import { describeError, describeFieldMessage } from '../../shared/api/messages';
-import { queryKeys } from '../../shared/api/queryClient';
-import { safeRedirect } from '../../shared/lib/safeRedirect';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { PasswordField } from '../../shared/ui/PasswordField';
 import { TextField } from '../../shared/ui/TextField';
-import { login } from './api';
+import { googleLogin, login } from './api';
 import { AuthCard } from './AuthLayout';
-import { getLastEndReason, signIn } from './session';
+import { GoogleSignIn } from './GoogleSignIn';
+import { getLastEndReason } from './session';
+import { useLoginMutation } from './useLoginMutation';
 
 /** Set by the verify page when the user must log in by hand after confirming the email. */
 export interface LoginLocationState {
@@ -26,42 +25,29 @@ type Field = 'username' | 'password';
 export function LoginPage() {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
   const state = (useLocation().state ?? null) as LoginLocationState | null;
-  const queryClient = useQueryClient();
 
   const [username, setUsername] = useState(state?.username ?? '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
-  const mutation = useMutation({
-    mutationFn: async (body: { username: string; password: string }) => {
-      const data = await login(body);
-      signIn(data.token);
-      return data;
-    },
-    onSuccess: (data) => {
-      // Seed /api/me/ so the app does not show a loader right after login. Not for admins: only /api/me/ may say what they are allowed to do.
-      if (data.student) queryClient.setQueryData(queryKeys.auth.me(data.user.user_id), { user: data.user, student: data.student });
-      navigate(safeRedirect(params.get('next')), { replace: true });
-    },
-    onError: (error) => {
-      // A 401 with blank fields comes back as DRF field errors.
-      if (isApiError(error)) {
-        const next: Partial<Record<Field, string>> = {};
-        for (const field of ['username', 'password'] as const) {
-          const message = error.fieldErrors[field]?.[0];
-          if (message) next[field] = errorText(describeFieldMessage(message, field));
-        }
-        setErrors(next);
+  const mutation = useLoginMutation(login, (error) => {
+    // A 401 with blank fields comes back as DRF field errors.
+    if (isApiError(error)) {
+      const next: Partial<Record<Field, string>> = {};
+      for (const field of ['username', 'password'] as const) {
+        const message = error.fieldErrors[field]?.[0];
+        if (message) next[field] = errorText(describeFieldMessage(message, field));
       }
-    },
+      setErrors(next);
+    }
   });
+  const google = useLoginMutation(googleLogin);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || google.isPending) return;
+    google.reset();
     const next: Partial<Record<Field, string>> = {};
     if (!username.trim()) next.username = t('errors.required');
     if (!password) next.password = t('errors.required');
@@ -116,10 +102,19 @@ export function LoginPage() {
           showLabel={t('ui.showPassword')}
           hideLabel={t('ui.hidePassword')}
         />
-        <Button type="submit" fullWidth loading={mutation.isPending} className="mt-2">
+        <Button type="submit" fullWidth loading={mutation.isPending} disabled={google.isPending} className="mt-2">
           {t('auth.login.submit')}
         </Button>
       </form>
+
+      <GoogleSignIn
+        login={google}
+        blocked={mutation.isPending}
+        onStart={() => {
+          mutation.reset();
+          setErrors({});
+        }}
+      />
 
       <p className="border-t border-outline-variant pt-4 text-center text-body-md text-on-surface-variant">
         {t('auth.login.noAccount')}{' '}

@@ -1,3 +1,4 @@
+import type authAr from '../../features/auth/locales/ar.json';
 import type ar from '../../i18n/locales/ar.json';
 import { isApiError, type ApiError } from './errors';
 
@@ -5,7 +6,8 @@ import { isApiError, type ApiError } from './errors';
 // anything unknown falls back to a generic message chosen by HTTP status, so raw backend
 // English never reaches the UI.
 
-export type ErrorKey = `errors.${keyof typeof ar.errors}`;
+/** The errors.google* texts load with the auth pages, the only place where they can happen. */
+export type ErrorKey = `errors.${keyof typeof ar.errors | keyof typeof authAr.errors}`;
 export interface ErrorText {
   key: ErrorKey;
   params?: Record<string, number>;
@@ -27,6 +29,11 @@ const EXACT: Record<string, ErrorKey> = {
   'email is required': 'errors.emailRequired',
   'failed to send otp': 'errors.otpSendFailed',
   'failed to resend otp': 'errors.otpSendFailed',
+  // Account: Google (more in PATTERNS). "Account is deactivated" is above.
+  'unsupported google account': 'errors.googleUnsupported',
+  'google login is only available for students': 'errors.googleStudentsOnly',
+  'account is linked to another google identity': 'errors.googleOtherAccount',
+  'student profile not found': 'errors.accountProblem',
   // Gateway
   'token expired': 'errors.unauthorized',
   'token invalid or revoked': 'errors.unauthorized',
@@ -50,6 +57,8 @@ const EXACT: Record<string, ErrorKey> = {
 
 // Django REST Framework's built-in field messages, and Course messages that contain a value.
 const PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => ErrorText]> = [
+  [/^(invalid google .*|google id token is required|account conflict\. please try again)$/, () => ({ key: 'errors.googleFailed' })],
+  [/^google (login is not configured|verification unavailable)$/, () => ({ key: 'errors.googleUnavailable' })],
   [/^lecture name ".*" already exists in this course$/s, () => ({ key: 'errors.lectureNameTaken' })],
   [/^lecture name cannot exceed (\d+) characters$/, (m) => ({ key: 'errors.tooLong', params: { max: Number(m[1]) } })],
   [/^(a )?user with (this|that) username already exists$/, () => ({ key: 'errors.usernameTaken' })],

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = 4174;
 const DEV_PORT = 4175;
 const SPEED = /@speed/;
-const DEV_MODE = /devMode\.spec\.ts/;
+const DEV_MODE = /(devMode|googleLogin)\.spec\.ts/;
 const desktop = { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1440, height: 900 } };
 
 // End-to-end and accessibility tests against the production build (vite preview).
@@ -32,6 +32,7 @@ export default defineConfig({
     },
     {
       // Against the development server: there StrictMode runs every effect twice, which the build does not.
+      // It also has a (fake) Google client ID; the build has none, whatever .env.local says.
       name: 'dev',
       use: { ...desktop, baseURL: `http://localhost:${DEV_PORT}` },
       testMatch: DEV_MODE,
@@ -52,14 +53,14 @@ export default defineConfig({
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9' },
+      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9', VITE_GOOGLE_CLIENT_ID: '' },
     },
     {
       command: `npx vite --config e2e/devServer.config.ts --port ${DEV_PORT} --strictPort`,
       url: `http://localhost:${DEV_PORT}/login`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9' },
+      env: { GATEWAY_PROXY_TARGET: 'http://127.0.0.1:9', VITE_GOOGLE_CLIENT_ID: 'e2e-client-id' },
     },
   ],
 });

@@ -61,6 +61,7 @@
     "emailTaken": "This email is already registered.",
     "invalidCredentials": "Incorrect username or password.",
     "accountDeactivated": "This account is deactivated. Contact the administrator.",
+    "accountProblem": "There is a problem with your account. Contact the administrator.",
     "otpRequired": "Enter the 6-digit verification code.",
     "otpExpired": "The code has expired. Request a new one.",
     "otpTooManyAttempts": "Too many attempts. Request a new code.",

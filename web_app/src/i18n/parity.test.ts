@@ -24,6 +24,8 @@ import homeEn from '../features/home/locales/en.json';
 import adminAr from '../features/admin/locales/ar.json';
 import adminEn from '../features/admin/locales/en.json';
 import adminLogsAr from '../features/admin/locales/logs.ar.json';
+import authAr from '../features/auth/locales/ar.json';
+import authEn from '../features/auth/locales/en.json';
 import devAr from '../features/dev/locales/ar.json';
 import adminLogsEn from '../features/admin/locales/logs.en.json';
 import devEn from '../features/dev/locales/en.json';
@@ -39,8 +41,8 @@ function flatten(obj: object, prefix = ''): Record<string, unknown> {
 }
 
 // Main strings plus the assistant's, the quiz pages', progress, study plans, settings, the bell's, recordings', the home page's and the dev-only styleguide's (merged into the same namespace at runtime).
-const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(settingsAr), ...flatten(notificationsAr), ...flatten(recordingsAr), ...flatten(homeAr), ...flatten(adminAr), ...flatten(adminLogsAr), ...flatten(devAr) };
-const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(settingsEn), ...flatten(notificationsEn), ...flatten(recordingsEn), ...flatten(homeEn), ...flatten(adminEn), ...flatten(adminLogsEn), ...flatten(devEn) };
+const flatAr = { ...flatten(ar), ...flatten(assistantAr), ...flatten(quizzesAr), ...flatten(quizFormsAr), ...flatten(progressAr), ...flatten(plansAr), ...flatten(newPlanAr), ...flatten(settingsAr), ...flatten(notificationsAr), ...flatten(recordingsAr), ...flatten(homeAr), ...flatten(adminAr), ...flatten(adminLogsAr), ...flatten(authAr), ...flatten(devAr) };
+const flatEn = { ...flatten(en), ...flatten(assistantEn), ...flatten(quizzesEn), ...flatten(quizFormsEn), ...flatten(progressEn), ...flatten(plansEn), ...flatten(newPlanEn), ...flatten(settingsEn), ...flatten(notificationsEn), ...flatten(recordingsEn), ...flatten(homeEn), ...flatten(adminEn), ...flatten(adminLogsEn), ...flatten(authEn), ...flatten(devEn) };
 
 function placeholders(text: unknown): string[] {
   return [...String(text).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
@@ -67,9 +69,9 @@ describe('translations', () => {
     for (const [key, value] of Object.entries(flatAr)) expect(String(value).replace(/\u2066\{\{\w+\}\}%\u2069/g, ''), key).not.toContain('%');
   });
 
-  it('the strings of the lazy chunks (assistant, quizzes, progress, study plans, settings, the bell, recordings, home) never collide with the main bundle or each other', () => {
+  it('the strings of the lazy chunks (assistant, quizzes, progress, study plans, settings, the bell, recordings, home, Google login) never collide with the main bundle or each other', () => {
     const main = Object.keys(flatten(ar));
-    const lazy = [assistantAr, quizzesAr, quizFormsAr, progressAr, plansAr, newPlanAr, settingsAr, notificationsAr, recordingsAr, homeAr, adminAr].flatMap((texts) => Object.keys(flatten(texts)));
+    const lazy = [assistantAr, quizzesAr, quizFormsAr, progressAr, plansAr, newPlanAr, settingsAr, notificationsAr, recordingsAr, homeAr, adminAr, authAr].flatMap((texts) => Object.keys(flatten(texts)));
     expect(lazy.filter((key, i) => main.includes(key) || lazy.indexOf(key) !== i)).toEqual([]);
   });
 

@@ -9,10 +9,12 @@ import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { PasswordField } from '../../shared/ui/PasswordField';
 import { checkAccount, focusFirstError, serverErrors, type AccountErrors, type AccountField, type AccountValues } from './accountRules';
-import { signup } from './api';
+import { googleLogin, signup } from './api';
 import { AuthCard } from './AuthLayout';
+import { GoogleSignIn } from './GoogleSignIn';
 import { ProfileInput } from './ProfileFields';
 import { RESEND_COOLDOWN_MS, rememberCredentials, savePendingSignup } from './pendingSignup';
+import { useLoginMutation } from './useLoginMutation';
 
 export function SignupPage() {
   const { t } = useTranslation();
@@ -38,6 +40,8 @@ export function SignupPage() {
     },
   });
 
+  const google = useLoginMutation(googleLogin);
+
   const update = (field: AccountField, value: string) => {
     const nextValues = { ...values, [field]: value };
     setValues(nextValues);
@@ -46,7 +50,8 @@ export function SignupPage() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || google.isPending) return;
+    google.reset();
     setSubmitted(true);
     const next = checkAccount(values);
     setErrors(next);
@@ -106,10 +111,20 @@ export function SignupPage() {
             hideLabel={t('ui.hidePassword')}
           />
         </div>
-        <Button type="submit" fullWidth loading={mutation.isPending} className="mt-2">
+        <Button type="submit" fullWidth loading={mutation.isPending} disabled={google.isPending} className="mt-2">
           {t('auth.signup.submit')}
         </Button>
       </form>
+
+      <GoogleSignIn
+        login={google}
+        blocked={mutation.isPending}
+        onStart={() => {
+          mutation.reset();
+          setErrors({});
+          setSubmitted(false);
+        }}
+      />
 
       <p className="border-t border-outline-variant pt-4 text-center text-body-md text-on-surface-variant">
         {t('auth.signup.haveAccount')}{' '}

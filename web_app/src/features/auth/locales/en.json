@@ -1,0 +1,15 @@
+{
+  "errors": {
+    "googleFailed": "We couldn't log you in with Google. Try again.",
+    "googleUnsupported": "This Google account can't be used here. Sign up with your email instead.",
+    "googleStudentsOnly": "Google login is for students only. Log in with your username and password.",
+    "googleOtherAccount": "This email is linked to another Google account. Log in with your username and password.",
+    "googleUnavailable": "Google login isn't available right now. Use the form above, or try again in a moment."
+  },
+  "auth": {
+    "google": {
+      "or": "or",
+      "notLoaded": "The Google button didn't load."
+    }
+  }
+}

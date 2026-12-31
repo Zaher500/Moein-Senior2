@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import authAr from '../../features/auth/locales/ar.json';
 import ar from '../../i18n/locales/ar.json';
 import { ApiError, normalizeError } from './errors';
 import { describeError, describeFieldMessage, mapBackendMessage } from './messages';
@@ -105,12 +106,12 @@ describe('describeFieldMessage', () => {
 });
 
 describe('Arabic error texts', () => {
-  // File type names stay in Latin letters (that is how students know them); nothing else may.
+  // File type names and "Google" (as on its own button) stay in Latin letters; nothing else may.
   const hasOtherLatin = (text: string) =>
-    /[A-Za-z]/.test(text.replace(/\{\{\w+\}\}/g, '').replace(/\b(PDF|Word|PowerPoint)\b|\u200e\.(doc|ppt)x?\b/g, ''));
+    /[A-Za-z]/.test(text.replace(/\{\{\w+\}\}/g, '').replace(/\b(PDF|Word|PowerPoint|Google)\b|\u200e\.(doc|ppt)x?\b/g, ''));
 
-  it('contain no Latin letters (no raw backend English in the Arabic UI), except file type names', () => {
-    for (const [key, text] of Object.entries(ar.errors)) expect(hasOtherLatin(text), key).toBe(false);
+  it('contain no Latin letters (no raw backend English in the Arabic UI), except file type names and Google', () => {
+    for (const [key, text] of Object.entries({ ...ar.errors, ...authAr.errors })) expect(hasOtherLatin(text), key).toBe(false);
   });
 
   it('the exception covers only the file type names', () => {

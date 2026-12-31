@@ -1,0 +1,15 @@
+{
+  "errors": {
+    "googleFailed": "تعذّر الدخول بحساب Google. حاول مجدداً.",
+    "googleUnsupported": "لا يمكن استخدام حساب Google هذا. أنشئ حساباً ببريدك الإلكتروني بدلاً منه.",
+    "googleStudentsOnly": "الدخول بحساب Google للطلاب فقط. ادخل باسم المستخدم وكلمة المرور.",
+    "googleOtherAccount": "هذا البريد مرتبط بحساب Google آخر. ادخل باسم المستخدم وكلمة المرور.",
+    "googleUnavailable": "الدخول بحساب Google غير متاح الآن. استخدم النموذج أعلاه، أو حاول بعد قليل."
+  },
+  "auth": {
+    "google": {
+      "or": "أو",
+      "notLoaded": "لم يظهر زر Google."
+    }
+  }
+}

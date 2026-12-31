@@ -48,6 +48,7 @@ The dev server and `vite preview` proxy `/api`, `/stt` and `/health` to the gate
 |---|---|---|---|
 | `GATEWAY_PROXY_TARGET` | `vite.config.ts` only (never in the bundle) | `http://127.0.0.1:8002` | Where the dev/preview proxy sends API calls. Use `127.0.0.1`, not `localhost`: on Windows, `localhost` tries IPv6 first and adds about 2 s per call. |
 | `VITE_API_BASE_URL` | the browser bundle | empty | Base URL for API calls. Empty means same origin (dev and preview go through the proxy). Set it for a deployment where the gateway lives elsewhere. |
+| `VITE_GOOGLE_CLIENT_ID` | the browser bundle | empty | Google OAuth client ID (public), the same as `GOOGLE_CLIENT_ID` in the Account service. Empty means no Google button. See [Google login](#google-login). |
 | `CHROME_PATH` | `scripts/lighthouse.mjs` | Playwright's Chromium | The Chrome that Lighthouse runs. |
 | `LHCI_RUNS` | `scripts/lighthouse.mjs` | 3 | Lighthouse runs per page. |
 | `LHCI_PAGES` | `scripts/lighthouse.mjs` | all | Only these pages, for example `assistant,conversation`. |
@@ -136,6 +137,13 @@ web_app/
 - `LogoMark` is plain shapes on purpose. With SVG masks, Chrome gave every part of every mark its own layer: in a long conversation the tile was there some frames before the drawing.
 - The full-colour emblem (`src/assets/moein-emblem.webp`) is only for the sign-in pages (`AuthLayout`). It is decorative there: the name is real text under it.
 
+### Google login
+- Google's own button (`features/auth/GoogleSignIn.tsx`), under the form on the login and sign-up pages. One call, `POST /api/google-login/`, creates the account or logs in to it.
+- Google's script (`googleScript.ts`) loads only on these two pages, and only when `VITE_GOOGLE_CLIENT_ID` is set. If it fails or takes over 10 s, a short message with "Try again" shows; the form works without it.
+- In the Google console, the client's "Authorized JavaScript origins" need the address in the browser: for development both `http://localhost` and `http://localhost:5173`.
+- Password and Google logins end in the same helper, `useLoginMutation`. The Google credential is never logged or stored.
+- Tests never use the ID in `.env.local`: unit tests and the e2e build have none, and `e2e/googleLogin.spec.ts` runs on the dev server with a fake one and a fake script.
+
 ### API calls and errors
 - Every call goes through `request()` (`shared/api/client.ts`):
   - paths need exact trailing slashes (`/api/me/`)
@@ -174,7 +182,7 @@ web_app/
 ### Messages
 - **No message announces success before the server confirms it.** Show "Deleting…", "Uploading…" or a busy button while a request runs, and "deleted", "saved" or "uploaded" only in the success handler. When the outcome is unknown, say so (see `lectures.upload.unknown`).
 - When one action has several states, keep one toast and change it with `toast.update()` (the lecture delete: waiting with Undo → sending → deleted, or failed with Retry).
-- **Texts are short, in everyday words, with no internal terms**: what happened and what to do, in one or two short sentences. No service, server or request names, no repeated information. Arabic texts use Arabic words; only file type names (PDF, Word, PowerPoint) stay in Latin letters.
+- **Texts are short, in everyday words, with no internal terms**: what happened and what to do, in one or two short sentences. No service, server or request names, no repeated information. Arabic texts use Arabic words; only file type names (PDF, Word, PowerPoint) and Google stay in Latin letters.
 
 ### User text
 - Names the student typed (courses, lectures, username, email) that are cut on one line use `NameText` (`shared/ui/NameText.tsx`): it takes its direction from the name, so an English name in the Arabic UI loses its end, not its beginning. When fixed words come before a name ("Back to …"), only the name is cut.
