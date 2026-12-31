@@ -45,8 +45,10 @@ export const adminRoute: RouteObject = {
     route('password', 'admin.password'),
     route('students', 'admin.students', page('StudentsPage')),
     route('students/:studentId', 'admin.students', page('StudentPage')),
+    route('students/:studentId/courses/:courseId', 'admin.courses', page('CoursePage')),
+    // Courses had a page of their own; now they are on the student's.
+    { path: 'courses', element: <Navigate to="/admin/students" replace /> },
     route('account', 'admin.account', page('MyAccountPage')),
-    route('courses', 'admin.courses', page('CoursesPage')),
     route('admins', 'admin.admins', mainPage('AdminsPage')),
     route('logs', 'admin.logs', mainPage('LogsPage')),
   ],

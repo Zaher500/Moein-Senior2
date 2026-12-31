@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { recordingId } from '../src/test/recordingServer';
-import { studentId, TEMPORARY } from '../src/test/adminServer';
+import { courseId, studentId, TEMPORARY } from '../src/test/adminServer';
 import { settingsTexts } from './accountSupport';
 import { adminTexts, logTexts, mockAdmin } from './adminSupport';
 import { homeTexts, mockHome } from './homeSupport';
@@ -57,6 +57,7 @@ const mockCoursePage = (api: MockApi, lang: Lang) => {
   return mockLectures(api, courses, sampleLectures(lang, courses.courses[0].course_id));
 };
 
+const ADMIN_COURSE = `/admin/students/${studentId(1)}/courses/${courseId(1)}`;
 const LOG_CASES: Array<Omit<PageCase, 'session' | 'viewport'>> = [
   {
     name: 'logs: actions, with details',
@@ -71,7 +72,19 @@ const LOG_CASES: Array<Omit<PageCase, 'session' | 'viewport'>> = [
   { name: 'logs: uploads', path: '/admin/logs?tab=uploads', mock: (api) => void mockAdmin(api), setup: (page, lang) => expect(page.getByText(logTexts[lang].uploads.gone).first()).toBeVisible() },
   { name: 'logs: failed codes', path: '/admin/logs?tab=codes', mock: (api) => void mockAdmin(api), setup: (page) => expect(page.getByRole('main').getByRole('listitem')).toHaveCount(50) },
   { name: 'logs: failed codes are down', path: '/admin/logs?tab=codes', mock: (api) => void (mockAdmin(api).codesDown = true), setup: (page, lang) => expect(page.getByText(logTexts[lang].codes.down)).toBeVisible() },
-  { name: 'courses', path: '/admin/courses', mock: (api) => void mockAdmin(api) },
+  { name: 'courses of a student', path: `/admin/students/${studentId(1)}`, mock: (api) => void mockAdmin(api), setup: (page) => expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2) },
+  { name: 'courses are down', path: `/admin/students/${studentId(1)}`, mock: (api) => void (mockAdmin(api).coursesDown = true), setup: (page, lang) => expect(page.getByText(adminTexts[lang].courses.down)).toBeVisible() },
+  { name: 'a course', path: ADMIN_COURSE, mock: (api) => void mockAdmin(api), setup: (page) => expect(page.getByRole('main').getByRole('listitem')).toHaveCount(4) },
+  {
+    name: 'a course: nothing was deleted',
+    path: ADMIN_COURSE,
+    mock: (api) => void (mockAdmin(api).ragDown = true),
+    setup: async (page, lang) => {
+      await page.getByRole('button', { name: locales[lang].courses.card.delete }).first().click();
+      await page.getByRole('alertdialog').getByRole('button', { name: locales[lang].common.delete }).click();
+      await expect(page.getByText(locales[lang].errors.deleteSearchUnavailable)).toBeVisible();
+    },
+  },
 ];
 
 // The admin panel, on a desktop and on a phone.
@@ -108,7 +121,7 @@ const ADMIN_CASES: PageCase[] = [1440, 375, 320].flatMap((width) => {
     { name: 'first login, with errors', path: '/admin', mock: (api) => void mockAdmin(api, { must_change_password: true }), setup: (page, lang) => page.getByRole('button', { name: settingsTexts[lang].password.save }).click() },
   ];
   cases.push(...LOG_CASES);
-  // 320 px: what came with the logs.
+  // 320 px: what came with the logs and with the courses.
   return (width === 320 ? LOG_CASES : cases).map((one): PageCase => ({ ...one, name: `admin: ${one.name}, ${width}`, session: 'admin', viewport: { width, height: 812 } }));
 });
 

@@ -36,7 +36,18 @@
       "VIEW_STUDENT_DETAILS": "View a student",
       "EDIT_STUDENT": "Edit a student",
       "DEACTIVATE_STUDENT": "Deactivate a student",
-      "REACTIVATE_STUDENT": "Reactivate a student"
+      "REACTIVATE_STUDENT": "Reactivate a student",
+      "LIST_STUDENT_COURSES": "View a student's courses",
+      "VIEW_COURSE_DETAILS": "View a course",
+      "CREATE_COURSE": "Add a course",
+      "EDIT_COURSE": "Edit a course",
+      "DELETE_COURSE": "Delete a course",
+      "LIST_COURSE_LECTURES": "View a course's lectures",
+      "VIEW_LECTURE_DETAILS": "View a lecture",
+      "CREATE_LECTURE": "Upload a lecture",
+      "EDIT_LECTURE": "Rename a lecture",
+      "DELETE_LECTURE": "Delete a lecture",
+      "VIEW_LECTURE_FILE": "View a lecture's file"
     },
     "sentences": {
       "CREATE_ADMIN": "{{name}} added the admin {{target}}.",
@@ -49,8 +60,20 @@
       "VIEW_STUDENT_DETAILS": "{{name}} viewed the student {{target}}.",
       "EDIT_STUDENT": "{{name}} edited the student {{target}}.",
       "DEACTIVATE_STUDENT": "{{name}} deactivated the student {{target}}.",
-      "REACTIVATE_STUDENT": "{{name}} reactivated the student {{target}}."
+      "REACTIVATE_STUDENT": "{{name}} reactivated the student {{target}}.",
+      "LIST_STUDENT_COURSES": "{{name}} viewed a student's courses.",
+      "VIEW_COURSE_DETAILS": "{{name}} viewed a course.",
+      "CREATE_COURSE": "{{name}} added the course {{target}}.",
+      "EDIT_COURSE": "{{name}} edited the course {{target}}.",
+      "DELETE_COURSE": "{{name}} deleted the course {{target}}.",
+      "LIST_COURSE_LECTURES": "{{name}} viewed a course's lectures.",
+      "VIEW_LECTURE_DETAILS": "{{name}} viewed a lecture.",
+      "CREATE_LECTURE": "{{name}} uploaded the lecture {{target}}.",
+      "EDIT_LECTURE": "{{name}} renamed the lecture {{target}}.",
+      "DELETE_LECTURE": "{{name}} deleted the lecture {{target}}.",
+      "VIEW_LECTURE_FILE": "{{name}} viewed a lecture's file."
     },
+    "editedCourse": "{{name}} edited a course.",
     "fields": {
       "username": "Username",
       "email": "Email",
@@ -58,7 +81,10 @@
       "role": "Account type",
       "is_active": "Status",
       "must_change_password": "Must change password",
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "course_name": "Course name",
+      "course_teacher": "Teacher",
+      "lecture_name": "Lecture name"
     },
     "roles": {
       "STUDENT": "Student",

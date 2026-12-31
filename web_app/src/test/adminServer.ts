@@ -55,17 +55,40 @@ export interface ServerFailedCode {
   failure_reason: string;
   failed_at: string;
 }
+export interface ServerCourse {
+  course_id: string;
+  student_id: string;
+  course_name: string;
+  course_teacher: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface ServerLecture {
+  lecture_id: string;
+  course_id: string;
+  lecture_name: string;
+  summary_status: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
+  created_at: string;
+  /** The type of its file; null: there is none. */
+  type: string | null;
+}
 export interface AdminReply {
   status: number;
   body: unknown;
+  /** In place of `body`: a file of this type. */
+  file?: string;
 }
 type Body = Record<string, unknown>;
 
 export const CODES = ['VIEW_STUDENTS', 'EDIT_STUDENTS', 'DELETE_STUDENTS', 'VIEW_COURSES', 'CREATE_COURSES', 'EDIT_COURSES', 'DELETE_COURSES'];
 export const adminId = (n: number) => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const studentId = (n: number) => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const courseId = (n: number) => `e0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const lectureId = (n: number) => `f0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const TEMPORARY = 'kq7TzX-3fVb_9LmWc2RdYh5NsPa8Ue1G';
-const ACTIONS = ['CREATE_ADMIN', 'LIST_ADMINS', 'EDIT_ADMIN', 'UPDATE_ADMIN_PERMISSIONS', 'DEACTIVATE_ADMIN', 'REACTIVATE_ADMIN', 'LIST_STUDENTS', 'VIEW_STUDENT_DETAILS', 'EDIT_STUDENT', 'DEACTIVATE_STUDENT', 'REACTIVATE_STUDENT'];
+const ACTIONS = ['CREATE_ADMIN', 'LIST_ADMINS', 'EDIT_ADMIN', 'UPDATE_ADMIN_PERMISSIONS', 'DEACTIVATE_ADMIN', 'REACTIVATE_ADMIN', 'LIST_STUDENTS', 'VIEW_STUDENT_DETAILS', 'EDIT_STUDENT', 'DEACTIVATE_STUDENT', 'REACTIVATE_STUDENT',
+  'LIST_STUDENT_COURSES', 'VIEW_COURSE_DETAILS', 'CREATE_COURSE', 'EDIT_COURSE', 'DELETE_COURSE', 'LIST_COURSE_LECTURES', 'VIEW_LECTURE_DETAILS', 'CREATE_LECTURE', 'EDIT_LECTURE', 'DELETE_LECTURE', 'VIEW_LECTURE_FILE'];
 const COMMON = ['password', 'password1', 'password123', 'qwerty123', 'iloveyou', '12345678'];
 
 export const makeAdmin = (n: number, more: Partial<ServerAdmin> = {}): ServerAdmin => ({
@@ -90,6 +113,13 @@ export const makeStudent = (n: number, more: Partial<ServerStudent> = {}): Serve
   created_at: new Date(Date.UTC(2026, 9, 1 + n)).toISOString(),
   ...more,
 });
+export const makeCourse = (n: number, more: Partial<ServerCourse> = {}): ServerCourse => ({
+  course_id: courseId(n), student_id: studentId(1), course_name: `Course ${n}`, course_teacher: `Teacher ${n}`,
+  created_at: '2026-11-20T09:00:00Z', updated_at: '2026-11-20T09:00:00Z', ...more,
+});
+export const makeLecture = (n: number, more: Partial<ServerLecture> = {}): ServerLecture => ({
+  lecture_id: lectureId(n), course_id: courseId(1), lecture_name: `Lecture ${n}`, summary_status: 'READY', created_at: '2026-12-01T09:00:00Z', type: 'application/pdf', ...more,
+});
 
 /** `me`: who is logged in. */
 export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
@@ -102,6 +132,12 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
     actions: [] as ServerAction[],
     uploads: [] as ServerUpload[],
     codes: [] as ServerFailedCode[],
+    courses: [] as ServerCourse[],
+    lectures: [] as ServerLecture[],
+    /** Only the Course service is down. */
+    coursesDown: false,
+    /** RAG is down: nothing can be deleted. */
+    ragDown: false,
     /** Only the Notification service (the failed codes) is down. */
     codesDown: false,
     /** Every session of `me` is over. */
@@ -232,6 +268,61 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
     return ok({ message: 'ok', user_id: id });
   }
 
+  /** Course: admin_course_views.py, admin_lecture_views.py, admin_lecture_upload.py. */
+  function forCourses(method: string, path: string, body: Body): AdminReply {
+    if (server.coursesDown) return { status: 503, body: { error: 'Cannot connect to service' } };
+    const code = { GET: 'VIEW_COURSES', POST: 'CREATE_COURSES', PATCH: 'EDIT_COURSES' }[method] ?? 'DELETE_COURSES';
+    if (server.me.role !== 'MAIN_ADMIN' && !server.me.permissions.includes(code)) return { status: 403, body: { error: 'Insufficient permissions' } };
+    const [, studentsId, id, lectures, one, file] = path.match(/^\/api\/courses\/admin\/(?:students\/([^/]+)\/|([^/]+)\/(?:(lectures)\/(?:([^/]+)\/(file\/)?)?)?)$/)!;
+    const none = (what: string) => ok({ detail: `No ${what} matches the given query.` }, 404);
+    const rag = { status: 503, body: { error: 'Could not remove lecture content from search. Try again.' } };
+    const course = server.courses.find((it) => it.course_id === id);
+    const mine = () => server.lectures.filter((it) => it.course_id === id);
+    const show = (it: ServerCourse) => ({ ...it, lecture_count: server.lectures.filter((l) => l.course_id === it.course_id).length });
+    const showLecture = ({ type, ...it }: ServerLecture) => ({
+      ...it, student_id: course!.student_id, course_info: { course_id: it.course_id, course_name: course!.course_name }, updated_at: it.created_at,
+      has_file: !!type, file_url: type && `/api/courses/admin/${it.course_id}/lectures/${it.lecture_id}/file/`,
+    });
+    if (studentsId) {
+      if (!server.students.some((it) => it.student_id === studentsId)) return ok({ error: 'Student not found' }, 404);
+      if (method === 'POST') {
+        const added = makeCourse(100 + server.courses.length, { ...body, student_id: studentsId });
+        server.courses.unshift(added);
+        return ok(show(added), 201);
+      }
+      const found = server.courses.filter((it) => it.student_id === studentsId);
+      return ok({ count: found.length, courses: found.map(show) });
+    }
+    if (!course) return none('Course');
+    if (!lectures) {
+      if (method === 'PATCH') Object.assign(course, body);
+      if (method !== 'DELETE') return ok(show(course));
+      if (server.ragDown) return rag;
+      server.courses = server.courses.filter((it) => it !== course);
+      server.lectures = server.lectures.filter((it) => it.course_id !== id);
+      return ok({ message: 'Course and all lectures deleted', deleted_course: course.course_name });
+    }
+    if (!one) {
+      if (method === 'GET') return ok({ count: mine().length, lectures: mine().map(showLecture) });
+      const added = makeLecture(100 + server.lectures.length, { course_id: id, lecture_name: String(body.lecture_name), summary_status: 'PROCESSING', created_at: new Date().toISOString() });
+      server.lectures.push(added);
+      return ok({ message: 'Lecture uploaded successfully', lecture: showLecture(added) }, 201);
+    }
+    const lecture = mine().find((it) => it.lecture_id === one);
+    if (!lecture) return none('Lecture');
+    if (file) return lecture.type ? { status: 200, body: null, file: lecture.type } : ok({ error: 'Lecture file not found' }, 404);
+    if (method === 'PATCH') {
+      const name = String(body.lecture_name);
+      if (name === lecture.lecture_name) return bad({ error: 'New name is identical to current name' });
+      if (mine().some((it) => it !== lecture && it.lecture_name.toLowerCase() === name.toLowerCase())) return bad({ error: 'Lecture name already exists' });
+      lecture.lecture_name = name;
+    }
+    if (method !== 'DELETE') return ok(showLecture(lecture));
+    if (server.ragDown) return rag;
+    server.lectures = server.lectures.filter((it) => it !== lecture);
+    return ok({ message: 'Lecture deleted successfully', deleted_lecture: lecture.lecture_name });
+  }
+
   function route(method: string, url: URL, body: Body): AdminReply {
     const path = url.pathname;
     if (path === '/api/me/') return ok({ user: { ...user(), created_at: server.me.created_at }, student: null });
@@ -252,6 +343,7 @@ export function adminServer(me: ServerAdmin, password = 'old-Secret-9') {
       if (server.codesDown) return { status: 503, body: { error: 'Cannot connect to notification service' } };
       return server.me.role === 'MAIN_ADMIN' ? ok(server.codes.slice(0, 50)) : { status: 403, body: { error: 'Main Admin access required' } };
     }
+    if (path.startsWith('/api/courses/admin/')) return forCourses(method, path, body);
     const results = ['SUCCESS', 'FAILED'];
     if (path === '/api/admin/audit-logs/') return forLog(url, server.actions, { action: ACTIONS, status: results });
     if (path === '/api/admin/student-upload-audit-logs/') return forLog(url, server.uploads, { student_id: null, service: ['COURSE', 'CHATBOT', 'STT', 'QUIZ'], status: results });
@@ -274,6 +366,16 @@ export function fillAdmin(server: AdminServer, count = 45) {
     const name = NAMES[i % NAMES.length];
     return makeStudent(i + 1, { username: i < NAMES.length ? name : `${name} ${Math.floor(i / NAMES.length) + 1}`, phone: i % 3 ? null : `09331234${String(i).padStart(2, '0')}`, is_active: i % 9 !== 4 });
   });
+  server.courses = [
+    makeCourse(1, { course_name: 'أمن المعلومات', course_teacher: 'د. فهد الحربي' }),
+    makeCourse(2, { course_name: 'Software Testing and Quality Assurance for Large Distributed Systems', course_teacher: null }),
+  ];
+  server.lectures = [
+    makeLecture(1, { lecture_name: 'المحاضرة الأولى - مقدمة في التشفير', type: 'application/pdf' }),
+    makeLecture(2, { lecture_name: 'Lecture 02 - Access Control Models and Multi-Factor Authentication', type: WORD }),
+    makeLecture(3, { lecture_name: 'المحاضرة الثالثة', summary_status: 'PROCESSING', created_at: new Date(Date.now() - 60_000).toISOString() }),
+    makeLecture(4, { lecture_name: 'Lecture 04', summary_status: 'FAILED', type: null }),
+  ];
   fillLogs(server);
   return server;
 }
@@ -307,6 +409,8 @@ export function fillLogs(server: AdminServer) {
     { action: 'REACTIVATE_STUDENT', target_id: studentId(2), target_username: 'omar_khaled', changes: { is_active: was(false, true) } },
     { ...boss, action: 'EDIT_ADMIN', target_id: adminId(1), target_username: 'هالة', changes: { username: was('هالة', 'هالة سعيد') } },
     { ...boss, action: 'DEACTIVATE_ADMIN', target_id: adminId(3), target_username: 'رنا قاسم', changes: { is_active: was(true, false) } },
+    { action: 'EDIT_COURSE', target_type: 'COURSE', target_id: courseId(1), target_username: null, changes: { course_teacher: was('د. فهد', 'د. فهد الحربي') } },
+    { action: 'CREATE_LECTURE', target_type: 'LECTURE', target_id: lectureId(1), target_username: null, changes: { student_id: was(null, studentId(1)), course_id: was(null, courseId(1)), lecture_id: was(null, lectureId(1)), lecture_name: was(null, 'المحاضرة الأولى - مقدمة في التشفير') } },
   ];
   server.actions = Array.from({ length: 45 }, (_, n) => makeAction(n, kinds[n % kinds.length]));
   const file = (name: string, size: number) => [{ name, size, content_type: '' }];

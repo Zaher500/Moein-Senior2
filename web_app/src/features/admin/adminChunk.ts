@@ -2,7 +2,7 @@
 import './adminI18n';
 
 export { AdminIndex, AdminShell } from './AdminShell';
-export { CoursesPage } from './CoursesPage';
+export { CoursePage } from './CoursePage';
 export { FirstPasswordPage } from './FirstPasswordPage';
 export { MyAccountPage } from './MyAccountPage';
 export { StudentPage } from './StudentPage';
