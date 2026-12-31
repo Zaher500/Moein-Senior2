@@ -20,6 +20,11 @@ export function finishLogout({ keep = false } = {}) {
 /** The account is deleted: nothing of it stays in this browser. (The language and the theme belong to the browser.) */
 export function forgetStudent(userId: string) {
   forgetPlans(userId);
+  try {
+    sessionStorage.removeItem('moein.passwordReset'); // passwordReset.ts, which is not in the entry file
+  } catch {
+    // ignore
+  }
   clearQuizStorage(userId, { waiting: true });
 }
 

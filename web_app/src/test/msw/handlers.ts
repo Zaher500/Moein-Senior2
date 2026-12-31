@@ -73,4 +73,14 @@ export const handlers = [
     const body = (await request.json()) as { email: string };
     return HttpResponse.json({ message: 'OTP resent successfully', email: body.email });
   }),
+
+  http.post('*/api/forgot-password/', () =>
+    HttpResponse.json({ message: 'If an eligible student account exists, a password reset code will be sent.' }, { status: 202 }),
+  ),
+
+  http.post('*/api/reset-password/', async ({ request }) => {
+    const body = (await request.json()) as { otp: string };
+    if (body.otp !== TEST_OTP) return HttpResponse.json({ error: 'Invalid or expired password reset code' }, { status: 400 });
+    return HttpResponse.json({ message: 'Password reset successfully' });
+  }),
 ];

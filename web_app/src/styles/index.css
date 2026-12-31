@@ -374,6 +374,19 @@ dialog[open]::backdrop {
   }
 }
 
+/* The error under a field opens gently, so what is under it does not jump (the "forgot password" pages). */
+.errors-grow [id$='-error'] {
+  overflow: hidden;
+  interpolate-size: allow-keywords;
+  transition:
+    height var(--motion-enter) var(--ease-enter),
+    opacity var(--motion-enter) var(--ease-enter);
+  @starting-style {
+    height: 0;
+    opacity: 0;
+  }
+}
+
 /* Summary steps (lecture page). The running step's dot breathes slowly; with reduced motion the
    rule at the end stops it on its last frame, a still dot. A step that turns done on screen pops in
    once; the summary that became ready on this visit rises in, a little slower than other content. */

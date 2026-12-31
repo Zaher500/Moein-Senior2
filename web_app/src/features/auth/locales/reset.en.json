@@ -1,0 +1,34 @@
+{
+  "passwordReset": {
+    "link": "Forgot password?",
+    "done": "Password changed. Log in with your username and your new password.",
+    "tooMany": "Too many tries. Try again in 15 minutes.",
+    "request": {
+      "title": "Forgot password?",
+      "text": "Enter your account's email to get a code for choosing a new password.",
+      "submit": "Send code",
+      "back": "Back to log in"
+    },
+    "choose": {
+      "title": "New password",
+      "text": "If this email has a student account, a code will arrive in a few minutes:",
+      "code": "6-digit code",
+      "noCode": "Didn't get the code? Check your spam folder.",
+      "codeWrong": "This code is wrong or no longer works. Try again, or ask for a new one.",
+      "resent": "If this email has a student account, a new code will arrive. Use only the new one.",
+      "wait": "You've asked for 3 codes. You can ask for another in {{time}}",
+      "password": "New password",
+      "hint": "At least 8 characters, not only numbers.",
+      "confirm": "Confirm new password",
+      "submit": "Save password"
+    },
+    "weak": {
+      "short": "This password is too short. Use at least 8 characters.",
+      "common": "This password is common and easy to guess.",
+      "numeric": "Don't use only numbers. Add some letters.",
+      "likeName": "This password is too much like your username.",
+      "likeEmail": "This password is too much like your email.",
+      "other": "This password is weak. Choose another one."
+    }
+  }
+}
