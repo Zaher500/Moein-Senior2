@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 from datetime import timedelta
 
@@ -12,7 +17,9 @@ from quiz.models import Quiz
     QUIZ_PROCESSING_HEARTBEAT_INTERVAL=15,
     QUIZ_PROCESSING_LEASE_TIMEOUT=120,
 )
+@gateway_test_settings
 class APIRecoveryTests(APITestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
         self.student_id = uuid.uuid4()

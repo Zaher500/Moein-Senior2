@@ -1,3 +1,8 @@
+from quiz.gateway_test_helpers import (
+    GatewayAPIClient,
+    gateway_test_settings,
+)
+
 import uuid
 from unittest.mock import patch
 
@@ -8,10 +13,12 @@ from rest_framework.test import APIClient
 from .models import Answer, Quiz, Question, QuizAttempt
 
 
+@gateway_test_settings
 class QuizOwnershipAPITests(TestCase):
+    client_class = GatewayAPIClient
 
     def setUp(self):
-        self.client = APIClient()
+        self.client = GatewayAPIClient()
 
         self.owner_id = uuid.uuid4()
         self.other_id = uuid.uuid4()
