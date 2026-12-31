@@ -49,6 +49,31 @@ export function serverErrors(error: unknown): AccountErrors {
   return errors;
 }
 
+// A new password for a forgotten one, and an admin's: there the server also uses Django's rules
+// (AUTH_PASSWORD_VALIDATORS in the Account settings), which say what is wrong in English sentences.
+export type PasswordProblem = 'short' | 'common' | 'numeric' | 'likeName' | 'likeEmail' | 'other';
+const DJANGO_MIN = 8;
+const DJANGO_RULES: Array<[RegExp, PasswordProblem]> = [
+  [/too short/i, 'short'],
+  [/too common/i, 'common'],
+  [/entirely numeric/i, 'numeric'],
+  [/too similar to the email/i, 'likeEmail'],
+  [/too similar/i, 'likeName'],
+];
+
+/** What Django's sentences say. */
+export const passwordProblems = (messages: string[]): PasswordProblem[] => [
+  ...new Set(messages.map((text) => DJANGO_RULES.find(([rule]) => rule.test(text))?.[1] ?? 'other')),
+];
+
+/** The ones of those rules that can be checked here. */
+export function weakPassword(password: string): PasswordProblem[] {
+  const weak: PasswordProblem[] = [];
+  if ([...password].length < DJANGO_MIN) weak.push('short');
+  if (/^\d+$/.test(password)) weak.push('numeric');
+  return weak;
+}
+
 /** The fields have the ids `${form}-${field}`. */
 export function focusFirstError(form: string, errors: Partial<Record<string, unknown>>, order: readonly string[] = ACCOUNT_FIELDS) {
   const first = order.find((field) => errors[field]);

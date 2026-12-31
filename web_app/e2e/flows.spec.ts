@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import reset from '../src/features/auth/locales/reset.ar.json' with { type: 'json' };
 import { ADMIN, OTP, STUDENT, locales, makeToken, mockApi, prepare, type MockApi } from './support';
 
 const ar = locales.ar;
@@ -73,6 +74,39 @@ test('sign up → OTP → home', async ({ page }) => {
   await expect(h1(page)).toHaveText(ar.nav.home);
   await expect(page.getByRole('heading', { level: 2 }).first()).toContainText('newstudent');
   expect(api.calls.filter((call) => call.startsWith('POST'))).toEqual(['POST /api/signup/', 'POST /api/verify-otp/', 'POST /api/login/']);
+});
+
+test('forgot password: a code, a new password, back to login', async ({ page }) => {
+  const { link, done, request, choose } = reset.passwordReset;
+  let sent: Record<string, unknown> = {};
+  api.on('POST /api/reset-password/', (route, body) => {
+    sent = body;
+    return route.fulfill({ json: { message: 'Password reset successfully' } });
+  });
+  await prepare(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/login');
+  await page.getByRole('link', { name: link }).click();
+  await expect(h1(page)).toHaveText(request.title);
+  await page.locator('#forgot-email').fill(STUDENT.email);
+  await page.getByRole('button', { name: request.submit }).click();
+
+  await expect(h1(page)).toHaveText(choose.title);
+  await expect(page).toHaveTitle(`${choose.title} | ${ar.app.name}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.locator('#reset-code-0').click();
+  await page.keyboard.type(OTP);
+  // A full code only moves on to the password.
+  await expect(page.locator('#reset-password')).toBeFocused();
+  await page.keyboard.type('a new password');
+  await page.locator('#reset-confirm').fill('a new password');
+  await page.getByRole('button', { name: choose.submit }).click();
+
+  await expect(page.getByText(done)).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(sent).toEqual({ email: STUDENT.email, otp: OTP, new_password: 'a new password', confirm_password: 'a new password' });
+  expect(api.calls).toEqual(['POST /api/forgot-password/', 'POST /api/reset-password/']);
+  expect(await page.evaluate(() => sessionStorage.getItem('moein.passwordReset'))).toBeNull();
 });
 
 test('a 401 on an authenticated request: one logout, one toast, back to login', async ({ page }) => {

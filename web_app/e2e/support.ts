@@ -89,6 +89,10 @@ export async function mockApi(page: Page): Promise<MockApi> {
       : json(route, 400, { error: 'Invalid OTP' }),
   );
   handlers.set('POST /api/resend-otp/', (route, body) => json(route, 200, { message: 'OTP resent successfully', email: body.email }));
+  handlers.set('POST /api/forgot-password/', (route) => json(route, 202, { message: 'If an eligible student account exists, a password reset code will be sent.' }));
+  handlers.set('POST /api/reset-password/', (route, body) =>
+    body.otp === OTP ? json(route, 200, { message: 'Password reset successfully' }) : json(route, 400, { error: 'Invalid or expired password reset code' }),
+  );
   handlers.set('GET /api/courses/', (route) => json(route, 200, { count: 0, courses: [] }));
   handlers.set('GET /api/chat/sessions/', (route) => json(route, 200, []));
   // No quizzes yet (lecture and course pages ask); quizSupport.ts has a whole Quiz service.

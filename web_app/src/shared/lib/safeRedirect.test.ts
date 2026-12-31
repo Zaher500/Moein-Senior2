@@ -19,6 +19,8 @@ describe('safeRedirect', () => {
     '/login?next=/x',
     '/signup',
     '/verify-email',
+    '/forgot-password',
+    '/reset-password',
     '/path\nwith-newline',
   ])('rejects %s', (value) => {
     expect(safeRedirect(value)).toBe('/');

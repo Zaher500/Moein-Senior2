@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { recordingId } from '../src/test/recordingServer';
 import { courseId, studentId, TEMPORARY } from '../src/test/adminServer';
 import { settingsTexts } from './accountSupport';
+import resetAr from '../src/features/auth/locales/reset.ar.json' with { type: 'json' };
+import resetEn from '../src/features/auth/locales/reset.en.json' with { type: 'json' };
 import { adminTexts, logTexts, mockAdmin } from './adminSupport';
 import { homeTexts, mockHome } from './homeSupport';
 import { everyState, mockRecordings, recordingTexts } from './recordingSupport';
@@ -129,6 +131,20 @@ const CASES: PageCase[] = [
   { name: 'login', path: '/login' },
   { name: 'sign up', path: '/signup' },
   { name: 'verify email', path: '/verify-email', pendingSignup: true },
+  { name: 'forgot password, with an error', path: '/forgot-password', viewport: { width: 320, height: 640 }, setup: (page) => page.locator('button[type=submit]').click() },
+  {
+    name: 'new password, with errors',
+    path: '/forgot-password',
+    viewport: { width: 320, height: 640 },
+    setup: async (page, lang) => {
+      const { choose } = { ar: resetAr, en: resetEn }[lang].passwordReset;
+      await page.locator('#forgot-email').fill('sara@example.com');
+      await page.locator('button[type=submit]').click();
+      await expect(page.getByRole('heading', { name: choose.title })).toBeVisible();
+      await page.locator('button[type=submit]').click();
+      await expect(page.getByText(locales[lang].errors.otpRequired)).toBeVisible();
+    },
+  },
   { name: 'home (a new student)', path: '/', session: 'student', setup: (page, lang) => expect(page.getByRole('button', { name: homeTexts[lang].first.title })).toBeVisible() },
   { name: 'home', path: '/', session: 'student', mock: (api, lang) => void mockHome(api, lang), setup: (page) => expect(page.locator('[data-home=progress]')).toBeVisible() },
   { name: 'home, phone', path: '/', session: 'student', viewport: { width: 320, height: 640 }, mock: (api, lang) => void mockHome(api, lang), setup: (page) => expect(page.locator('[data-home=progress]')).toBeVisible() },

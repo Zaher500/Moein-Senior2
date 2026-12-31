@@ -67,6 +67,16 @@ export function resendOtp(body: { email: string }): Promise<OtpSentResponse> {
   return request('/api/resend-otp/', { method: 'POST', json: body, auth: false });
 }
 
+/** 202 whether the email has an account or not. Asking again sends a new code, and the old one stops working. */
+export function forgotPassword(body: { email: string }): Promise<{ message: string }> {
+  return request('/api/forgot-password/', { method: 'POST', json: body, auth: false });
+}
+
+/** No token comes back: the student logs in with the new password. */
+export function resetPassword(body: { email: string; otp: string; new_password: string; confirm_password: string }): Promise<{ message: string }> {
+  return request('/api/reset-password/', { method: 'POST', json: body, auth: false });
+}
+
 export type AccountChanges = Partial<Pick<SignupRequest, 'username' | 'email' | 'phone' | 'password' | 'password_confirm'>>;
 
 /** Only what is sent changes. The server does not ask for the current password, and every session stays valid. */

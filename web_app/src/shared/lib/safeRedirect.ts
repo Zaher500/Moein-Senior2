@@ -1,4 +1,4 @@
-const AUTH_PAGES = ['/login', '/signup', '/verify-email'];
+const AUTH_PAGES = ['/login', '/signup', '/verify-email', '/forgot-password', '/reset-password'];
 
 /**
  * Returns `next` only if it is a path inside this app; otherwise `fallback`.

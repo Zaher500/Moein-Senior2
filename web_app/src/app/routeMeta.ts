@@ -13,6 +13,8 @@ export type TitleKey =
   | 'auth.login.title'
   | 'auth.signup.title'
   | 'auth.verify.title'
+  | 'passwordReset.request.title'
+  | 'passwordReset.choose.title'
   | 'admin.title'
   | 'admin.password'
   | 'admin.students'

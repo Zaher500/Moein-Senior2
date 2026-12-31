@@ -86,7 +86,7 @@ web_app/
 │  │  ├─ errors/          error page, route error element, top-level boundary
 │  │  └─ NotFoundPage.tsx
 │  ├─ features/           one folder per product area
-│  │  ├─ auth/            login, sign-up, OTP, guards, session/ (JWT store)
+│  │  ├─ auth/            login, sign-up, OTP, forgot password, guards, session/ (JWT store)
 │  │  ├─ courses/         My courses, course page, lecture page (summary, PDF viewer)
 │  │  ├─ assistant/       conversation list, thread, composer, sendStore (sending and recovery)
 │  │  ├─ notifications/   the bell, its panel, what was read here (readHere)
@@ -356,6 +356,13 @@ When a dialog or the menu stops the page from scrolling, the width of its scroll
   - From the moment the request is sent, a 401 to any request means that the account is gone (`expectDeleted()` in the session store). The session then ends as `deleted`: the login page says so, and everything this browser kept for the student is removed (`forgetStudent()` in `auth/logOut.ts`). **A new key in `localStorage` or `sessionStorage` that belongs to a student must be removed there too.**
   - After a lost answer the app asks `/api/me/`: gone, still there, or not known yet ("Try again", which only asks again and never sends a second delete). "Deleting your account…" stays on the screen through all of it. "Not deleted" is said only 20 s after the request was sent, because the server can still be busy with it until then.
   - The courses are deleted by another service, and the account goes even if that fails (`courses_deleted: false`). Files, quizzes, plans and conversations stay on the server. The text says so.
+
+## Forgot password
+
+- **Pages:** `/forgot-password` (the email) and `/reset-password` (the code and the new password on one page), in the auth chunk. Their texts are in `features/auth/locales/reset.*.json`.
+- **The server never says whether an account exists**, or whether it sent anything: it answers 202 and ignores a request within 30 s, or after 3 codes in 15 minutes. So the texts say "if this email has a student account", and `auth/passwordReset.ts` counts the same limits, per email, in `sessionStorage`. If the limits in `password_reset_service.py` change, change them there too. The code and the passwords are never stored.
+- **A wrong code** empties only the code. **A weak password** (Django's rules, `passwordProblems()` in `auth/accountRules.ts`, also used for admins) keeps the code: it still works.
+- **Afterwards** the student logs in by hand: the server returns no token, and login needs the username.
 
 ## Notifications (card 6)
 
