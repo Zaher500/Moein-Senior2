@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { studentId, TEMPORARY } from '../src/test/adminServer';
+import { courseId, studentId, TEMPORARY } from '../src/test/adminServer';
 import { adminTexts, logTexts, mockAdmin, openAdmin } from './adminSupport';
-import { locales, makeToken, mockApi, prepare } from './support';
+import { locales, makeLecturePdf, makeToken, mockApi, prepare } from './support';
 
 const { ar } = locales;
+const COURSE = `/admin/students/${studentId(1)}/courses/${courseId(1)}`;
 
 test('a student who opens /admin goes home, and never downloads the panel', async ({ page }) => {
   const api = await mockApi(page);
@@ -139,7 +140,7 @@ for (const lang of ['ar', 'en'] as const) {
     const other = await context.newPage();
     mockAdmin(await mockApi(other), { role: 'ADMIN' });
     await other.goto('/admin');
-    await expect(other.getByRole('heading', { level: 1 })).toHaveText(locales[lang].admin.courses);
+    await expect(other.getByRole('heading', { level: 1 })).toHaveText(locales[lang].admin.account); // the menu is empty
     await expect(students(other)).toHaveCount(0);
     await other.close();
     expect(service.refusals).toHaveLength(1);
@@ -184,7 +185,7 @@ for (const lang of ['ar', 'en'] as const) {
   test(`logs and courses fit on a phone of 320 px, ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await openAdmin(page, '/admin/logs', { lang });
-    for (const [path, entries] of [['/admin/logs', 20], ['/admin/logs?tab=uploads', 20], ['/admin/logs?tab=codes', 50], ['/admin/courses', 0]] as const) {
+    for (const [path, entries] of [['/admin/logs', 20], ['/admin/logs?tab=uploads', 20], ['/admin/logs?tab=codes', 50], [`/admin/students/${studentId(1)}`, 2], [COURSE, 4]] as const) {
       await page.goto(path);
       await expect(page.locator('main li')).toHaveCount(entries);
       await page.waitForLoadState('networkidle');
@@ -193,3 +194,40 @@ for (const lang of ['ar', 'en'] as const) {
     }
   });
 }
+
+test('from a student to a lecture: open the PDF, download it, upload one, delete it', async ({ page, browser }) => {
+  const pdf = await makeLecturePdf(browser);
+  const { service, api, t } = await openAdmin(page, `/admin/students/${studentId(1)}`, { pdf });
+  await page.getByRole('link', { name: 'أمن المعلومات' }).click();
+  await expect(page).toHaveURL(new RegExp(`${COURSE}$`));
+  const rows = page.getByRole('main').getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  const first = 'المحاضرة الأولى - مقدمة في التشفير';
+  const open = page.getByRole('button', { name: ar.lectures.openLabel.replace('{{name}}', first) });
+  await open.click();
+  await expect(page.locator('main canvas').first()).toBeVisible();
+  await page.getByRole('button', { name: ar.lecture.viewer.close }).click();
+  await expect(open).toBeFocused();
+
+  const menu = (name: string, item: string) =>
+    page.getByRole('button', { name: ar.common.optionsFor.replace('{{name}}', name), exact: true }).click().then(() => page.getByRole('menuitem', { name: item }).click());
+  const [saved] = await Promise.all([page.waitForEvent('download'), menu(first, ar.lecture.file.download)]);
+  expect(saved.suggestedFilename()).toBe(`${first}.pdf`);
+
+  await page.getByRole('button', { name: ar.lectures.upload.action }).click();
+  await page.locator('dialog input[type=file]').setInputFiles({ name: 'week 9.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await page.getByRole('dialog').getByRole('button', { name: ar.lectures.upload.submit }).click();
+  await expect(rows).toHaveCount(5);
+  await open.click();
+  await expect(page.locator('main canvas').first()).toBeVisible();
+  await menu('week 9', ar.courses.card.delete);
+  await expect(page.getByRole('alertdialog')).toContainText(t.courses.deleteLecture);
+  await page.getByRole('alertdialog').getByRole('button', { name: ar.common.delete }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByText(ar.lectures.delete.done.replace('{{name}}', 'week 9'))).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  // The list is under the open file: the page stays where it was.
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  expect(service.calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(1);
+  expect(api.unhandled).toEqual([]);
+});

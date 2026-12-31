@@ -72,10 +72,10 @@
     "limit": "4.7 kB"
   },
   {
-    "name": "Admin chunk (the panel's frame, students, courses, my account, first login; measured 11.0 kB, +10%)",
+    "name": "Admin chunk (the panel's frame, students, their courses and lectures, my account, first login; measured 15.2 kB, +10%)",
     "path": "dist/assets/adminChunk-*.js",
     "gzip": true,
-    "limit": "12.1 kB"
+    "limit": "16.7 kB"
   },
   {
     "name": "Main admin chunk (admins, logs; measured 9.8 kB, +10%)",

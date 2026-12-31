@@ -68,9 +68,9 @@
       "titleOf": "Permissions of “{{name}}”",
       "none": "No permissions",
       "comma": ", ",
-      "soon": "Coming soon",
       "saved": "Permissions of “{{name}}” saved.",
       "needsView": "Also add “{{view}}”: without it they can't see the list of students.",
+      "needsViewCourses": "Also add “{{view}}”: without it they can't see the courses.",
       "VIEW_STUDENTS": "View students",
       "EDIT_STUDENTS": "Edit students",
       "DELETE_STUDENTS": "Deactivate students",
@@ -91,8 +91,11 @@
       "close": "I saved it, close"
     },
     "courses": {
-      "title": "Courses are coming soon",
-      "text": "You will add and edit courses on this page."
+      "back": "Back to the student",
+      "down": "We couldn't load the courses.",
+      "none": "This student has no courses yet.",
+      "deleteCourse": "The course is deleted from the student's account for good, with all its lectures and their files, and the assistant can no longer answer from them. This can't be undone.",
+      "deleteLecture": "The lecture and its file are deleted from the student's account for good, and the assistant can no longer answer from it. This can't be undone."
     }
   }
 }

@@ -36,7 +36,18 @@
       "VIEW_STUDENT_DETAILS": "عرض بيانات طالب",
       "EDIT_STUDENT": "تعديل بيانات طالب",
       "DEACTIVATE_STUDENT": "تعطيل حساب طالب",
-      "REACTIVATE_STUDENT": "إعادة تفعيل حساب طالب"
+      "REACTIVATE_STUDENT": "إعادة تفعيل حساب طالب",
+      "LIST_STUDENT_COURSES": "عرض مقررات طالب",
+      "VIEW_COURSE_DETAILS": "عرض بيانات مقرر",
+      "CREATE_COURSE": "إضافة مقرر",
+      "EDIT_COURSE": "تعديل بيانات مقرر",
+      "DELETE_COURSE": "حذف مقرر",
+      "LIST_COURSE_LECTURES": "عرض محاضرات مقرر",
+      "VIEW_LECTURE_DETAILS": "عرض بيانات محاضرة",
+      "CREATE_LECTURE": "رفع محاضرة",
+      "EDIT_LECTURE": "إعادة تسمية محاضرة",
+      "DELETE_LECTURE": "حذف محاضرة",
+      "VIEW_LECTURE_FILE": "عرض ملف محاضرة"
     },
     "sentences": {
       "CREATE_ADMIN": "{{name}} أضاف المسؤول {{target}}.",
@@ -49,8 +60,20 @@
       "VIEW_STUDENT_DETAILS": "{{name}} عرض بيانات الطالب {{target}}.",
       "EDIT_STUDENT": "{{name}} عدّل بيانات الطالب {{target}}.",
       "DEACTIVATE_STUDENT": "{{name}} عطّل حساب الطالب {{target}}.",
-      "REACTIVATE_STUDENT": "{{name}} أعاد تفعيل حساب الطالب {{target}}."
+      "REACTIVATE_STUDENT": "{{name}} أعاد تفعيل حساب الطالب {{target}}.",
+      "LIST_STUDENT_COURSES": "{{name}} عرض مقررات طالب.",
+      "VIEW_COURSE_DETAILS": "{{name}} عرض بيانات مقرر.",
+      "CREATE_COURSE": "{{name}} أضاف المقرر {{target}}.",
+      "EDIT_COURSE": "{{name}} عدّل بيانات المقرر {{target}}.",
+      "DELETE_COURSE": "{{name}} حذف المقرر {{target}}.",
+      "LIST_COURSE_LECTURES": "{{name}} عرض محاضرات مقرر.",
+      "VIEW_LECTURE_DETAILS": "{{name}} عرض بيانات محاضرة.",
+      "CREATE_LECTURE": "{{name}} رفع المحاضرة {{target}}.",
+      "EDIT_LECTURE": "{{name}} أعاد تسمية المحاضرة {{target}}.",
+      "DELETE_LECTURE": "{{name}} حذف المحاضرة {{target}}.",
+      "VIEW_LECTURE_FILE": "{{name}} عرض ملف محاضرة."
     },
+    "editedCourse": "{{name}} عدّل بيانات مقرر.",
     "fields": {
       "username": "اسم المستخدم",
       "email": "البريد الإلكتروني",
@@ -58,7 +81,10 @@
       "role": "نوع الحساب",
       "is_active": "الحالة",
       "must_change_password": "عليه تغيير كلمة المرور",
-      "permissions": "الصلاحيات"
+      "permissions": "الصلاحيات",
+      "course_name": "اسم المقرر",
+      "course_teacher": "أستاذ المقرر",
+      "lecture_name": "اسم المحاضرة"
     },
     "roles": {
       "STUDENT": "طالب",

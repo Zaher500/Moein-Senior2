@@ -52,30 +52,34 @@ interface LoadedProps {
   can: boolean;
   /** Said when it does not load, in place of the general words. */
   down?: string;
+  /** Already inside a card. */
+  inCard?: boolean;
   children: ReactNode;
 }
 
 /** What a page shows until its data is there, or instead of it. */
-export function Loaded({ query, can, down, children }: LoadedProps) {
+export function Loaded({ query, can, down, inCard, children }: LoadedProps) {
   const { t } = useTranslation();
   const problem = useProblemText();
   if (!can) return <Banner tone="info">{t('adminPanel.denied')}</Banner>;
   if (query.data !== undefined) return children;
   if (query.error || query.failureCount > 0)
     return (
-      <Banner
-        tone="error"
-        action={
-          <Button variant="secondary" size="sm" icon="refresh" loading={query.isFetching} onClick={() => void query.refetch()}>
-            {t('common.retry')}
-          </Button>
-        }
-      >
-        {down ?? (query.error ? problem(query.error) : t('errors.serviceUnavailable'))}
-      </Banner>
+      <div className={cn(inCard && 'p-4 sm:px-6')}>
+        <Banner
+          tone="error"
+          action={
+            <Button variant="secondary" size="sm" icon="refresh" loading={query.isFetching} onClick={() => void query.refetch()}>
+              {t('common.retry')}
+            </Button>
+          }
+        >
+          {down ?? (query.error ? problem(query.error) : t('errors.serviceUnavailable'))}
+        </Banner>
+      </div>
     );
   return (
-    <div aria-busy="true" className={cn(CARD_CLASS, 'divide-y divide-outline-variant')}>
+    <div aria-busy="true" className={cn(!inCard && CARD_CLASS, 'divide-y divide-outline-variant')}>
       <span role="status" className="sr-only">
         {t('common.loading')}
       </span>

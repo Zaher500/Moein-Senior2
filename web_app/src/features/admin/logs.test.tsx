@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import { adminId, adminServer, makeAction, makeAdmin, makeFailedCode, makeStudent, makeUpload, studentId, type AdminServer } from '../../test/adminServer';
+import { adminId, adminServer, courseId, lectureId, makeAction, makeAdmin, makeFailedCode, makeStudent, makeUpload, studentId, type AdminServer } from '../../test/adminServer';
 import { makeToken } from '../../test/fixtures';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/renderApp';
@@ -40,7 +40,7 @@ beforeEach(() => {
     if (name) now -= 1;
     return HttpResponse.json(answer.body as Record<string, unknown>, { status: answer.status });
   };
-  server.use(http.all('*/api/admin/*', reply), http.get('*/api/me/', reply), http.get('*/api/notifications/failed-otps/', reply));
+  server.use(http.get('*/api/courses/admin/*', reply), http.all('*/api/admin/*', reply), http.get('*/api/me/', reply), http.get('*/api/notifications/failed-otps/', reply));
 });
 
 async function open(path: string) {
@@ -53,7 +53,7 @@ const names = () => calls('/api/admin/students/c');
 describe('who sees the logs', () => {
   it('an admin who is not the main one: not in the menu, sent away, and never asked for', async () => {
     account.me.role = 'ADMIN';
-    account.me.permissions = ['VIEW_STUDENTS'];
+    account.me.permissions = ['VIEW_STUDENTS', 'VIEW_COURSES'];
     const { router, user } = await open('/admin/logs?tab=codes');
     await heading(t('admin.students'));
     expect(screen.queryByRole('link', { name: t('admin.logs') })).toBeNull();
@@ -99,6 +99,47 @@ describe('admin actions', () => {
     await user.click(details[1]);
     expect(details[1]).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('link', { name: t('adminLogs.openStudent') })[0]).toHaveAttribute('href', `/admin/students/${studentId(1)}`);
+  });
+
+  it('courses and lectures: their name is in what changed, never an id, and the student is one press away', async () => {
+    const entry = (n: number, action: string, changes: Record<string, [unknown, unknown]>, more = {}) =>
+      makeAction(n, { action, actor_username: 'hala', target_type: action.split('_')[1], target_id: courseId(1), target_username: null, changes: Object.fromEntries(Object.entries(changes).map(([field, [before, after]]) => [field, { before, after }])), ...more });
+    const ids = { student_id: studentId(3), course_id: courseId(1) };
+    const added = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).map(([field, value]) => [field, [null, value] as [unknown, unknown]]));
+    const removed = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).map(([field, value]) => [field, [value, null] as [unknown, unknown]]));
+    account.actions = [
+      entry(0, 'CREATE_COURSE', added({ ...ids, course_name: 'Security', course_teacher: 'Fahad' })),
+      entry(1, 'EDIT_COURSE', { course_name: ['Security', 'Networks'] }),
+      entry(2, 'EDIT_COURSE', { course_teacher: ['Fahad', ''] }),
+      entry(3, 'DELETE_COURSE', removed({ ...ids, course_name: 'Networks', course_teacher: 'Fahad' })),
+      entry(4, 'CREATE_LECTURE', added({ ...ids, lecture_id: lectureId(1), lecture_name: 'Week 1' })),
+      entry(5, 'EDIT_LECTURE', { lecture_name: ['Week 1', 'Week 2'] }),
+      entry(6, 'DELETE_LECTURE', removed({ ...ids, lecture_id: lectureId(1), lecture_name: 'Week 2' })),
+      entry(7, 'VIEW_LECTURE_FILE', {}, { status: 'FAILED', reason: 'Insufficient permissions' }),
+      entry(8, 'LIST_STUDENT_COURSES', {}, { status: 'FAILED', reason: 'Insufficient permissions', target_type: 'STUDENT', target_id: studentId(3) }),
+    ];
+    const { user } = await open('/admin/logs');
+    await said('Entries: 9');
+    const list = rows();
+    expect(list[0]).toContain('hala added the course Security.');
+    expect(list[0]).toContain('Course nameSecurityTeacherFahad');
+    expect(list[1]).toContain('hala edited the course Networks.');
+    expect(list[1]).toContain('Course nameBefore: SecurityAfter: Networks');
+    expect(list[2]).toContain('hala edited a course.');
+    expect(list[2]).toContain('TeacherBefore: FahadAfter: None');
+    expect(list[3]).toContain('hala deleted the course Networks.');
+    expect(list[3]).toContain('Course nameNetworksTeacherFahad');
+    expect(list[4]).toContain('hala uploaded the lecture Week 1.');
+    expect(list[5]).toContain('hala renamed the lecture Week 2.');
+    expect(list[6]).toContain('hala deleted the lecture Week 2.');
+    expect(list[7]).toContain("hala tried to view a lecture's file.");
+    expect(list[8]).toContain("hala tried to view a student's courses.");
+    expect(list.join()).not.toMatch(ID);
+    // The new and the deleted ones name their student in what changed; a refused list has it as its target.
+    expect(list.map((text) => text.includes(t('adminLogs.openStudent')))).toEqual([true, false, false, true, true, false, true, false, true]);
+    expect(screen.getAllByRole('link', { name: t('adminLogs.openStudent') })[0]).toHaveAttribute('href', `/admin/students/${studentId(3)}`);
+    await user.selectOptions(screen.getByLabelText(t('adminLogs.action')), 'EDIT_COURSE');
+    await said('Entries: 2');
   });
 
   it('choices and page are in the address; a choice starts at the first page', async () => {
@@ -232,12 +273,4 @@ it('reasons: the known ones have their own text, the rest one general text', () 
   for (const reason of ['MALICIOUS_FILE', 'SUSPICIOUS_FILE', 'ANTIVIRUS_TIMEOUT', 'ANTIVIRUS_UNAVAILABLE', 'INVALID_FILE_TYPE', 'FILE_TOO_LARGE', 'EMPTY_FILE', 'INVALID_MULTIPART', 'FILE_REQUIRED', 'INVALID_FILE_FIELD']) expect(uploadProblemKey(reason)).not.toBe('adminLogs.problems.other');
   for (const reason of ['Insufficient permissions', 'Main Admin access required', 'Admin access required']) expect(refusalKey(reason)).not.toBe('adminLogs.reasons.other');
   for (const reason of ['', 'toString', 'UPLOAD_REJECTED', 'EMAIL_SEND_FAILED']) expect([codeProblemKey(reason), uploadProblemKey(reason), refusalKey(reason)]).toEqual(['adminLogs.codes.other', 'adminLogs.problems.other', 'adminLogs.reasons.other']);
-});
-
-it('courses: coming soon, and nothing is asked for', async () => {
-  account.me.role = 'ADMIN';
-  await open('/admin/courses');
-  await heading('Courses');
-  await said(t('adminPanel.courses.title'));
-  expect(account.calls.filter((call) => !call.includes('/api/me/'))).toEqual([]);
 });

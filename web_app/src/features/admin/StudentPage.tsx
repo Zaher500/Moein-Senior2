@@ -13,6 +13,7 @@ import { EditPersonDialog } from './EditPersonDialog';
 import { ActiveChip, CARD_CLASS, Loaded, useSetActive } from './parts';
 import { useCan } from './permissions';
 import { useRefresh, useStudent } from './queries';
+import { StudentCourses } from './StudentCourses';
 
 /** /admin/students/:studentId */
 export function StudentPage() {
@@ -36,6 +37,7 @@ export function StudentPage() {
           {query.data && (
             <div className={cn('flex flex-col gap-6', enter)}>
               <Details student={query.data} />
+              <StudentCourses studentId={query.data.student_id} from={from} />
             </div>
           )}
         </Loaded>

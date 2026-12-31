@@ -48,13 +48,19 @@ export function ActionLog() {
 /** "Edit a student" inside "Sami tried to …". */
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** What a field is now, or was when there is no "now" (deleted). */
+const valueIn = ({ changes }: ActionEntry, field: string) => [changes[field]?.after, changes[field]?.before].find((value): value is string => typeof value === 'string' && !!value);
+
 function useSentence() {
   const { t } = useTranslation();
-  return ({ action, status, actor_username, target_username }: ActionEntry) => {
+  return (entry: ActionEntry) => {
+    const { action, status, actor_username } = entry;
     const known = oneOf(ACTIONS, action);
     const name = isolated(actor_username);
     if (status === 'FAILED') return t('adminLogs.tried', { name, what: lowerFirst(t(known ? `adminLogs.actions.${known}` : 'adminLogs.something')) });
-    return known ? t(`adminLogs.sentences.${known}`, { name, target: isolated(target_username ?? '') }) : t('adminLogs.did', { name });
+    const target = entry.target_username ?? valueIn(entry, 'lecture_name') ?? valueIn(entry, 'course_name') ?? '';
+    if (known === 'EDIT_COURSE' && !target) return t('adminLogs.editedCourse', { name }); // only the teacher
+    return known ? t(`adminLogs.sentences.${known}`, { name, target: isolated(target) }) : t('adminLogs.did', { name });
   };
 }
 
@@ -63,7 +69,7 @@ function Entry({ entry, open, onToggle }: { entry: ActionEntry; open: boolean; o
   const sentence = useSentence();
   const good = entry.status === 'SUCCESS';
   const changes = FIELDS.filter((field) => entry.changes[field]);
-  const student = entry.target_type === 'STUDENT' && entry.target_id;
+  const student = (entry.target_type === 'STUDENT' && entry.target_id) || valueIn(entry, 'student_id');
   const id = `log-${entry.id}`;
   return (
     <li className={ENTRY_CLASS}>
@@ -94,7 +100,7 @@ function Entry({ entry, open, onToggle }: { entry: ActionEntry; open: boolean; o
         <Fold id={id} open={open}>
           <dl className="flex flex-col gap-3 rounded-md bg-surface-container-low p-4">
             {changes.map((field) => (
-              <Change key={field} field={field} {...entry.changes[field]} added={entry.action === 'CREATE_ADMIN'} />
+              <Change key={field} field={field} {...entry.changes[field]} only={/^CREATE_/.test(entry.action) ? 'after' : /^DELETE_/.test(entry.action) ? 'before' : undefined} />
             ))}
           </dl>
         </Fold>
@@ -103,11 +109,11 @@ function Entry({ entry, open, onToggle }: { entry: ActionEntry; open: boolean; o
   );
 }
 
-const FIELDS = ['username', 'email', 'phone', 'role', 'is_active', 'must_change_password', 'permissions'] as const;
+const FIELDS = ['username', 'email', 'phone', 'role', 'is_active', 'must_change_password', 'permissions', 'course_name', 'course_teacher', 'lecture_name'] as const;
 type Field = (typeof FIELDS)[number];
 
-/** `added`: a new account has nothing before. */
-function Change({ field, before, after, added }: { field: Field; before: unknown; after: unknown; added: boolean }) {
+/** `only`: what is new has nothing before, and what was deleted nothing after. */
+function Change({ field, before, after, only }: { field: Field; before: unknown; after: unknown; only?: 'before' | 'after' }) {
   const { t } = useTranslation();
   const text = (value: unknown): string => {
     if (field === 'permissions') {
@@ -123,15 +129,15 @@ function Change({ field, before, after, added }: { field: Field; before: unknown
   };
   const part = (label: 'before' | 'after', value: unknown) => (
     <dd className="text-body-md text-on-surface-variant [overflow-wrap:anywhere]">
-      {!added && <span className="text-on-surface">{t(`adminLogs.${label}`)} </span>}
+      {!only && <span className="text-on-surface">{t(`adminLogs.${label}`)} </span>}
       <bdi>{text(value)}</bdi>
     </dd>
   );
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-label-lg text-on-surface">{t(`adminLogs.fields.${field}`)}</dt>
-      {!added && part('before', before)}
-      {part('after', after)}
+      {only !== 'after' && part('before', before)}
+      {only !== 'before' && part('after', after)}
     </div>
   );
 }

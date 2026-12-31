@@ -159,6 +159,7 @@ export interface BlobOptions {
   /** Default 60 s. */
   timeoutMs?: number;
   signal?: AbortSignal;
+  query?: Record<string, string>;
   /**
    * Stop before downloading the body when the Content-Length header says the file is bigger
    * (error code `too_large`). Without the header the file is downloaded as usual.
@@ -167,14 +168,14 @@ export interface BlobOptions {
 }
 
 export async function requestBlob(path: string, options: BlobOptions = {}): Promise<Blob> {
-  const { timeoutMs = DEFAULT_BLOB_TIMEOUT_MS, signal, maxBytes } = options;
+  const { timeoutMs = DEFAULT_BLOB_TIMEOUT_MS, signal, query, maxBytes } = options;
   const { token, headers } = startCall(true, '*/*');
 
   const call = abortable(timeoutMs, signal);
   try {
     let response: Response;
     try {
-      response = await fetch(buildUrl(path), { headers, signal: call.signal });
+      response = await fetch(buildUrl(path, query), { headers, signal: call.signal });
     } catch (cause) {
       throw call.errorFor(cause);
     }
